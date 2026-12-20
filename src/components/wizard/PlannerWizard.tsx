@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react';
 import { usePlan } from '@/lib/journey/use-plan';
 import { useSharedPlan } from '@/lib/journey/use-shared-plan';
 import { isPlanEmpty } from '@/lib/journey/share-link';
-import type { CoursePlan } from '@/lib/journey/plan-state';
+import { hasSavedPlan, type CoursePlan } from '@/lib/journey/plan-state';
 import { SharedPlanView } from '@/components/journey/SharedPlanView';
 import { allCourses } from '@/data/courses';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
@@ -130,14 +130,21 @@ export function PlannerWizard() {
   }, []);
 
   const handleSaveShared = useCallback(
-    (next: CoursePlan) => {
-      replacePlan(next);
+    (next: CoursePlan): boolean => {
+      // Written synchronously; on failure the shared view stays open with an error
+      if (!replacePlan(next)) return false;
+      // Back to step 1 (English), which has no auto-fill, so this adds no writes
       setWizard(INITIAL_WIZARD_STATE);
       dismiss();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
     },
     [replacePlan, dismiss]
   );
+
+  // Read storage at save time: another tab may have saved since this one loaded.
+  // The in-memory plan counts too, in case this tab's own writes were refused.
+  const deviceHasSavedPlan = useCallback(() => hasSavedPlan() || !isPlanEmpty(plan), [plan]);
 
   const handleStartOver = useCallback(() => {
     clearAll();
@@ -167,44 +174,46 @@ export function PlannerWizard() {
   }
 
   // A share link is shown read-only in place of the wizard. Nothing is saved
-  // unless the visitor presses "Save to this device".
-  if (shared) {
-    return (
-      <SharedPlanView
-        key={sharedKey}
-        shared={shared}
-        devicePlanIsEmpty={isPlanEmpty(plan)}
-        onDiscard={dismiss}
-        onSave={handleSaveShared}
-      />
-    );
-  }
-
+  // unless the visitor presses "Save to this device". The wizard stays mounted
+  // (hidden) underneath: unmounting it would re-run step auto-fill on Discard.
   return (
-    <WizardLayout
-      currentStep={wizard.currentStep}
-      completedSteps={completedSteps}
-      plan={plan}
-      onStepClick={goToStep}
-      onStartOver={handleStartOver}
-    >
-      <WizardContent
-        wizard={wizard}
-        plan={plan}
-        addCourse={addCourse}
-        removeCourse={removeCourse}
-        clearAll={clearAll}
-        shareUrl={shareUrl}
-        applyPathway={applyPathway}
-        setGradeChoice={setGradeChoice}
-        setMathEntry={setMathEntry}
-        setLanguageEntry={setLanguageEntry}
-        clearDepartmentCourses={clearDepartmentCourses}
-        goNext={goNext}
-        goBack={goBack}
-        goToStep={goToStep}
-        completedSteps={completedSteps}
-      />
-    </WizardLayout>
+    <>
+      {shared && (
+        <SharedPlanView
+          key={sharedKey}
+          shared={shared}
+          deviceHasSavedPlan={deviceHasSavedPlan}
+          onDiscard={dismiss}
+          onSave={handleSaveShared}
+        />
+      )}
+      <div hidden={!!shared}>
+        <WizardLayout
+          currentStep={wizard.currentStep}
+          completedSteps={completedSteps}
+          plan={plan}
+          onStepClick={goToStep}
+          onStartOver={handleStartOver}
+        >
+          <WizardContent
+            wizard={wizard}
+            plan={plan}
+            addCourse={addCourse}
+            removeCourse={removeCourse}
+            clearAll={clearAll}
+            shareUrl={shareUrl}
+            applyPathway={applyPathway}
+            setGradeChoice={setGradeChoice}
+            setMathEntry={setMathEntry}
+            setLanguageEntry={setLanguageEntry}
+            clearDepartmentCourses={clearDepartmentCourses}
+            goNext={goNext}
+            goBack={goBack}
+            goToStep={goToStep}
+            completedSteps={completedSteps}
+          />
+        </WizardLayout>
+      </div>
+    </>
   );
 }

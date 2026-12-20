@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { PlannerWizard } from './PlannerWizard';
+
+/*
+ * The hard rule: opening, viewing or discarding a shared link writes nothing to
+ * localStorage. Only an explicit Save does. These tests mount the real planner
+ * (usePlan + useSharedPlan + wizard) and count every setItem call.
+ */
+
+const KEY = 'mhs-journey-plan';
+const BANNER = /You're viewing a shared plan/;
+const storedPlan = { 9: ['geom-h'], 10: [], 11: [], 12: [] };
+
+// Node 26 ships its own (broken) global localStorage that shadows jsdom's, so use an in-memory one.
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (k) => data.get(k) ?? null,
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => void data.delete(k),
+    setItem: (k, v) => void data.set(k, String(v)),
+  };
+}
+
+const LINKS = {
+  's=': '#s=eng-10-h|||',
+  'p=': '#p=1001H|||',
+  'plan=': '#plan=' + btoa(JSON.stringify({ 9: ['eng-10-h'], 10: [], 11: [], 12: [] })),
+};
+
+let storage: Storage;
+afterEach(cleanup);
+beforeEach(() => {
+  storage = memoryStorage();
+  vi.stubGlobal('localStorage', storage);
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+  history.replaceState(null, '', '/planner');
+});
+
+const openLink = (hash: string) =>
+  act(() => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+
+describe('PlannerWizard share links write nothing until Save', () => {
+  for (const [format, hash] of Object.entries(LINKS)) {
+    for (const seeded of [false, true]) {
+      it(`${format} link, ${seeded ? 'with' : 'without'} a stored plan: open + Discard`, () => {
+        if (seeded) storage.setItem(KEY, JSON.stringify(storedPlan));
+        const before = storage.getItem(KEY);
+        const setItem = vi.spyOn(storage, 'setItem');
+        const removeItem = vi.spyOn(storage, 'removeItem');
+        const clear = vi.spyOn(storage, 'clear');
+        location.hash = hash;
+
+        render(<PlannerWizard />);
+        expect(screen.getByText(BANNER)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        expect(screen.queryByText(BANNER)).toBeNull();
+
+        expect(setItem).not.toHaveBeenCalled();
+        expect(removeItem).not.toHaveBeenCalled();
+        expect(clear).not.toHaveBeenCalled();
+        expect(storage.getItem(KEY)).toBe(before);
+      });
+    }
+  }
+
+  it('mounting with no link writes nothing either', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    const setItem = vi.spyOn(storage, 'setItem');
+    render(<PlannerWizard />);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('Discard does not re-run step auto-fill (Electives would re-add Finance)', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    const { container } = render(<PlannerWizard />);
+    // Go to Electives (step 7) with the mobile step dots; this auto-adds Finance once
+    const dots = container.querySelectorAll('.lg\\:hidden button');
+    fireEvent.click(dots[6]);
+    expect(JSON.stringify(JSON.parse(storage.getItem(KEY)!))).toContain('finance');
+
+    // The visitor removes Finance
+    const financeRow = screen
+      .getAllByText('Finance')
+      .find((el) => el.nextElementSibling?.getAttribute('title') === 'Remove')!;
+    fireEvent.click(financeRow.nextElementSibling!);
+    const afterRemove = storage.getItem(KEY);
+    expect(afterRemove).not.toContain('finance');
+
+    const setItem = vi.spyOn(storage, 'setItem');
+    openLink(LINKS['s=']);
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    expect(setItem).not.toHaveBeenCalled();
+    expect(storage.getItem(KEY)).toBe(afterRemove);
+  });
+
+  it('Save writes the shared plan once and resets the wizard to step 1', () => {
+    const setItem = vi.spyOn(storage, 'setItem');
+    location.hash = LINKS['s='];
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to this device' }));
+    expect(screen.queryByText(BANNER)).toBeNull();
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(storage.getItem(KEY)!)[9]).toEqual(['eng-10-h']);
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+  });
+
+  it('asks before replacing a plan another tab saved after this one opened', () => {
+    render(<PlannerWizard />); // empty device at mount
+    storage.setItem(KEY, JSON.stringify(storedPlan)); // another tab saves
+    openLink(LINKS['s=']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to this device' }));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(JSON.parse(storage.getItem(KEY)!)).toEqual(storedPlan);
+  });
+
+  it('keeps the shared view open with an error when storage refuses the save', () => {
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    location.hash = LINKS['s='];
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to this device' }));
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    expect(
+      screen.getByText("Couldn't save on this device. Your browser may be blocking storage."),
+    ).toBeTruthy();
+  });
+});

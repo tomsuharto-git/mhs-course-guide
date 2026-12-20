@@ -9,6 +9,7 @@ import {
   joinWithOr,
   LEAVE_OUT,
   resolveAmbiguous,
+  unavailableChoices,
   type AmbiguousCourse,
   type SharedPlan,
 } from '@/lib/journey/share-link';
@@ -21,17 +22,20 @@ const courseName = (id: string) => getCourseById(id)?.name ?? id;
 function AmbiguousPicker({
   item,
   choice,
+  unavailable,
   onChoose,
 }: {
   item: AmbiguousCourse;
   choice: string | undefined;
+  /** Picked by another picker in the same grade. */
+  unavailable: Set<string>;
   onChoose: (value: string) => void;
 }) {
   const btn = (selected: boolean) =>
     `text-[12px] px-2.5 py-1 rounded-md border transition-colors text-left ${
       selected
         ? 'bg-mountie-blue text-white border-mountie-blue'
-        : 'border-border text-text hover:border-mountie-blue hover:text-mountie-blue'
+        : 'border-border text-text hover:border-mountie-blue hover:text-mountie-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:text-text'
     }`;
 
   return (
@@ -45,6 +49,7 @@ function AmbiguousPicker({
             key={id}
             type="button"
             aria-pressed={choice === id}
+            disabled={unavailable.has(id)}
             onClick={() => onChoose(id)}
             className={btn(choice === id)}
           >
@@ -69,26 +74,47 @@ function AmbiguousPicker({
 // TODO(ui): Say why "Save to this device" is disabled (pick a course, or nothing to save).
 export function SharedPlanView({
   shared,
-  devicePlanIsEmpty,
+  deviceHasSavedPlan,
   onDiscard,
   onSave,
 }: {
   shared: SharedPlan;
-  devicePlanIsEmpty: boolean;
+  /** Asked at save time, not render time: another tab may have saved since this view opened. */
+  deviceHasSavedPlan: () => boolean;
   onDiscard: () => void;
-  onSave: (plan: CoursePlan) => void;
+  /** Returns false if the browser refused to store the plan. */
+  onSave: (plan: CoursePlan) => boolean;
 }) {
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // Show picks in the columns as they're made, so the parent sees what will be saved
   const preview = resolveAmbiguous(shared, choices);
   const canSave = canSaveShared(shared, choices);
 
+  const save = () => {
+    // Re-check here too: Replace must never save a plan that Save would refuse
+    if (!canSave) {
+      setConfirming(false);
+      return;
+    }
+    const ok = onSave(preview);
+    setConfirming(false);
+    setSaveFailed(!ok);
+  };
+
   const handleSave = () => {
     if (!canSave) return;
-    if (devicePlanIsEmpty) onSave(preview);
-    else setConfirming(true);
+    if (deviceHasSavedPlan()) setConfirming(true);
+    else save();
+  };
+
+  const choose = (key: string, value: string) => {
+    // A changed pick invalidates any open "Replace?" question
+    setConfirming(false);
+    setSaveFailed(false);
+    setChoices((prev) => ({ ...prev, [key]: value }));
   };
 
   const n = shared.unknownCount;
@@ -109,7 +135,7 @@ export function SharedPlanView({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => onSave(preview)}
+                onClick={save}
                 className="px-3 py-1.5 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
               >
                 Replace
@@ -142,6 +168,12 @@ export function SharedPlanView({
             </button>
           </div>
         )}
+
+        {saveFailed && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            Couldn&apos;t save on this device. Your browser may be blocking storage.
+          </p>
+        )}
       </div>
 
       {n > 0 && (
@@ -164,9 +196,8 @@ export function SharedPlanView({
                     key={ambiguousKey(a)}
                     item={a}
                     choice={choices[ambiguousKey(a)]}
-                    onChoose={(value) =>
-                      setChoices((prev) => ({ ...prev, [ambiguousKey(a)]: value }))
-                    }
+                    unavailable={unavailableChoices(shared, choices, a)}
+                    onChoose={(value) => choose(ambiguousKey(a), value)}
                   />
                 ))}
             </YearColumn>
