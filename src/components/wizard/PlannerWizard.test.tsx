@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+
+const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({ createClient }));
+
 import { PlannerWizard } from './PlannerWizard';
 
 /*
@@ -162,5 +166,16 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(
       screen.getByText("Couldn't save on this device. Your browser may be blocking storage."),
     ).toBeTruthy();
+  });
+});
+
+describe('PlannerWizard with accounts off', () => {
+  it('signed-out render makes no Supabase call', () => {
+    expect(process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED).not.toBe('true');
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    render(<PlannerWizard />);
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+    expect(screen.queryByText(/Planning for/)).toBeNull();
+    expect(createClient).not.toHaveBeenCalled();
   });
 });

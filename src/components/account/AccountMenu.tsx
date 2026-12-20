@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved } from "@/lib/journey/use-child-plan";
+import { ChildSwitcher } from "./ChildSwitcher";
 import { GoogleSignIn } from "./GoogleSignIn";
 
 type Variant = "desktop" | "mobile";
@@ -18,6 +20,19 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   const [busy, setBusy] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const unsaved = useAnyUnsaved();
+
+  // Leaving the site (or reloading) with a child's plan edits still unsaved asks first.
+  // Lives here because the header is on every page, and child saves carry on across pages.
+  useEffect(() => {
+    if (!unsaved) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [unsaved]);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +71,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   // Local scope, as in the callback: it clears this browser's session without waiting
   // on the server, so a failed revoke can't leave someone silently still signed in.
   const signOut = async () => {
+    if (anyUnsaved() && !window.confirm("Some changes haven't saved yet. Sign out anyway?")) return;
     setBusy(true);
     setSignOutFailed(false);
     const { error } = await supabase.auth.signOut({ scope: "local" });
@@ -64,6 +80,8 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
       setSignOutFailed(true);
       return;
     }
+    // Signed out: stop every child's saves so nothing retries under the next session.
+    resetChildPlanSyncs();
     setOpen(false);
   };
 
@@ -106,46 +124,49 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   const avatarUrl: string | undefined = meta.avatar_url ?? meta.picture;
 
   return (
-    <div ref={rootRef} className={variant === "desktop" ? "relative ml-2" : "pt-1"}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label="Account menu"
-        className={
-          variant === "desktop"
-            ? "flex items-center rounded-full focus-visible:outline-2"
-            : "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
-        }
-      >
-        <Avatar url={avatarUrl} name={name} />
-        {variant === "mobile" && <span className="truncate">{name || "Account"}</span>}
-      </button>
-      {open && (
-        <div className={panelClass}>
-          {name && <p className="px-2 pb-2 text-xs text-text-muted truncate">{name}</p>}
-          <Link
-            href="/account"
-            onClick={() => setOpen(false)}
-            className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
-          >
-            Your family
-          </Link>
-          <button
-            type="button"
-            onClick={signOut}
-            disabled={busy}
-            className="w-full text-left px-2 py-2 rounded-lg text-sm font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
-          >
-            Sign out
-          </button>
-          {signOutFailed && (
-            <p role="alert" className="px-2 pt-1 text-xs text-red-700">
-              Couldn&apos;t sign out. Please try again.
-            </p>
-          )}
-        </div>
-      )}
+    <div className={variant === "desktop" ? "flex items-center" : ""}>
+      <ChildSwitcher variant={variant} />
+      <div ref={rootRef} className={variant === "desktop" ? "relative ml-2" : "pt-1"}>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label="Account menu"
+          className={
+            variant === "desktop"
+              ? "flex items-center rounded-full focus-visible:outline-2"
+              : "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+          }
+        >
+          <Avatar url={avatarUrl} name={name} />
+          {variant === "mobile" && <span className="truncate">{name || "Account"}</span>}
+        </button>
+        {open && (
+          <div className={panelClass}>
+            {name && <p className="px-2 pb-2 text-xs text-text-muted truncate">{name}</p>}
+            <Link
+              href="/account"
+              onClick={() => setOpen(false)}
+              className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+            >
+              Your family
+            </Link>
+            <button
+              type="button"
+              onClick={signOut}
+              disabled={busy}
+              className="w-full text-left px-2 py-2 rounded-lg text-sm font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
+            >
+              Sign out
+            </button>
+            {signOutFailed && (
+              <p role="alert" className="px-2 pt-1 text-xs text-red-700">
+                Couldn&apos;t sign out. Please try again.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

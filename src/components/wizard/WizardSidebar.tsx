@@ -4,6 +4,7 @@ import { CoursePlan } from '@/lib/journey/plan-state';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { DEPARTMENT_META } from '@/data/types';
 import { GraduationProgress } from '@/components/journey/GraduationProgress';
+import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 
 interface WizardSidebarProps {
   currentStep: number;
@@ -11,6 +12,7 @@ interface WizardSidebarProps {
   plan: CoursePlan;
   onStepClick: (step: number) => void;
   onStartOver: () => void;
+  lookup?: CourseLookup;
 }
 
 export function WizardSidebar({
@@ -19,6 +21,7 @@ export function WizardSidebar({
   plan,
   onStepClick,
   onStartOver,
+  lookup = CATALOG_LOOKUP,
 }: WizardSidebarProps) {
   return (
     <div className="sticky top-20 self-start space-y-4">
@@ -81,7 +84,7 @@ export function WizardSidebar({
       </nav>
 
       {/* Graduation progress */}
-      <GraduationProgress plan={plan} />
+      <GraduationProgress plan={plan} lookup={lookup} />
 
       {/* Start over */}
       <button

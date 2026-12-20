@@ -1,0 +1,132 @@
+"use client";
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useActiveChild } from '@/lib/accounts/active-child';
+import type { Child } from '@/lib/accounts/children';
+import { useChildPlan } from '@/lib/journey/use-child-plan';
+import { usePlan } from '@/lib/journey/use-plan';
+import { getShareUrl } from '@/lib/journey/plan-state';
+import type { PlanChange } from '@/lib/journey/plan-edits';
+import { ChildAvatar } from '@/components/account/ChildSwitcher';
+import { DevicePlanner, PlannerCore, PlannerSpinner, type PlanSource } from './PlannerCore';
+import { SyncStatus } from './SyncStatus';
+
+// The planner with accounts on. Loaded only behind the flag (see PlannerWizard): it imports
+// the Supabase client. Signed out it is the device planner, exactly as with the flag off.
+export default function AccountPlanner() {
+  const { ready, userId, children, active, refresh } = useActiveChild();
+
+  // Children may have changed on the family page since the header loaded them.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  if (!ready) return <PlannerSpinner />;
+  if (!userId) return <DevicePlanner />;
+  if (!children) {
+    // Not the device plan: a parent would think they were editing their child's.
+    return (
+      <div role="alert" className="py-10">
+        <p className="text-sm text-red-700">Couldn&apos;t load your family. Check your connection.</p>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!active) return <DevicePlanner banner={<AddChildBar />} />;
+  // Keyed: a different child starts the wizard afresh (its choices aren't saved).
+  return <ChildPlanner key={active.id} child={active} />;
+}
+
+function AddChildBar() {
+  return (
+    <div className="mb-5 px-4 py-2.5 rounded-lg border border-border bg-warm-gray text-sm text-text">
+      <Link href="/account" className="font-medium text-mountie-blue hover:underline">
+        Add a child to save this plan to your account
+      </Link>
+    </div>
+  );
+}
+
+const LIMIT_MESSAGE = 'A child can have up to 60 courses.';
+
+function ChildPlanner({ child }: { child: Child }) {
+  const cp = useChildPlan(child.id);
+  // Only for a share link's "Save to this device".
+  const device = usePlan();
+  const [limitHit, setLimitHit] = useState(false);
+
+  const { addCourse: add, batchUpdate: batch, plan } = cp;
+  const addCourse = useCallback(
+    (grade: number, courseId: string) => {
+      const ok = add(grade, courseId);
+      setLimitHit(!ok);
+      return ok;
+    },
+    [add],
+  );
+  const batchUpdate = useCallback(
+    (removes: PlanChange[], adds: PlanChange[]) => {
+      const ok = batch(removes, adds);
+      setLimitHit(!ok);
+      return ok;
+    },
+    [batch],
+  );
+  const shareUrl = useCallback(() => getShareUrl(plan), [plan]);
+
+  const source: PlanSource = useMemo(
+    () => ({
+      plan,
+      loaded: cp.loaded,
+      lookup: cp.lookup,
+      addCourse,
+      removeCourse: cp.removeCourse,
+      clearAll: cp.clearAll,
+      batchUpdate,
+      shareUrl,
+    }),
+    [plan, cp.loaded, cp.lookup, addCourse, cp.removeCourse, cp.clearAll, batchUpdate, shareUrl],
+  );
+
+  const banner = (
+    <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl border border-border bg-white shadow-sm">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <ChildAvatar child={child} />
+        <p className="text-sm text-text truncate">
+          Planning for <span className="font-semibold">{child.display_name}</span>
+        </p>
+      </div>
+      <div className="ml-auto">
+        <SyncStatus status={cp.status} error={cp.error} hasUnsaved={cp.hasUnsaved} onReload={cp.reload} />
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <PlannerCore source={source} device={device} banner={banner} />
+      {limitHit && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg bg-text text-white text-sm shadow-lg"
+        >
+          {LIMIT_MESSAGE}
+          <button
+            type="button"
+            onClick={() => setLimitHit(false)}
+            className="text-white/80 hover:text-white underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

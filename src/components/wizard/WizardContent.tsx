@@ -3,6 +3,7 @@
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
+import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import { CreditSummaryBar } from './CreditSummaryBar';
 import { PathwaySelectStep } from './steps/PathwaySelectStep';
 import { MathEntryStep } from './steps/MathEntryStep';
@@ -29,6 +30,8 @@ interface WizardContentProps {
   completedSteps: Set<number>;
   /** True while the wizard is hidden under a shared-plan view. */
   suspended?: boolean;
+  /** Resolves plan keys to courses; a child's plan adds its custom and retired courses. */
+  lookup?: CourseLookup;
 }
 
 export function WizardContent({
@@ -48,6 +51,7 @@ export function WizardContent({
   goToStep,
   completedSteps,
   suspended = false,
+  lookup = CATALOG_LOOKUP,
 }: WizardContentProps) {
   const step = WIZARD_STEPS[wizard.currentStep];
 
@@ -68,7 +72,7 @@ export function WizardContent({
             applyPathway={applyPathway}
             setGradeChoice={setGradeChoice}
           />
-          <CreditSummaryBar plan={plan} />
+          <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
       );
 
@@ -81,7 +85,7 @@ export function WizardContent({
             setGradeChoice={setGradeChoice}
             setMathEntry={setMathEntry}
           />
-          <CreditSummaryBar plan={plan} />
+          <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
       );
 
@@ -95,7 +99,7 @@ export function WizardContent({
             setLanguageEntry={setLanguageEntry}
             clearDepartmentCourses={clearDepartmentCourses}
           />
-          <CreditSummaryBar plan={plan} />
+          <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
       );
 
@@ -105,8 +109,9 @@ export function WizardContent({
           <AutoFillStep
             {...sharedProps}
             addCourse={addCourse}
+            lookup={lookup}
           />
-          <CreditSummaryBar plan={plan} />
+          <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
       );
 
@@ -117,8 +122,9 @@ export function WizardContent({
             {...sharedProps}
             addCourse={addCourse}
             removeCourse={removeCourse}
+            lookup={lookup}
           />
-          <CreditSummaryBar plan={plan} />
+          <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
       );
 
@@ -133,6 +139,7 @@ export function WizardContent({
           goToStep={goToStep}
           completedSteps={completedSteps}
           suspended={suspended}
+          lookup={lookup}
         />
       );
 

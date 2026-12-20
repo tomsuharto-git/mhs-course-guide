@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { refreshActiveChildren } from "@/lib/accounts/active-child";
 import { childErrorMessage, listChildren, type Child } from "@/lib/accounts/children";
 import { createClient } from "@/lib/supabase/client";
 import { ChildCard } from "./ChildCard";
@@ -112,11 +113,14 @@ function Family({ userId }: { userId: string }) {
     });
     setEditing({ kind: "none" });
     setNotice(message ?? null);
+    // The header switcher's list (name, class, photo) follows the change.
+    void refreshActiveChildren();
   };
 
   const onDeleted = (id: string) => {
     setChildren((list) => (list ?? []).filter((c) => c.id !== id));
     setNotice(null);
+    void refreshActiveChildren();
   };
 
   const count = children?.length ?? 0;
