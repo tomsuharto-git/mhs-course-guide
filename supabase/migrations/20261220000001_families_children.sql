@@ -192,7 +192,9 @@ grant all on public.families, public.family_members, public.children to service_
 grant select on public.families to authenticated;
 grant select on public.family_members to authenticated;
 grant select, delete on public.children to authenticated;
-grant insert (id, family_id, display_name, class_of, photo_path) on public.children to authenticated;
+-- No `id` on insert: child ids are always server-generated, so a client can't reuse a
+-- deleted child's id to reach a leftover photo, or probe for existing ids.
+grant insert (family_id, display_name, class_of, photo_path) on public.children to authenticated;
 grant update (display_name, class_of, photo_path) on public.children to authenticated;
 
 revoke all on function public.try_uuid(text) from public, anon;
@@ -229,7 +231,10 @@ create policy "Members read own row; parents read their family's members"
 -- children
 create policy "Parents and the linked student read a child"
   on public.children for select to authenticated
-  using (public.can_access_child(id));
+  -- is_family_parent first: can_access_child looks the child up with the statement's
+  -- snapshot, which can't see a row being inserted, so INSERT ... RETURNING (supabase-js
+  -- .insert().select()) would fail for parents. Same access either way.
+  using (public.is_family_parent(family_id) or public.can_access_child(id));
 
 create policy "Parents add children to their family"
   on public.children for insert to authenticated
@@ -255,12 +260,20 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- Read: parents of the family, or the student linked to that child.
+-- Read: parents of the family, or the student linked to that child. Binds both path
+-- segments to a live child row, so an orphaned {family}/{child}.jpg is unreadable by a
+-- different family even if a child with the same id ever existed there.
+-- TODO(security): server-side cleanup of child-photos objects when a child or family is deleted (delete policy needs the child row, so cascaded deletes orphan files).
 create policy "child-photos: family reads"
   on storage.objects for select to authenticated
   using (
     bucket_id = 'child-photos'
-    and public.can_access_child(public.try_uuid(split_part(split_part(name, '/', 2), '.', 1)))
+    and exists (
+      select 1 from public.children c
+      where c.id = public.try_uuid(split_part(split_part(name, '/', 2), '.', 1))
+        and c.family_id = public.try_uuid(split_part(name, '/', 1))
+        and public.can_access_child(c.id)
+    )
   );
 
 -- Write: parents only, only at exactly {family_id}/{child_id}.jpg for a child in that
