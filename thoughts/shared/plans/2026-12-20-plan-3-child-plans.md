@@ -13,6 +13,7 @@
 ## Global Constraints
 
 - Production keeps accounts off: every new UI path is reachable only when `accountsEnabled()` (`src/lib/accounts-enabled.ts`) is true. With the flag off the planner behaves exactly as today, makes no Supabase calls, and `npm run build` still produces the static pages.
+- With the flag off the browser bundle must carry no Supabase code. Any component that imports `@/lib/supabase/*` or account helpers is loaded with `next/dynamic` behind an inline `process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED === "true"` check (the pattern in `AccountButton.tsx`, see CLAUDE.md). Importing the shared `accountsEnabled` constant is not enough. Every task's verification includes: build with the flag unset, `grep -rl GoTrueClient .next/static/chunks` finds nothing.
 - Signed out, `/planner` is unchanged: one plan in localStorage key `mhs-journey-plan`.
 - Never replace an existing child's plan from the device-plan offer or a share link. Both only create a **new** child.
 - No silent data loss: an edit that hasn't reached the server stays in memory and is retried; the UI says so ("Not saved — retrying"). Signing out with unsaved edits asks first.
@@ -60,6 +61,7 @@
   - `anon has no access` to the table or the function.
 - [ ] **Step 2:** `supabase db reset && npm run test:db` → the new tests FAIL (relation does not exist).
 - [ ] **Step 3: Write the migration.** Follow the patterns of `20261220000001_families_children.sql`: revoke everything from anon/authenticated/public, then grant `select, delete` and column-level `insert (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)` and `update (grade_level, position, name, credits, level, term, confirmed, level_override)` to authenticated. RLS: select/insert/update/delete all `using/with check (public.can_access_child(child_id))`. A BEFORE INSERT trigger enforces the 60 cap with a per-child advisory lock (same shape as `children_enforce_limit`, including the skip for callers who can't access the child). A BEFORE INSERT OR UPDATE trigger sets `updated_by := auth.uid()` (fall back to the existing value for service-role writes), `updated_at := now()`, and on update refuses a changed `child_id` or `id`. Index on `child_id`.
+- [ ] **Step 3b: Move the two policy helpers out of the API.** In the same migration, create schema `private` (no grants to anon), move `is_family_parent` and `can_access_child` into it (`alter function … set schema private`; keep `search_path=''`, security definer, execute granted to `authenticated` only so policies still evaluate), and update every policy and the storage policies that call them. Supabase's Security Advisor flags them as callable over the API today. Add a test: `rpc('can_access_child')` as a signed-in user now returns a not-found error.
 - [ ] **Step 4:** `supabase db reset && npm run test:db` → all PASS (old and new). `supabase gen types typescript --local > src/lib/supabase/database.types.ts`; `npm run build` passes.
 - [ ] **Step 5: Commit** `feat(accounts): enrollments table with family-only access and batch save`.
 
