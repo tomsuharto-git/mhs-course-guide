@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { safeNextPath } from './safe-next';
+import { authCallbackUrl, safeNextPath } from './safe-next';
+
+const BASE = 'http://x.invalid';
+
+// A result is safe if it's a path that, resolved against any origin, stays on that origin
+// and doesn't start with "//" (which a browser would read as another host).
+function expectOnSite(result: string) {
+  expect(result.startsWith('/')).toBe(true);
+  expect(result.startsWith('//')).toBe(false);
+  const resolved = new URL(result, BASE);
+  expect(resolved.origin).toBe(BASE);
+  expect(resolved.pathname.startsWith('//')).toBe(false);
+}
 
 describe('safeNextPath', () => {
   it('keeps same-origin paths', () => {
     expect(safeNextPath('/courses')).toBe('/courses');
     expect(safeNextPath('/planner?x=1#p=1')).toBe('/planner?x=1#p=1');
     expect(safeNextPath('/')).toBe('/');
+  });
+
+  it('keeps a share link query and hash intact', () => {
+    expect(safeNextPath('/planner?x=1#s=a|b||')).toBe('/planner?x=1#s=a|b||');
+    expect(safeNextPath('/planner#p=1001,2002|3003||4004')).toBe('/planner#p=1001,2002|3003||4004');
   });
 
   it('falls back to /account when missing', () => {
@@ -25,12 +42,40 @@ describe('safeNextPath', () => {
       'javascript:alert(1)',
       '/\t/evil.com',
       '/\n/evil.com',
+      '/.//evil.com',
+      '/..//evil.com',
     ]) {
       expect(safeNextPath(bad)).toBe('/account');
     }
   });
 
+  it('keeps encoded or look-alike slashes on this site', () => {
+    for (const odd of ['/.%2F%2Fevil.com', '/%E3%80%80/evil.com', '/\uFF0F\uFF0Fevil.com', '/\uFF0Fevil.com']) {
+      expectOnSite(safeNextPath(odd));
+    }
+  });
+
   it('uses the given fallback', () => {
     expect(safeNextPath('//x', '/')).toBe('/');
+    expect(safeNextPath('/.//evil.com', '/')).toBe('/');
+  });
+});
+
+describe('authCallbackUrl', () => {
+  it('carries path, query and hash as an encoded next', () => {
+    const url = authCallbackUrl('http://localhost:3000', {
+      pathname: '/planner',
+      search: '?x=1',
+      hash: '#s=a|b||',
+    });
+    const parsed = new URL(url);
+    expect(parsed.origin + parsed.pathname).toBe('http://localhost:3000/auth/callback');
+    expect(parsed.hash).toBe('');
+    expect(parsed.searchParams.get('next')).toBe('/planner?x=1#s=a|b||');
+  });
+
+  it('round-trips through safeNextPath', () => {
+    const url = authCallbackUrl('http://localhost:3000', { pathname: '/courses', search: '', hash: '' });
+    expect(safeNextPath(new URL(url).searchParams.get('next'))).toBe('/courses');
   });
 });

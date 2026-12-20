@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { accountsEnabled } from "@/lib/accounts-enabled";
+import { authCallbackUrl } from "@/lib/auth/safe-next";
 import { createClient } from "@/lib/supabase/client";
 
 type Variant = "desktop" | "mobile";
@@ -62,7 +63,7 @@ function AccountButtonInner({ variant }: { variant: Variant }) {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(location.pathname)}`,
+        redirectTo: authCallbackUrl(location.origin, location),
       },
     });
     // On success the browser is already leaving for Google.

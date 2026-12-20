@@ -23,6 +23,8 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${origin}${next}`);
       }
       console.error('ensure_family failed after sign-in', familyError.message);
+      // Don't leave them signed in without a family: clear the session cookies we just set.
+      await supabase.auth.signOut();
     } else {
       console.error('exchangeCodeForSession failed', error.message);
     }
