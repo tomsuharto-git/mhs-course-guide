@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 
 import {
+  classifySaveError,
   diffChildPlan,
+  SAVE_MESSAGES,
   keyFor,
   lookupFor,
   termForDuration,
@@ -140,5 +142,30 @@ describe('termForDuration', () => {
     expect(termForDuration('full-year')).toBe('full-year');
     expect(termForDuration('semester')).toBe('s1');
     expect(termForDuration('quarter')).toBe('quarter');
+  });
+});
+
+describe('classifySaveError', () => {
+  it('retries network failures, timeouts, 5xx and an expired session', () => {
+    for (const err of [
+      { code: '', status: 0, message: 'TypeError: fetch failed' },
+      { code: '57014', status: 500, message: 'canceling statement due to statement timeout' },
+      { code: '', status: 503, message: 'unavailable' },
+      { code: 'PGRST301', status: 401, message: 'JWT expired' },
+      new Error('boom'),
+    ]) {
+      expect(classifySaveError(err).permanent).toBe(false);
+    }
+  });
+
+  it('stops on errors retrying cannot fix, with a plain message', () => {
+    expect(classifySaveError({ code: '42501', status: 403 })).toEqual({ permanent: true, message: SAVE_MESSAGES.noAccess });
+    expect(classifySaveError({ code: 'P0001', status: 400, message: 'A child can have at most 60 enrollments' }))
+      .toEqual({ permanent: true, message: SAVE_MESSAGES.limit });
+    expect(classifySaveError({ code: '23503', status: 409 })).toEqual({ permanent: true, message: SAVE_MESSAGES.childGone });
+    for (const code of ['23505', '22023', 'P0001']) {
+      expect(classifySaveError({ code, status: 400, message: 'x' })).toEqual({ permanent: true, message: SAVE_MESSAGES.generic });
+    }
+    expect(classifySaveError({ code: 'PGRST202', status: 404 }).permanent).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { Enrollment } from '@/lib/accounts/enrollments';
 
-type RpcResult = { data: null; error: null | { message: string; code?: string } };
+type RpcResult = { data: null; error: null | { message: string; code?: string }; status?: number };
 
 // A fake browser client: enrollments come from `db.rows`, save_enrollments goes to `db.rpc`.
 const db = vi.hoisted(() => ({
@@ -28,7 +28,8 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 
-import { useChildPlan } from './use-child-plan';
+import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved, useChildPlan } from './use-child-plan';
+import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 
 let n = 0;
 const newChild = () => `child-${++n}-${Math.random().toString(36).slice(2)}`;
@@ -65,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetChildPlanSyncs();
   vi.useRealTimers();
 });
 
@@ -234,5 +236,180 @@ describe('useChildPlan loading', () => {
     await settle();
     expect(result.current.plan[9]).toEqual(['geom-h']);
     expect(result.current.status).toBe('retrying');
+  });
+});
+
+/**
+ * save_enrollments against db.rows: removes, then upserts, refusing a second row for the
+ * same catalog course in a grade (23505) and rolling back. `loseResponse` commits the save
+ * and then reports a network error, as when the response never arrives.
+ */
+function fakeDb(loseResponse: () => boolean = () => false) {
+  return (_fn: unknown, args: unknown): Promise<RpcResult> => {
+    const { p_child, p_removes, p_upserts } = args as Payload;
+    const rows = (db.rows.get(p_child) ?? []).filter((r) => !p_removes.includes(r.id));
+    for (const u of p_upserts as unknown as Enrollment[]) {
+      const clash = rows.find(
+        (r) => r.id !== u.id && r.course_id !== null && r.course_id === u.course_id && r.grade_level === u.grade_level,
+      );
+      if (clash) {
+        return Promise.resolve({
+          data: null,
+          error: { code: '23505', message: 'duplicate key value violates unique constraint "enrollments_child_grade_course_key"' },
+          status: 409,
+        });
+      }
+      const i = rows.findIndex((r) => r.id === u.id);
+      const next = { ...(i >= 0 ? rows[i] : row(p_child, {})), ...u, child_id: p_child };
+      if (i >= 0) rows[i] = next;
+      else rows.push(next);
+    }
+    db.rows.set(p_child, rows);
+    if (loseResponse()) return fail();
+    return ok();
+  };
+}
+
+const refuse = (code: string, status: number, message = 'refused') => (): Promise<RpcResult> =>
+  Promise.resolve({ data: null, error: { code, message }, status });
+
+describe('useChildPlan conflicts and failures', () => {
+  it('a save whose response was lost, then a remove and re-add of that course, still saves', async () => {
+    const child = newChild();
+    const { result } = await mount(child);
+    let lose = true;
+    db.rpc.mockImplementation(fakeDb(() => { const l = lose; lose = false; return l; }));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.status).toBe('retrying');
+    const first = payload(0).p_upserts[0].id as string;
+    expect(db.rows.get(child)!.map((r) => r.id)).toEqual([first]); // it did commit
+
+    act(() => result.current.removeCourse(9, 'geom-h'));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    const second = result.current.meta['9:geom-h'].id;
+    expect(second).not.toBe(first);
+
+    await advance(1000);
+    expect(payload(1).p_removes).toContain(first);
+    expect(result.current.status).toBe('saved');
+    expect(result.current.hasUnsaved).toBe(false);
+    expect(db.rows.get(child)!.map((r) => r.id)).toEqual([second]);
+  });
+
+  it('a duplicate after another tab removed and re-added a course stops retrying and says so', async () => {
+    const child = newChild();
+    const a = row(child, { course_id: 'intro-marketing', position: 0 });
+    const r = row(child, { course_id: 'geom-h', position: 1 });
+    db.rows.set(child, [a, r]);
+    const { result } = await mount(child);
+    db.rpc.mockImplementation(fakeDb());
+    // Another tab deletes r and adds Geometry Honors again under a new id.
+    const r2 = row(child, { course_id: 'geom-h', position: 1 });
+    db.rows.set(child, [a, r2]);
+
+    // Removing a moves r up, so this tab re-sends r, which now clashes with r2.
+    act(() => result.current.removeCourse(9, 'intro-marketing'));
+    await settle();
+    expect(result.current.status).toBe('failed');
+    expect(result.current.error).toBe(SAVE_MESSAGES.generic);
+    expect(result.current.hasUnsaved).toBe(true);
+    expect(anyUnsaved()).toBe(true);
+    expect(result.current.plan[9]).toEqual(['geom-h']); // the edit is kept in memory
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+
+    await act(() => result.current.reload());
+    expect(result.current.plan[9]).toEqual(['intro-marketing', 'geom-h']);
+    expect(result.current.meta['9:geom-h'].id).toBe(r2.id);
+    expect(result.current.status).toBe('saved');
+    expect(result.current.error).toBeNull();
+    expect(result.current.hasUnsaved).toBe(false);
+    expect(anyUnsaved()).toBe(false);
+  });
+
+  it('lost access fails with a plain message; a later edit tries once more', async () => {
+    const { result } = await mount(newChild());
+    db.rpc.mockImplementation(refuse('42501', 403));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.status).toBe('failed');
+    expect(result.current.error).toBe(SAVE_MESSAGES.noAccess);
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+
+    act(() => void result.current.addCourse(10, 'intro-marketing'));
+    await settle();
+    expect(db.rpc).toHaveBeenCalledTimes(2);
+    expect(payload(1).p_upserts).toHaveLength(2); // both edits, still unsaved
+    expect(result.current.status).toBe('failed');
+  });
+
+  it('the server refusing over 60 courses shows the limit message', async () => {
+    const { result } = await mount(newChild());
+    db.rpc.mockImplementation(refuse('P0001', 400, 'A child can have at most 60 enrollments'));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.error).toBe(SAVE_MESSAGES.limit);
+  });
+
+  it('an add past 60 courses is refused with a reason, not silently', async () => {
+    const child = newChild();
+    db.rows.set(child, Array.from({ length: 60 }, (_, i) =>
+      row(child, { grade_level: 9 + (i % 4), position: Math.floor(i / 4) })));
+    const { result } = await mount(child);
+    let added = true;
+    act(() => { added = result.current.addCourse(9, 'geom-h'); });
+    expect(added).toBe(false);
+    expect(result.current.lastRefusal).toBe('limit');
+    expect(result.current.plan[9]).not.toContain('geom-h');
+    act(() => { added = result.current.addCustomCourse(10, { name: 'X', credits: 1, level: 'academic', term: 's1' }); });
+    expect(added).toBe(false);
+    await settle();
+    expect(db.rpc).not.toHaveBeenCalled();
+
+    act(() => result.current.removeCourse(9, result.current.plan[9][0]));
+    act(() => { added = result.current.addCourse(9, 'geom-h'); });
+    expect(added).toBe(true);
+    expect(result.current.lastRefusal).toBeNull();
+  });
+
+  it('rejects a custom course level or term the database would refuse', async () => {
+    const { result } = await mount(newChild());
+    expect(() => result.current.addCustomCourse(9, { name: 'X', credits: 1, level: 'expert' as never, term: 's1' })).toThrow(RangeError);
+    expect(() => result.current.addCustomCourse(9, { name: 'X', credits: 1, level: 'academic', term: 'summer' as never })).toThrow(RangeError);
+  });
+});
+
+describe('unsaved edits across children', () => {
+  it('anyUnsaved and useAnyUnsaved see a child the page switched away from', async () => {
+    const a = newChild();
+    const b = newChild();
+    const { result, rerender } = await mount(a);
+    db.rpc.mockImplementation(fail);
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    rerender({ id: b });
+    await settle();
+    const any = renderHook(() => useAnyUnsaved());
+    expect(result.current.hasUnsaved).toBe(false);
+    expect(anyUnsaved()).toBe(true);
+    expect(any.result.current).toBe(true);
+
+    db.rpc.mockImplementation(ok);
+    await advance(1000);
+    expect(anyUnsaved()).toBe(false);
+    expect(any.result.current).toBe(false);
+  });
+
+  it('resetChildPlanSyncs stops retries (sign-out)', async () => {
+    const { result } = await mount(newChild());
+    db.rpc.mockImplementation(fail);
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    act(() => resetChildPlanSyncs());
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    expect(anyUnsaved()).toBe(false);
   });
 });

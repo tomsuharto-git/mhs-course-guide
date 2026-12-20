@@ -137,6 +137,10 @@ function sameUpsert(a: EnrollmentUpsert, b: EnrollmentUpsert): boolean {
  * updates the positions of the entries that moved.
  *
  * `childId` names the child both states belong to: the save goes to that child only.
+ *
+ * TODO(api): an entry whose only change is a position shift is still a full upsert, so a
+ * row another tab deleted comes back if this tab moves it. Catalog courses re-added there
+ * fail as a duplicate instead (the hook stops and asks for a reload); custom ones return.
  */
 export function diffChildPlan(before: ChildPlanState, after: ChildPlanState, childId: string): ChildPlanDiff {
   void childId; // The RPC takes the child separately; upserts carry no child_id.
@@ -166,15 +170,58 @@ export async function loadChildPlan(childId: string): Promise<ChildPlanState> {
   return toChildPlanState(data ?? []);
 }
 
+/** A refused or failed save, with the Postgres/PostgREST code and HTTP status when known. */
+export class SaveError extends Error {
+  constructor(message: string, readonly code: string, readonly status: number) {
+    super(message);
+    this.name = 'SaveError';
+  }
+}
+
 /** Applies a diff in one transaction. Safe to retry: removes and upserts are by id. */
 export async function saveChildPlanDiff(childId: string, d: ChildPlanDiff): Promise<void> {
   if (isEmptyDiff(d)) return;
-  const { error } = await createClient().rpc('save_enrollments', {
+  const { error, status } = await createClient().rpc('save_enrollments', {
     p_child: childId,
     p_removes: d.removes,
     p_upserts: d.upserts,
   });
-  if (error) throw error;
+  if (error) throw new SaveError(error.message ?? 'save failed', error.code ?? '', status ?? 0);
+}
+
+export const SAVE_MESSAGES = {
+  noAccess: "Couldn't save: you no longer have access to this profile.",
+  childGone: "Couldn't save: this profile was removed. Reload to see the latest.",
+  limit: `Couldn't save: a child can have up to ${ENROLLMENT_LIMIT} courses.`,
+  generic: "Couldn't save these changes. Reload to see the latest plan.",
+} as const;
+
+/**
+ * Whether retrying a failed save can help, and what to tell the parent if not.
+ * Network errors (no code, status 0), timeouts and 5xx retry. Errors the database raised
+ * about the data or access stop: sending the same diff again gets the same answer.
+ */
+export function classifySaveError(err: unknown): { permanent: boolean; message: string } {
+  const e = typeof err === 'object' && err ? (err as { code?: unknown; status?: unknown; message?: unknown }) : {};
+  const code = typeof e.code === 'string' ? e.code : '';
+  const status = typeof e.status === 'number' ? e.status : 0;
+  const message = typeof e.message === 'string' ? e.message : '';
+  if (code === '42501') return { permanent: true, message: SAVE_MESSAGES.noAccess };
+  if (code === '23503') return { permanent: true, message: SAVE_MESSAGES.childGone };
+  if (code === 'P0001') {
+    return {
+      permanent: true,
+      message: /at most \d+ enrollments/i.test(message) ? SAVE_MESSAGES.limit : SAVE_MESSAGES.generic,
+    };
+  }
+  // 22xxx bad data (22023 refused payload), 23xxx constraint (23505 a duplicate course).
+  if (/^2[23]/.test(code)) return { permanent: true, message: SAVE_MESSAGES.generic };
+  // Other 4xx with a code (e.g. a missing function) won't fix themselves either, except an
+  // expired session (401), which the client refreshes.
+  if (code && status >= 400 && status < 500 && status !== 401 && status !== 408) {
+    return { permanent: true, message: SAVE_MESSAGES.generic };
+  }
+  return { permanent: false, message: SAVE_MESSAGES.generic };
 }
 
 function durationForTerm(t: Term): Duration {

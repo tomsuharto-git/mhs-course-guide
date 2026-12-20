@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { getCourseById } from '@/data/courses';
 import type { CourseLevel } from '@/data/types';
 import {
+  classifySaveError,
   diffChildPlan,
   emptyChildPlanState,
   ENROLLMENT_LIMIT,
@@ -14,6 +15,7 @@ import {
   metaKey,
   saveChildPlanDiff,
   termForDuration,
+  type ChildPlanDiff,
   type ChildPlanState,
   type EntryMeta,
   type Term,
@@ -33,7 +35,9 @@ import {
 // A signed-in family's plan for one child, synced to Supabase. Imports the Supabase client
 // (through enrollments.ts), so only account pages may import this, behind the flag.
 
-export type SyncStatus = 'saved' | 'saving' | 'retrying';
+/** 'failed': the server refused the save and retrying won't help; see `error`. */
+export type SyncStatus = 'saved' | 'saving' | 'retrying' | 'failed';
+export type Refusal = 'limit';
 
 const BACKOFF_START_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
@@ -48,6 +52,8 @@ interface Snapshot {
   loaded: boolean;
   status: SyncStatus;
   hasUnsaved: boolean;
+  error: string | null;
+  lastRefusal: Refusal | null;
 }
 
 function countEntries(plan: CoursePlan): number {
@@ -108,20 +114,30 @@ const keepConfirmed = (state: ChildPlanState): KeepEntry => (grade, key) =>
  * `server` is what the server is known to hold; `local` is what the user sees. Each save
  * sends diff(server, local) — so edits made while a save is in flight join the next one —
  * and on success `server` becomes the state that was sent.
+ *
+ * `maybeOnServer` holds ids from saves whose outcome is unknown (the request failed, but it
+ * may have committed before the response was lost). Any of them no longer in `local` is
+ * sent as a remove, so a re-add of the same course under a new id can't collide with it.
  */
 class ChildPlanSync {
   private server = emptyChildPlanState();
   private local = emptyChildPlanState();
+  private maybeOnServer = new Set<string>();
   private loaded = false;
   private loading = false;
   private loadAttempt = 0;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
   private version = 0;
   private inFlight = false;
+  private flight: Promise<unknown> | null = null;
+  private reloading = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
   private flushQueued = false;
   private status: SyncStatus = 'saved';
+  private error: string | null = null;
+  private lastRefusal: Refusal | null = null;
+  private stopped = false;
   private listeners = new Set<() => void>();
   private snap: Snapshot;
 
@@ -140,13 +156,19 @@ class ChildPlanSync {
 
   getSnapshot = (): Snapshot => this.snap;
 
-  /** Pending = a save in flight, a retry scheduled, or local edits the server doesn't have. */
-  private pending(): boolean {
-    return (
-      this.inFlight ||
-      this.retryTimer !== null ||
-      !isEmptyDiff(diffChildPlan(this.server, this.local, this.childId))
-    );
+  /** What a save would send now: diff(server, local) plus removes for ids that may be there. */
+  private pendingDiff(): ChildPlanDiff {
+    const d = diffChildPlan(this.server, this.local, this.childId);
+    if (this.maybeOnServer.size === 0) return d;
+    const inLocal = new Set(Object.values(this.local.meta).map((m) => m.id));
+    const removes = new Set(d.removes);
+    for (const id of this.maybeOnServer) if (!inLocal.has(id)) removes.add(id);
+    return { removes: [...removes], upserts: d.upserts };
+  }
+
+  /** Pending = a save in flight, a retry scheduled, or edits the server may not have. */
+  hasUnsaved(): boolean {
+    return this.inFlight || this.retryTimer !== null || !isEmptyDiff(this.pendingDiff());
   }
 
   private build(): Snapshot {
@@ -155,28 +177,32 @@ class ChildPlanSync {
       meta: this.local.meta,
       loaded: this.loaded,
       status: this.status,
-      hasUnsaved: this.pending(),
+      hasUnsaved: this.hasUnsaved(),
+      error: this.error,
+      lastRefusal: this.lastRefusal,
     };
   }
 
   private emit(): void {
     this.snap = this.build();
     for (const l of this.listeners) l();
+    emitAny();
   }
 
   private load(): void {
-    if (this.loading || this.loadTimer) return;
+    if (this.stopped || this.loading || this.loadTimer) return;
     this.loading = true;
     const startVersion = this.version;
     loadChildPlan(this.childId).then(
       (fresh) => {
         this.loading = false;
         this.loadAttempt = 0;
+        if (this.stopped) return;
         if (!this.loaded) {
           this.server = fresh;
           this.local = fresh;
           this.loaded = true;
-        } else if (startVersion === this.version && !this.pending()) {
+        } else if (startVersion === this.version && !this.hasUnsaved() && this.status !== 'failed') {
           // A reload: only take it if nothing was edited while it ran.
           this.server = fresh;
           this.local = fresh;
@@ -186,7 +212,7 @@ class ChildPlanSync {
       () => {
         this.loading = false;
         // A failed reload leaves the plan as it is. A failed first load tries again.
-        if (this.loaded) return;
+        if (this.loaded || this.stopped) return;
         this.loadAttempt += 1;
         this.loadTimer = setTimeout(() => {
           this.loadTimer = null;
@@ -197,25 +223,68 @@ class ChildPlanSync {
     );
   }
 
-  /** Picks up changes made on another device. Skipped while anything is pending. */
+  /** Picks up changes made on another device. Skipped while anything is unsaved. */
   reloadIfIdle(): void {
-    if (!this.loaded || this.pending()) return;
+    if (!this.loaded || this.hasUnsaved() || this.status === 'failed') return;
     this.load();
   }
 
-  edit(fn: (s: ChildPlanState) => ChildPlanState): void {
-    // Before the first load there is nothing to edit; an edit now would be lost on load.
-    if (!this.loaded) return;
-    const next = fn(this.local);
-    if (next === this.local) return;
-    const count = countEntries(next.plan);
-    // The database refuses more; a refused save would retry forever.
-    // TODO(ui): tell the parent when an add is refused for being over the limit.
-    if (count > ENROLLMENT_LIMIT && count > countEntries(this.local.plan)) return;
-    this.local = next;
+  /**
+   * The parent asked for the server's copy: unsaved edits are dropped. Waits for a save in
+   * flight first. Rejects (and changes nothing) if the server can't be reached.
+   */
+  async reload(): Promise<void> {
+    this.reloading = true; // no new saves start meanwhile
+    let fresh: ChildPlanState;
+    try {
+      while (this.inFlight && this.flight) await this.flight;
+      fresh = await loadChildPlan(this.childId);
+    } catch (err) {
+      // Nothing changed; carry on saving as before (a retry may have been skipped meanwhile).
+      this.reloading = false;
+      this.queueFlush();
+      throw err;
+    }
+    this.reloading = false;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.attempt = 0;
+    this.maybeOnServer.clear();
+    this.server = fresh;
+    this.local = fresh;
+    this.loaded = true;
+    this.status = 'saved';
+    this.error = null;
+    this.lastRefusal = null;
     this.version += 1;
+    this.emit();
+  }
+
+  /** Returns false when the edit was refused (only for the enrollment limit). */
+  edit(fn: (s: ChildPlanState) => ChildPlanState): boolean {
+    // Before the first load there is nothing to edit; an edit now would be lost on load.
+    if (!this.loaded || this.stopped) return true;
+    const next = fn(this.local);
+    if (next === this.local) return true;
+    const count = countEntries(next.plan);
+    // The database refuses more, so refuse here and say why.
+    if (count > ENROLLMENT_LIMIT && count > countEntries(this.local.plan)) {
+      this.lastRefusal = 'limit';
+      this.emit();
+      return false;
+    }
+    this.local = next;
+    this.lastRefusal = null;
+    this.version += 1;
+    // After a permanent failure, an edit gets one fresh try: it may have removed the cause
+    // (the course over the limit, say). If not, it fails the same way again.
+    if (this.status === 'failed') {
+      this.status = 'saving';
+      this.error = null;
+    }
     this.queueFlush();
     this.emit();
+    return true;
   }
 
   private queueFlush(): void {
@@ -229,9 +298,10 @@ class ChildPlanSync {
   }
 
   private async flush(): Promise<void> {
-    if (this.inFlight || this.retryTimer !== null || !this.loaded) return;
+    if (this.stopped || this.reloading || this.inFlight || this.retryTimer !== null || !this.loaded) return;
+    if (this.status === 'failed') return;
     const sent = this.local;
-    const diff = diffChildPlan(this.server, sent, this.childId);
+    const diff = this.pendingDiff();
     if (isEmptyDiff(diff)) {
       if (this.status !== 'saved') {
         this.status = 'saved';
@@ -243,19 +313,36 @@ class ChildPlanSync {
     if (this.status !== 'retrying') this.status = 'saving';
     this.emit();
     try {
-      await saveChildPlanDiff(this.childId, diff);
+      const saving = saveChildPlanDiff(this.childId, diff);
+      this.flight = saving.catch(() => undefined);
+      await saving;
       this.inFlight = false;
       this.attempt = 0;
+      // Every maybe-id was either upserted (now in `sent`) or removed by this save.
+      this.maybeOnServer.clear();
       this.server = sent;
-      this.status = isEmptyDiff(diffChildPlan(this.server, this.local, this.childId)) ? 'saved' : 'saving';
+      this.status = isEmptyDiff(this.pendingDiff()) ? 'saved' : 'saving';
       this.emit();
       void this.flush();
-    } catch {
-      // Keep the edit and try again. The save is idempotent (ids are the client's), so a
-      // save that reached the server before the connection failed is safe to resend.
-      // TODO(api): errors that can't succeed on retry (access lost, a refused payload) retry
-      // forever at the 30s cap; surface them once the UI has somewhere to say so.
+    } catch (err) {
       this.inFlight = false;
+      // The save may have committed before the response was lost: its upserts may be there.
+      for (const u of diff.upserts) this.maybeOnServer.add(u.id);
+      if (this.stopped) return;
+      const { permanent, message } = classifySaveError(err);
+      if (permanent) {
+        // Sending the same diff again gets the same answer. Keep the edits in memory and
+        // say so; the parent reloads (dropping them) or edits again (one more try).
+        // TODO(api): a duplicate (23505) after another tab removed and re-added a course
+        // lands here. A merge (reload, keep this tab's edits as fresh adds) could resolve it.
+        this.attempt = 0;
+        this.status = 'failed';
+        this.error = message;
+        this.emit();
+        return;
+      }
+      // Network, timeout or server error: keep the edit and try again. The save is
+      // idempotent (ids are the client's), so resending a committed save is safe.
       this.attempt += 1;
       this.status = 'retrying';
       this.retryTimer = setTimeout(() => {
@@ -265,11 +352,26 @@ class ChildPlanSync {
       this.emit();
     }
   }
+
+  /** Stops all work (sign-out). Pending edits are dropped. */
+  stop(): void {
+    this.stopped = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.retryTimer = null;
+    this.loadTimer = null;
+    this.listeners.clear();
+  }
 }
 
 // One sync per child for the page's lifetime, so a child switched away from keeps saving,
 // and switching back shows its pending edits rather than a stale server copy.
 const syncs = new Map<string, ChildPlanSync>();
+const anyListeners = new Set<() => void>();
+
+function emitAny(): void {
+  for (const l of anyListeners) l();
+}
 
 function syncFor(childId: string): ChildPlanSync {
   let s = syncs.get(childId);
@@ -280,12 +382,44 @@ function syncFor(childId: string): ChildPlanSync {
   return s;
 }
 
+/** True if any child's plan has edits not yet saved (in flight, retrying or failed). */
+export function anyUnsaved(): boolean {
+  for (const s of syncs.values()) if (s.hasUnsaved()) return true;
+  return false;
+}
+
+/** Calls `listener` whenever any child's sync state changes. Returns the unsubscribe. */
+export function subscribeAnyUnsaved(listener: () => void): () => void {
+  anyListeners.add(listener);
+  return () => {
+    anyListeners.delete(listener);
+  };
+}
+
+/** anyUnsaved() as React state, for leave-page and sign-out prompts. */
+export function useAnyUnsaved(): boolean {
+  return useSyncExternalStore(subscribeAnyUnsaved, anyUnsaved, () => false);
+}
+
+/**
+ * Forgets every child's sync (call on sign-out, after confirming unsaved edits may go), so
+ * nothing keeps retrying under the next session and the next user sees nothing of these.
+ */
+export function resetChildPlanSyncs(): void {
+  for (const s of syncs.values()) s.stop();
+  syncs.clear();
+  emitAny();
+}
+
 export interface NewCustomCourse {
   name: string;
   credits: number;
   level: CourseLevel;
   term: Term;
 }
+
+const LEVELS: readonly CourseLevel[] = ['academic', 'honors', 'high-honors', 'ap', 'resource'];
+const TERMS: readonly Term[] = ['full-year', 's1', 's2', 'quarter'];
 
 export function useChildPlan(childId: string) {
   const sync = useMemo(() => syncFor(childId), [childId]);
@@ -304,8 +438,9 @@ export function useChildPlan(childId: string) {
     [snap.plan, snap.meta],
   );
 
-  const addCourse = useCallback((grade: number, courseId: string) => {
-    sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, courseId)));
+  /** False if refused for the enrollment limit (see lastRefusal). */
+  const addCourse = useCallback((grade: number, courseId: string): boolean => {
+    return sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, courseId)));
   }, [sync]);
 
   /** A Confirmed course is not removed: the UI unconfirms it first. */
@@ -323,8 +458,9 @@ export function useChildPlan(childId: string) {
     sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepConfirmed(s))));
   }, [sync]);
 
-  const batchUpdate = useCallback((removes: PlanChange[], adds: PlanChange[]) => {
-    sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepConfirmed(s))));
+  /** False if refused for the enrollment limit (nothing in the batch is applied). */
+  const batchUpdate = useCallback((removes: PlanChange[], adds: PlanChange[]): boolean => {
+    return sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepConfirmed(s))));
   }, [sync]);
 
   const setConfirmed = useCallback((grade: number, key: string, confirmed: boolean) => {
@@ -332,25 +468,34 @@ export function useChildPlan(childId: string) {
   }, [sync]);
 
   const setLevelOverride = useCallback((grade: number, key: string, level: CourseLevel | null) => {
+    if (level !== null && !LEVELS.includes(level)) throw new RangeError('Unknown level');
     sync.edit((s) => withMeta(s, grade, key, { levelOverride: level }));
   }, [sync]);
 
-  /** Throws RangeError for input the database would refuse (so it can't retry forever). */
-  const addCustomCourse = useCallback((grade: number, c: NewCustomCourse) => {
+  /**
+   * False if refused for the enrollment limit. Throws RangeError for input the database
+   * would refuse, so a bad form value can't jam the saves.
+   */
+  const addCustomCourse = useCallback((grade: number, c: NewCustomCourse): boolean => {
     const name = c.name.trim();
     if (name.length < 1 || name.length > 120) throw new RangeError('Course name must be 1–120 characters');
     if (!Number.isFinite(c.credits) || c.credits < 0 || c.credits > 40) {
       throw new RangeError('Credits must be between 0 and 40');
     }
     if (!(GRADES as readonly number[]).includes(grade)) throw new RangeError('Grade must be 9–12');
+    if (!LEVELS.includes(c.level)) throw new RangeError('Unknown level');
+    if (!TERMS.includes(c.term)) throw new RangeError('Unknown term');
     const id = crypto.randomUUID();
     const key = `${CUSTOM_PREFIX}${id}`;
     const meta: EntryMeta = {
       id, name, credits: c.credits, level: c.level, term: c.term,
       confirmed: false, levelOverride: null, courseId: null,
     };
-    sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, key), { [metaKey(grade, key)]: meta }));
+    return sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, key), { [metaKey(grade, key)]: meta }));
   }, [sync]);
+
+  /** Replaces the plan with the server's copy, dropping unsaved edits. Ask first. */
+  const reload = useCallback(() => sync.reload(), [sync]);
 
   return {
     plan: snap.plan,
@@ -359,6 +504,10 @@ export function useChildPlan(childId: string) {
     loaded: snap.loaded,
     status: snap.status,
     hasUnsaved: snap.hasUnsaved,
+    /** Plain message while status is 'failed', otherwise null. */
+    error: snap.error,
+    /** Why the last add was refused, cleared by the next accepted edit. */
+    lastRefusal: snap.lastRefusal,
     addCourse,
     removeCourse,
     clearGrade,
@@ -367,5 +516,6 @@ export function useChildPlan(childId: string) {
     setConfirmed,
     setLevelOverride,
     addCustomCourse,
+    reload,
   };
 }
