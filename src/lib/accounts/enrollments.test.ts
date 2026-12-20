@@ -152,6 +152,9 @@ describe('classifySaveError', () => {
       { code: '57014', status: 500, message: 'canceling statement due to statement timeout' },
       { code: '', status: 503, message: 'unavailable' },
       { code: 'PGRST301', status: 401, message: 'JWT expired' },
+      // A failed token refresh sends the save as anon: refused with 42501, but HTTP 401.
+      { code: '42501', status: 401, message: 'permission denied for function save_enrollments' },
+      { code: '', status: 429, message: 'too many requests' },
       new Error('boom'),
     ]) {
       expect(classifySaveError(err).permanent).toBe(false);

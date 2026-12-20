@@ -104,7 +104,8 @@ export function toChildPlanState(rows: Enrollment[]): ChildPlanState {
   return state;
 }
 
-function upsertsOf(state: ChildPlanState): Map<string, EnrollmentUpsert> {
+/** Every entry in `state` as the upsert that would store it, by enrollment id. */
+export function upsertsOf(state: ChildPlanState): Map<string, EnrollmentUpsert> {
   const out = new Map<string, EnrollmentUpsert>();
   for (const grade of GRADES) {
     (state.plan[grade] ?? []).forEach((key, position) => {
@@ -206,6 +207,13 @@ export function classifySaveError(err: unknown): { permanent: boolean; message: 
   const code = typeof e.code === 'string' ? e.code : '';
   const status = typeof e.status === 'number' ? e.status : 0;
   const message = typeof e.message === 'string' ? e.message : '';
+  // Checked before any code. 401: no valid session (an expired token whose refresh
+  // failed sends the save as anon, which the server refuses with 42501 + 401); it
+  // recovers when the session does. 408 timeout and 429 rate limit pass too.
+  if (status === 401 || status === 408 || status === 429) {
+    return { permanent: false, message: SAVE_MESSAGES.generic };
+  }
+  // A signed-in caller refused (403 / 42501): access really is gone.
   if (code === '42501') return { permanent: true, message: SAVE_MESSAGES.noAccess };
   if (code === '23503') return { permanent: true, message: SAVE_MESSAGES.childGone };
   if (code === 'P0001') {
@@ -216,9 +224,8 @@ export function classifySaveError(err: unknown): { permanent: boolean; message: 
   }
   // 22xxx bad data (22023 refused payload), 23xxx constraint (23505 a duplicate course).
   if (/^2[23]/.test(code)) return { permanent: true, message: SAVE_MESSAGES.generic };
-  // Other 4xx with a code (e.g. a missing function) won't fix themselves either, except an
-  // expired session (401), which the client refreshes.
-  if (code && status >= 400 && status < 500 && status !== 401 && status !== 408) {
+  // Other 4xx with a code (e.g. a missing function) won't fix themselves either.
+  if (code && status >= 400 && status < 500) {
     return { permanent: true, message: SAVE_MESSAGES.generic };
   }
   return { permanent: false, message: SAVE_MESSAGES.generic };

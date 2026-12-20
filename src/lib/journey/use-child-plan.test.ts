@@ -328,6 +328,48 @@ describe('useChildPlan conflicts and failures', () => {
     expect(anyUnsaved()).toBe(false);
   });
 
+  it('a lost reply followed by undoing that change re-sends the row, not "saved" over a wrong value', async () => {
+    const child = newChild();
+    const r = row(child, { course_id: 'geom-h' });
+    db.rows.set(child, [r]);
+    const { result } = await mount(child);
+    let lose = true;
+    db.rpc.mockImplementation(fakeDb(() => { const l = lose; lose = false; return l; }));
+    act(() => result.current.setConfirmed(9, 'geom-h', true));
+    await settle();
+    expect(result.current.status).toBe('retrying');
+    expect(db.rows.get(child)![0].confirmed).toBe(true); // it did commit
+
+    act(() => result.current.setConfirmed(9, 'geom-h', false)); // back to what `server` holds
+    expect(result.current.hasUnsaved).toBe(true);
+    await advance(1000);
+    expect(db.rpc).toHaveBeenCalledTimes(2);
+    expect(payload(1).p_upserts).toEqual([expect.objectContaining({ id: r.id, confirmed: false })]);
+    expect(db.rows.get(child)![0].confirmed).toBe(false);
+    expect(result.current.status).toBe('saved');
+    expect(result.current.hasUnsaved).toBe(false);
+  });
+
+  it('a save refused with 401 (failed token refresh, sent as anon) retries instead of failing', async () => {
+    const { result } = await mount(newChild());
+    db.rpc.mockImplementationOnce(refuse('42501', 401, 'permission denied for function save_enrollments'));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.status).toBe('retrying');
+    expect(result.current.error).toBeNull();
+    await advance(1000);
+    expect(db.rpc).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('saved');
+  });
+
+  it('a signed-in refusal (42501 with 403) is permanent', async () => {
+    const { result } = await mount(newChild());
+    db.rpc.mockImplementation(refuse('42501', 403));
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.status).toBe('failed');
+  });
+
   it('lost access fails with a plain message; a later edit tries once more', async () => {
     const { result } = await mount(newChild());
     db.rpc.mockImplementation(refuse('42501', 403));

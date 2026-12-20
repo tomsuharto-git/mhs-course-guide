@@ -15,6 +15,7 @@ import {
   metaKey,
   saveChildPlanDiff,
   termForDuration,
+  upsertsOf,
   type ChildPlanDiff,
   type ChildPlanState,
   type EntryMeta,
@@ -115,14 +116,16 @@ const keepConfirmed = (state: ChildPlanState): KeepEntry => (grade, key) =>
  * sends diff(server, local) — so edits made while a save is in flight join the next one —
  * and on success `server` becomes the state that was sent.
  *
- * `maybeOnServer` holds ids from saves whose outcome is unknown (the request failed, but it
- * may have committed before the response was lost). Any of them no longer in `local` is
- * sent as a remove, so a re-add of the same course under a new id can't collide with it.
+ * `unconfirmed` holds every id a save touched when its outcome is unknown (the request
+ * failed, but it may have committed before the reply was lost). Until a save succeeds,
+ * each is re-sent as it stands in `local`: removed if gone (so a re-add of the same course
+ * under a new id can't collide with it), upserted if present (so undoing a change that
+ * may have landed, like an un-confirm, still reaches the server).
  */
 class ChildPlanSync {
   private server = emptyChildPlanState();
   private local = emptyChildPlanState();
-  private maybeOnServer = new Set<string>();
+  private unconfirmed = new Set<string>();
   private loaded = false;
   private loading = false;
   private loadAttempt = 0;
@@ -156,14 +159,23 @@ class ChildPlanSync {
 
   getSnapshot = (): Snapshot => this.snap;
 
-  /** What a save would send now: diff(server, local) plus removes for ids that may be there. */
+  /**
+   * What a save would send now: diff(server, local), plus every unconfirmed row in its
+   * current state (an upsert if the plan still has it, a remove if not), even when the
+   * diff says nothing changed: `server` may be wrong about those rows.
+   */
   private pendingDiff(): ChildPlanDiff {
     const d = diffChildPlan(this.server, this.local, this.childId);
-    if (this.maybeOnServer.size === 0) return d;
-    const inLocal = new Set(Object.values(this.local.meta).map((m) => m.id));
+    if (this.unconfirmed.size === 0) return d;
+    const now = upsertsOf(this.local);
     const removes = new Set(d.removes);
-    for (const id of this.maybeOnServer) if (!inLocal.has(id)) removes.add(id);
-    return { removes: [...removes], upserts: d.upserts };
+    const upserts = new Map(d.upserts.map((u) => [u.id, u]));
+    for (const id of this.unconfirmed) {
+      const u = now.get(id);
+      if (u) upserts.set(id, u);
+      else removes.add(id);
+    }
+    return { removes: [...removes], upserts: [...upserts.values()] };
   }
 
   /** Pending = a save in flight, a retry scheduled, or edits the server may not have. */
@@ -249,7 +261,7 @@ class ChildPlanSync {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.attempt = 0;
-    this.maybeOnServer.clear();
+    this.unconfirmed.clear();
     this.server = fresh;
     this.local = fresh;
     this.loaded = true;
@@ -318,18 +330,22 @@ class ChildPlanSync {
       await saving;
       this.inFlight = false;
       this.attempt = 0;
-      // Every maybe-id was either upserted (now in `sent`) or removed by this save.
-      this.maybeOnServer.clear();
+      // This save re-sent every unconfirmed row as it stands in `sent`.
+      this.unconfirmed.clear();
       this.server = sent;
       this.status = isEmptyDiff(this.pendingDiff()) ? 'saved' : 'saving';
       this.emit();
       void this.flush();
     } catch (err) {
       this.inFlight = false;
-      // The save may have committed before the response was lost: its upserts may be there.
-      for (const u of diff.upserts) this.maybeOnServer.add(u.id);
       if (this.stopped) return;
       const { permanent, message } = classifySaveError(err);
+      // A refusal rolls back the whole save, so only a retryable failure leaves its outcome
+      // unknown: it may have committed before the reply was lost.
+      if (!permanent) {
+        for (const u of diff.upserts) this.unconfirmed.add(u.id);
+        for (const id of diff.removes) this.unconfirmed.add(id);
+      }
       if (permanent) {
         // Sending the same diff again gets the same answer. Keep the edits in memory and
         // say so; the parent reloads (dropping them) or edits again (one more try).
