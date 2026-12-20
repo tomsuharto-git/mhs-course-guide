@@ -70,6 +70,41 @@ describe('useSharedPlan', () => {
     expect(result.current.sharedKey).not.toBe(first);
   });
 
+  it('drops the open preview and clears the hash when a new share hash is broken', () => {
+    const { result } = renderHook(() => useSharedPlan());
+    act(() => {
+      location.hash = '#s=geom-h|||';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.shared).not.toBeNull();
+    for (const bad of ['#p=a|b', '#s=a|b', '#plan=!!!']) {
+      act(() => {
+        location.hash = '#s=geom-h|||';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      act(() => {
+        location.hash = bad;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      expect(result.current.shared).toBeNull();
+      expect(location.hash).toBe('');
+    }
+  });
+
+  it('leaves unrelated hashes and the open preview alone', () => {
+    const { result } = renderHook(() => useSharedPlan());
+    act(() => {
+      location.hash = '#s=geom-h|||';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    act(() => {
+      location.hash = '#section';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.shared?.plan[9]).toEqual(['geom-h']);
+    expect(location.hash).toBe('#section');
+  });
+
   it('dismiss clears shared', () => {
     location.hash = '#s=eng-10-h|||';
     const { result } = renderHook(() => useSharedPlan());
