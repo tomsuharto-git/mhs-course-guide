@@ -14,7 +14,19 @@ Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web
 npm run dev      # dev server
 npm run build    # must pass before any commit (generates ~283 static pages)
 npm run lint     # NOT part of the build. Currently fails (2 errors); don't make it worse
+npm test         # unit tests (vitest)
 ```
+
+Local Supabase (accounts, Plan 2). Docker runs through colima:
+
+```sh
+colima start                 # once per boot
+supabase start               # local stack: API :54321, DB :54322, Studio :54323
+supabase db reset            # re-apply supabase/migrations from scratch
+supabase gen types typescript > src/lib/supabase/database.types.ts   # after schema changes
+```
+
+Never `supabase link` or `supabase db push` without Tom's go-ahead: that touches the cloud project. The local `supabase/config.toml` enables email/password sign-in for tests; cloud never does.
 
 Secrets: the only one is `ANTHROPIC_API_KEY` (chat). It lives in 1Password, Automation vault, item `env: mhs-course-guide (.env.local)`. `.env.local.tpl` holds the `op://` reference. Run with secrets injected:
 
