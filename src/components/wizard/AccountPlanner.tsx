@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useActiveChild } from '@/lib/accounts/active-child';
+import { showNewChild, useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
 import { metaKey } from '@/lib/accounts/enrollments';
@@ -12,7 +12,9 @@ import type { PlanChange } from '@/lib/journey/plan-edits';
 import type { ChildPlanControls, CustomCourseInput } from '@/lib/journey/child-plan-controls';
 import { yearState } from '@/lib/journey/year-state';
 import { ChildAvatar } from '@/components/account/ChildSwitcher';
-import { DevicePlanner, PlannerCore, PlannerSpinner, type PlanSource } from './PlannerCore';
+import { DevicePlanOffer } from '@/components/account/DevicePlanOffer';
+import { NewChildFromPlan } from '@/components/account/NewChildFromPlan';
+import { DevicePlanner, PlannerCore, PlannerSpinner, type PlanSource, type SaveSharedAsChild } from './PlannerCore';
 import { SyncStatus } from './SyncStatus';
 
 // The planner with accounts on. Loaded only behind the flag (see PlannerWizard): it imports
@@ -42,9 +44,49 @@ export default function AccountPlanner() {
       </div>
     );
   }
-  if (!active) return <DevicePlanner banner={<AddChildBar />} />;
-  // Keyed: a different child starts the wizard afresh (its choices aren't saved).
-  return <ChildPlanner key={active.id} child={active} />;
+
+  // Both only ever create a new child; neither touches an existing child's plan.
+  const offer = (
+    <DevicePlanOffer
+      userId={userId}
+      childCount={children.length}
+      onCreated={(child) => showNewChild(child.id)}
+      onClosed={() => void refresh()}
+    />
+  );
+  const saveSharedAsChild: SaveSharedAsChild = (plan, { onDone, onCancel }) => (
+    <NewChildFromPlan
+      plan={plan}
+      title="Save as a new child"
+      onCreated={async (child) => {
+        onDone();
+        await showNewChild(child.id);
+      }}
+      onCancel={() => {
+        onCancel();
+        // A child may exist whose courses didn't save: show it in the switcher.
+        void refresh();
+      }}
+    />
+  );
+
+  // The offer comes first in both trees so it stays mounted when the active child changes.
+  // TODO(ui): hide the device offer while a share link is on screen (two "new child" paths at once).
+  if (!active) {
+    return (
+      <>
+        {offer}
+        <DevicePlanner banner={<AddChildBar />} saveSharedAsChild={saveSharedAsChild} />
+      </>
+    );
+  }
+  return (
+    <>
+      {offer}
+      {/* Keyed: a different child starts the wizard afresh (its choices aren't saved). */}
+      <ChildPlanner key={active.id} child={active} saveSharedAsChild={saveSharedAsChild} />
+    </>
+  );
 }
 
 function AddChildBar() {
@@ -59,7 +101,7 @@ function AddChildBar() {
 
 const LIMIT_MESSAGE = 'A child can have up to 60 courses.';
 
-function ChildPlanner({ child }: { child: Child }) {
+function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAsChild: SaveSharedAsChild }) {
   const cp = useChildPlan(child.id);
   // Only for a share link's "Save to this device".
   const device = usePlan();
@@ -161,7 +203,7 @@ function ChildPlanner({ child }: { child: Child }) {
 
   return (
     <>
-      <PlannerCore source={source} device={device} banner={banner} />
+      <PlannerCore source={source} device={device} banner={banner} saveSharedAsChild={saveSharedAsChild} />
       {limitHit && (
         <div
           role="alert"

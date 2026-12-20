@@ -10,6 +10,8 @@ import { calculateProgress, creditsForGrade } from '@/lib/journey/credit-calcula
 import { graduationRequirements } from '@/data/graduation-requirements';
 import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
+import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
+import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { vpaTrack } from '@/data/tracks/visual-performing-arts';
@@ -32,6 +34,8 @@ interface ElectiveBrowseStepProps {
   goBack: () => void;
   /** Resolves plan keys to courses; defaults to the catalog. */
   lookup?: CourseLookup;
+  /** A child's plan: a Confirmed course isn't removed here, and the card says so. */
+  child?: ChildPlanControls;
 }
 
 export function ElectiveBrowseStep({
@@ -43,9 +47,22 @@ export function ElectiveBrowseStep({
   goNext,
   goBack,
   lookup = CATALOG_LOOKUP,
+  child,
 }: ElectiveBrowseStepProps) {
   const [activeTab, setActiveTab] = useState<Tab>('vpa');
   const [addingCourse, setAddingCourse] = useState<string | null>(null);
+  // `${grade}:${courseId}` of the Confirmed course whose remove was just refused.
+  const [blocked, setBlocked] = useState<string | null>(null);
+
+  // Removing a Confirmed course takes the two taps on Review; here it only says why.
+  const handleRemove = (grade: number, courseId: string) => {
+    if (child?.isConfirmed(grade, courseId)) {
+      setBlocked(`${grade}:${courseId}`);
+      return;
+    }
+    setBlocked(null);
+    removeCourse(grade, courseId);
+  };
 
   const planCourseIds = useMemo(() => {
     const ids = new Set<string>();
@@ -148,7 +165,8 @@ export function ElectiveBrowseStep({
         plan={plan}
         planCourseIds={planCourseIds}
         gradeCredits={gradeCredits}
-        removeCourse={removeCourse}
+        removeCourse={handleRemove}
+        blocked={blocked}
         lookup={lookup}
       />
 
@@ -193,7 +211,8 @@ export function ElectiveBrowseStep({
           addingCourse={addingCourse}
           onStartAdd={setAddingCourse}
           onAdd={handleAdd}
-          onRemove={removeCourse}
+          onRemove={handleRemove}
+          blocked={blocked}
           getEligibleGrades={getEligibleGrades}
           gradeCredits={gradeCredits}
         />
@@ -209,7 +228,8 @@ export function ElectiveBrowseStep({
           addingCourse={addingCourse}
           onStartAdd={setAddingCourse}
           onAdd={handleAdd}
-          onRemove={removeCourse}
+          onRemove={handleRemove}
+          blocked={blocked}
           getEligibleGrades={getEligibleGrades}
           gradeCredits={gradeCredits}
         />
@@ -244,6 +264,7 @@ interface TableProps {
   onStartAdd: (courseId: string | null) => void;
   onAdd: (courseId: string, grade: number) => void;
   onRemove: (grade: number, courseId: string) => void;
+  blocked: string | null;
   getEligibleGrades: (courseId: string) => number[];
   gradeCredits: Record<number, number>;
 }
@@ -257,6 +278,7 @@ function DisciplineTable({
   onStartAdd,
   onAdd,
   onRemove,
+  blocked,
   getEligibleGrades,
   gradeCredits,
 }: TableProps) {
@@ -322,6 +344,7 @@ function DisciplineTable({
                           onCancelAdd={() => onStartAdd(null)}
                           onAdd={(grade) => onAdd(node.courseId, grade)}
                           onRemove={onRemove}
+                          blocked={blocked}
                           plan={plan}
                           gradeCredits={gradeCredits}
                         />
@@ -349,6 +372,7 @@ function DisciplineMobile({
   onStartAdd,
   onAdd,
   onRemove,
+  blocked,
   getEligibleGrades,
   gradeCredits,
 }: TableProps) {
@@ -394,6 +418,7 @@ function DisciplineMobile({
                               onCancelAdd={() => onStartAdd(null)}
                               onAdd={(grade) => onAdd(node.courseId, grade)}
                               onRemove={onRemove}
+                              blocked={blocked}
                               plan={plan}
                               gradeCredits={gradeCredits}
                             />
@@ -427,6 +452,7 @@ function ElectiveCourseCard({
   onCancelAdd,
   onAdd,
   onRemove,
+  blocked,
 }: {
   courseId: string;
   label?: string;
@@ -440,6 +466,7 @@ function ElectiveCourseCard({
   onCancelAdd: () => void;
   onAdd: (grade: number) => void;
   onRemove: (grade: number, courseId: string) => void;
+  blocked: string | null;
 }) {
   const course = getCourseById(courseId); // track node ids are always catalog ids
   if (!course) {
@@ -487,6 +514,9 @@ function ElectiveCourseCard({
         <div className="mt-1">
           <LevelBadge level={course.level} deptColor={deptColor} inverted />
         </div>
+        {addedGrade && blocked === `${addedGrade}:${courseId}` && (
+          <ConfirmedNote className="mt-1 px-1 rounded bg-white" />
+        )}
       </div>
     );
   }
@@ -556,9 +586,11 @@ function ElectivesSummary({
   planCourseIds,
   gradeCredits,
   removeCourse,
+  blocked,
   lookup,
 }: {
   lookup: CourseLookup;
+  blocked: string | null;
   plan: CoursePlan;
   planCourseIds: Set<string>;
   gradeCredits: Record<number, number>;
@@ -644,8 +676,7 @@ function ElectivesSummary({
                           >
                             <div className="flex items-start justify-between gap-1">
                               <span className="text-xs font-medium text-white leading-tight">{c.name}</span>
-                              {/* TODO(ui): on a child plan a Confirmed course ignores this (removing one
-                                  takes the two taps on Review); show the lock here and say so. */}
+                              {/* TODO(ui): on a child plan, show the lock on a Confirmed course here too. */}
                               <button
                                 onClick={() => removeCourse(grade, c.id)}
                                 className="text-white/40 hover:text-white transition-colors shrink-0"
@@ -659,6 +690,9 @@ function ElectivesSummary({
                             <div className="mt-1">
                               <LevelBadge level={c.level} deptColor={deptColor} inverted />
                             </div>
+                            {blocked === `${grade}:${c.id}` && (
+                              <ConfirmedNote className="mt-1 px-1 rounded bg-white" />
+                            )}
                           </div>
                         );
                       })}

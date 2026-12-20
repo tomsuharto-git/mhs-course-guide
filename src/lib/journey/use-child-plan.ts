@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { getCourseById } from '@/data/courses';
 import type { CourseLevel } from '@/data/types';
 import {
+  catalogEntryMeta,
   classifySaveError,
   diffChildPlan,
   emptyChildPlanState,
@@ -14,7 +14,6 @@ import {
   lookupFor,
   metaKey,
   saveChildPlanDiff,
-  termForDuration,
   upsertsOf,
   type ChildPlanDiff,
   type ChildPlanState,
@@ -64,21 +63,6 @@ function countEntries(plan: CoursePlan): number {
   return GRADES.reduce((n, g) => n + (plan[g]?.length ?? 0), 0);
 }
 
-function catalogMeta(key: string): EntryMeta | undefined {
-  const c = getCourseById(key);
-  if (!c) return undefined;
-  return {
-    id: crypto.randomUUID(),
-    name: c.name,
-    credits: c.credits,
-    level: c.level,
-    term: termForDuration(c.duration),
-    confirmed: false,
-    levelOverride: null,
-    courseId: c.id,
-  };
-}
-
 /**
  * Applies a plan edit and brings meta along: entries that stayed keep their meta (and id),
  * new catalog keys get fresh meta copied from the catalog, and keys with no meta to be had
@@ -91,7 +75,7 @@ function withPlan(state: ChildPlanState, nextPlan: CoursePlan, added: Record<str
   for (const grade of GRADES) {
     for (const key of nextPlan[grade] ?? []) {
       const mk = metaKey(grade, key);
-      const m = state.meta[mk] ?? added[mk] ?? catalogMeta(key);
+      const m = state.meta[mk] ?? added[mk] ?? catalogEntryMeta(key);
       if (!m) continue;
       plan[grade].push(key);
       meta[mk] = m;

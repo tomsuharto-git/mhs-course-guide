@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import {
@@ -80,6 +80,7 @@ export function SharedPlanView({
   onDiscard,
   onSave,
   lookup = CATALOG_LOOKUP,
+  saveAsChild,
 }: {
   /** Resolves plan keys to courses; defaults to the catalog. */
   lookup?: CourseLookup;
@@ -89,10 +90,17 @@ export function SharedPlanView({
   onDiscard: () => void;
   /** Returns false if the browser refused to store the plan. */
   onSave: (plan: CoursePlan) => boolean;
+  /**
+   * Signed in only: renders the step that saves `plan` as a new child. Supplied by the
+   * signed-in planner, so this file (which ships signed out) carries no account code.
+   * `onDone` closes the shared view; `onCancel` closes the step.
+   */
+  saveAsChild?: (plan: CoursePlan, handlers: { onDone: () => void; onCancel: () => void }) => ReactNode;
 }) {
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [asChild, setAsChild] = useState(false);
 
   // Show picks in the columns as they're made, so the parent sees what will be saved
   const preview = resolveAmbiguous(shared, choices);
@@ -119,6 +127,7 @@ export function SharedPlanView({
     // A changed pick invalidates any open "Replace?" question
     setConfirming(false);
     setSaveFailed(false);
+    // An open "Save as a new child" step stays: it saves the picks as they stand.
     setChoices((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -132,7 +141,11 @@ export function SharedPlanView({
           You&apos;re viewing a shared plan. Nothing has been saved. Your own plan is untouched.
         </p>
 
-        {confirming ? (
+        {asChild && saveAsChild ? (
+          <div className="mt-3">
+            {saveAsChild(preview, { onDone: onDiscard, onCancel: () => setAsChild(false) })}
+          </div>
+        ) : confirming ? (
           <div role="alertdialog" aria-label="Replace saved plan" className="mt-3 p-3 rounded-lg bg-white border border-border">
             <p className="text-sm text-text mb-3">
               This replaces the plan saved on this device. Replace it?
@@ -171,6 +184,16 @@ export function SharedPlanView({
             >
               Save to this device
             </button>
+            {saveAsChild && (
+              <button
+                type="button"
+                onClick={() => setAsChild(true)}
+                disabled={!canSave}
+                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-mountie-blue bg-white text-mountie-blue hover:bg-mountie-blue/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Save as a new child
+              </button>
+            )}
           </div>
         )}
 

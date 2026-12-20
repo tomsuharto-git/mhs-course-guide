@@ -87,3 +87,45 @@ describe('SharedPlanView when saving fails', () => {
     expect(screen.getByText(SAVE_ERROR)).toBeTruthy();
   });
 });
+
+describe('SharedPlanView: Save as a new child', () => {
+  const shared = () => decodeShareHash('#s=geom-h|||')!;
+
+  it('signed out (no saveAsChild): no "Save as a new child"', () => {
+    render(<SharedPlanView shared={shared()} deviceHasSavedPlan={() => false} onDiscard={vi.fn()} onSave={vi.fn(() => true)} />);
+    expect(screen.queryByRole('button', { name: 'Save as a new child' })).toBeNull();
+    expect(button('Save to this device')).toBeTruthy();
+  });
+
+  it('signed in: next to "Save to this device", it opens the supplied step with the plan; done closes the view', () => {
+    const onDiscard = vi.fn();
+    const onSave = vi.fn(() => true);
+    const saveAsChild = vi.fn((plan, { onDone }: { onDone: () => void; onCancel: () => void }) => (
+      <button type="button" onClick={onDone}>step for {JSON.stringify(plan)}</button>
+    ));
+    render(
+      <SharedPlanView shared={shared()} deviceHasSavedPlan={() => false} onDiscard={onDiscard} onSave={onSave} saveAsChild={saveAsChild} />,
+    );
+    expect(button('Save to this device')).toBeTruthy();
+    fireEvent.click(button('Save as a new child'));
+    expect(saveAsChild).toHaveBeenLastCalledWith({ 9: ['geom-h'], 10: [], 11: [], 12: [] }, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: /^step for/ }));
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('is disabled until every ambiguous course is picked', () => {
+    render(
+      <SharedPlanView
+        shared={decodeShareHash('#p=|1108||')!}
+        deviceHasSavedPlan={() => false}
+        onDiscard={vi.fn()}
+        onSave={vi.fn(() => true)}
+        saveAsChild={() => null}
+      />,
+    );
+    expect((button('Save as a new child') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button('Journalism I'));
+    expect((button('Save as a new child') as HTMLButtonElement).disabled).toBe(false);
+  });
+});

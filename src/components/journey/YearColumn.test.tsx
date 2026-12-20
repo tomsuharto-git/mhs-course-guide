@@ -31,7 +31,7 @@ describe('YearColumn on a child plan', () => {
   it('signed out: no state label, no locks, no custom-course link, warnings as before', () => {
     render(<YearColumn grade={9} plan={heavy} onAdd={() => {}} onRemove={() => {}} />);
     for (const label of ['Completed', 'In progress', 'Planning']) expect(screen.queryByText(label)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Confirmed' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Confirmed/ })).toBeNull();
     expect(screen.queryByText("Add a course that isn't listed")).toBeNull();
     expect(screen.queryByText('Taking it at Honors level')).toBeNull();
     expect(screen.getByText(/Exceeds a 7-period schedule/)).toBeTruthy();
@@ -58,7 +58,7 @@ describe('YearColumn on a child plan', () => {
   it('each slot has a Confirmed lock that toggles through the plan', () => {
     const c = controls('planning', { isConfirmed: (_g, key) => key === 'geom-h' });
     render(<YearColumn grade={9} plan={{ 9: ['geom-h', 'world-lit-h'], 10: [], 11: [], 12: [] }} child={c} />);
-    const locks = screen.getAllByRole('button', { name: 'Confirmed' });
+    const locks = screen.getAllByRole('button', { name: /^Confirmed/ });
     expect(locks.map((l) => l.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     fireEvent.click(locks[0]);
     expect(c.setConfirmed).toHaveBeenCalledWith(9, 'geom-h', false);

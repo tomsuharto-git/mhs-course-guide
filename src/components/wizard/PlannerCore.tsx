@@ -36,6 +36,12 @@ export interface PlanSource {
 
 const keepNothing: KeepEntry = () => false;
 
+/** Signed in only: a share link's "Save as a new child" step (see SharedPlanView). */
+export type SaveSharedAsChild = (
+  plan: CoursePlan,
+  handlers: { onDone: () => void; onCancel: () => void },
+) => ReactNode;
+
 type DevicePlan = ReturnType<typeof usePlan>;
 
 export function PlannerSpinner() {
@@ -47,20 +53,28 @@ export function PlannerSpinner() {
 }
 
 /** The signed-out planner: the plan on this device. */
-export function DevicePlanner({ banner }: { banner?: ReactNode }) {
+export function DevicePlanner({
+  banner,
+  saveSharedAsChild,
+}: {
+  banner?: ReactNode;
+  saveSharedAsChild?: SaveSharedAsChild;
+}) {
   const device = usePlan();
-  return <PlannerCore source={device} device={device} banner={banner} />;
+  return <PlannerCore source={device} device={device} banner={banner} saveSharedAsChild={saveSharedAsChild} />;
 }
 
 export function PlannerCore({
   source,
   device,
   banner,
+  saveSharedAsChild,
 }: {
   source: PlanSource;
   /** The device plan. A share link's "Save to this device" always writes here. */
   device: DevicePlan;
   banner?: ReactNode;
+  saveSharedAsChild?: SaveSharedAsChild;
 }) {
   const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child } = source;
   // Wizard autofill never removes or replaces a Confirmed course (spec A3).
@@ -71,7 +85,11 @@ export function PlannerCore({
   const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD_STATE);
 
   const goToStep = useCallback((step: number) => {
-    setWizard((prev) => ({ ...prev, currentStep: Math.max(0, Math.min(step, WIZARD_STEPS.length - 1)) }));
+    setWizard((prev) => ({
+      ...prev,
+      currentStep: Math.max(0, Math.min(step, WIZARD_STEPS.length - 1)),
+      confirmedBlock: undefined,
+    }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -79,6 +97,7 @@ export function PlannerCore({
     setWizard((prev) => ({
       ...prev,
       currentStep: Math.min(prev.currentStep + 1, WIZARD_STEPS.length - 1),
+      confirmedBlock: undefined,
     }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -87,6 +106,7 @@ export function PlannerCore({
     setWizard((prev) => ({
       ...prev,
       currentStep: Math.max(prev.currentStep - 1, 0),
+      confirmedBlock: undefined,
     }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -121,6 +141,7 @@ export function PlannerCore({
           ...prev,
           selections: { ...prev.selections, [department]: pathwayId },
           gradeChoices: newGradeChoices,
+          confirmedBlock: undefined,
         };
       });
     },
@@ -131,12 +152,16 @@ export function PlannerCore({
   const setGradeChoice = useCallback(
     (key: string, courseId: string, grade: number, department: string) => {
       const changes = gradeChoiceChanges(plan, grade, department, courseId, keep);
-      // A Confirmed course holds this grade: the choice changes nothing.
-      if (!changes) return;
+      // A Confirmed course holds this grade: the choice changes nothing, and the card says why.
+      if (!changes) {
+        setWizard((prev) => ({ ...prev, confirmedBlock: key }));
+        return;
+      }
       batchUpdate(changes.removes, changes.adds);
       setWizard((prev) => ({
         ...prev,
         gradeChoices: { ...prev.gradeChoices, [key]: courseId },
+        confirmedBlock: undefined,
       }));
     },
     [plan, batchUpdate, keep]
@@ -202,13 +227,14 @@ export function PlannerCore({
     <>
       {shared && (
         // TODO(ui): on a child's plan, "Save to this device" saves where the parent isn't
-        // looking. Task 6 adds "Save as a new child"; say where the plan went until then.
+        // looking; say where the plan went.
         <SharedPlanView
           key={sharedKey}
           shared={shared}
           deviceHasSavedPlan={deviceHasSavedPlan}
           onDiscard={dismiss}
           onSave={handleSaveShared}
+          saveAsChild={saveSharedAsChild}
         />
       )}
       <div hidden={!!shared}>

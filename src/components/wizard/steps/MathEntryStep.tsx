@@ -142,6 +142,7 @@ export function MathEntryStep({
             onSelect={() => handlePathwaySelect(pathway.id)}
             gradeChoices={wizard.gradeChoices}
             onGradeChoice={handleGradeChoice}
+            confirmedBlock={wizard.confirmedBlock}
           />
         ))}
       </div>

@@ -17,21 +17,21 @@ describe('CourseSlot', () => {
   it('signed out: no lock, one tap removes', () => {
     const onRemove = vi.fn();
     render(<CourseSlot course={geom} onRemove={onRemove} />);
-    expect(screen.queryByRole('button', { name: 'Confirmed' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Confirmed/ })).toBeNull();
     expect(screen.queryByText('Taking it at Honors level')).toBeNull();
     remove();
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
-  it('the lock is a toggle labelled Confirmed', () => {
+  it('the lock is a toggle labelled Confirmed, named for its course', () => {
     const toggle = vi.fn();
     const { rerender } = render(<CourseSlot course={geom} onRemove={() => {}} onToggleConfirmed={toggle} />);
-    const lock = screen.getByRole('button', { name: 'Confirmed' });
+    const lock = screen.getByRole('button', { name: `Confirmed: ${geom.name}` });
     expect(lock.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(lock);
     expect(toggle).toHaveBeenCalledTimes(1);
     rerender(<CourseSlot course={geom} onRemove={() => {}} onToggleConfirmed={toggle} confirmed />);
-    expect(screen.getByRole('button', { name: 'Confirmed' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: `Confirmed: ${geom.name}` }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('a Confirmed course takes two taps to remove', () => {

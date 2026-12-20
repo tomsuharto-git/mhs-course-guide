@@ -27,13 +27,31 @@ type Props = {
   first?: boolean;
   onSaved: (child: Child, notice?: string) => void;
   onCancel: () => void;
+  /** Show the optional photo picker (default true). The plan import step leaves it out. */
+  withPhoto?: boolean;
+  /** Creates the new child in place of addChild (e.g. with a plan's courses). */
+  create?: (input: { displayName: string; classOf: number }) => Promise<Child>;
+  /** Copy for a failed save; defaults to childErrorMessage. */
+  errorMessage?: (err: unknown) => string;
+  /** Heading in place of "Add a child". */
+  title?: string;
 };
 
 type Option = Grade | "pre";
 const OPTIONS: Option[] = [...GRADES, "pre"];
 
 // Add or edit one child: name, grade (stored as class year) and an optional photo.
-export function ChildForm({ today, child, first = false, onSaved, onCancel }: Props) {
+export function ChildForm({
+  today,
+  child,
+  first = false,
+  onSaved,
+  onCancel,
+  withPhoto = true,
+  create = addChild,
+  errorMessage = childErrorMessage,
+  title,
+}: Props) {
   const editing = Boolean(child);
   const ids = useId();
   const preYears = preMhsClassYears(today);
@@ -153,10 +171,10 @@ export function ChildForm({ today, child, first = false, onSaved, onCancel }: Pr
         const changed = trimmed !== child.display_name || year !== child.class_of;
         saved = changed ? await updateChild(child.id, { displayName: trimmed, classOf: year }) : child;
       } else {
-        saved = await addChild({ displayName: trimmed, classOf: year });
+        saved = await create({ displayName: trimmed, classOf: year });
       }
     } catch (err) {
-      setError(childErrorMessage(err));
+      setError(errorMessage(err));
       setSaving(false);
       return;
     }
@@ -189,7 +207,7 @@ export function ChildForm({ today, child, first = false, onSaved, onCancel }: Pr
       className="bg-white border border-border rounded-xl p-5 sm:p-6"
     >
       <h2 className="text-xl font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-5">
-        {editing ? `Edit ${child!.display_name}` : first ? "Add your first child" : "Add a child"}
+        {editing ? `Edit ${child!.display_name}` : title ?? (first ? "Add your first child" : "Add a child")}
       </h2>
 
       <label htmlFor={nameId} className="block text-sm font-medium text-text">
@@ -277,51 +295,53 @@ export function ChildForm({ today, child, first = false, onSaved, onCancel }: Pr
         </div>
       )}
 
-      <div className="mt-6 flex items-center gap-4">
-        <span className="w-16 h-16 shrink-0 rounded-full overflow-hidden border border-border bg-warm-gray flex items-center justify-center">
-          {shownPhoto ? (
-            // Signed or blob URL; next/image can't optimise either.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={shownPhoto} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <span aria-hidden className="text-2xl font-[family-name:var(--font-heading)] text-mountie-blue">
-              {initial}
-            </span>
-          )}
-        </span>
-        <div className="text-sm">
-          <input
-            ref={fileRef}
-            id={photoId}
-            type="file"
-            accept="image/*"
-            disabled={checkingPhoto}
-            className="peer sr-only"
-            aria-describedby={photoError ? `${photoId}-error` : undefined}
-            onChange={(e) => onPickPhoto(e.target.files?.[0])}
-          />
-          <label
-            htmlFor={photoId}
-            className="inline-block cursor-pointer px-3 py-1.5 rounded-lg border border-border bg-white font-medium text-text hover:bg-warm-gray peer-focus-visible:outline-2 peer-focus-visible:outline-mountie-blue peer-disabled:opacity-60 peer-disabled:cursor-wait"
-          >
-            {checkingPhoto ? "Reading photo…" : shownPhoto ? "Change photo" : "Add a photo (optional)"}
-          </label>
-          {shownPhoto && (
-            <button
-              type="button"
-              onClick={clearPhoto}
-              className="ml-2 px-2 py-1.5 rounded-lg text-text-muted hover:text-text hover:bg-warm-gray"
+      {withPhoto && (
+        <div className="mt-6 flex items-center gap-4">
+          <span className="w-16 h-16 shrink-0 rounded-full overflow-hidden border border-border bg-warm-gray flex items-center justify-center">
+            {shownPhoto ? (
+              // Signed or blob URL; next/image can't optimise either.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={shownPhoto} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <span aria-hidden className="text-2xl font-[family-name:var(--font-heading)] text-mountie-blue">
+                {initial}
+              </span>
+            )}
+          </span>
+          <div className="text-sm">
+            <input
+              ref={fileRef}
+              id={photoId}
+              type="file"
+              accept="image/*"
+              disabled={checkingPhoto}
+              className="peer sr-only"
+              aria-describedby={photoError ? `${photoId}-error` : undefined}
+              onChange={(e) => onPickPhoto(e.target.files?.[0])}
+            />
+            <label
+              htmlFor={photoId}
+              className="inline-block cursor-pointer px-3 py-1.5 rounded-lg border border-border bg-white font-medium text-text hover:bg-warm-gray peer-focus-visible:outline-2 peer-focus-visible:outline-mountie-blue peer-disabled:opacity-60 peer-disabled:cursor-wait"
             >
-              Remove photo
-            </button>
-          )}
-          {photoError && (
-            <p id={`${photoId}-error`} role="alert" className="mt-1.5 text-red-700">
-              {photoError}
-            </p>
-          )}
+              {checkingPhoto ? "Reading photo…" : shownPhoto ? "Change photo" : "Add a photo (optional)"}
+            </label>
+            {shownPhoto && (
+              <button
+                type="button"
+                onClick={clearPhoto}
+                className="ml-2 px-2 py-1.5 rounded-lg text-text-muted hover:text-text hover:bg-warm-gray"
+              >
+                Remove photo
+              </button>
+            )}
+            {photoError && (
+              <p id={`${photoId}-error`} role="alert" className="mt-1.5 text-red-700">
+                {photoError}
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {error && (
         <p id={errorId} role="alert" className="mt-5 text-sm text-red-700">

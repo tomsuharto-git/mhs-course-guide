@@ -127,6 +127,7 @@ export function WizardContent({
             addCourse={addCourse}
             removeCourse={removeCourse}
             lookup={lookup}
+            child={child}
           />
           <CreditSummaryBar plan={plan} lookup={lookup} />
         </>

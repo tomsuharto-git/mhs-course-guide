@@ -126,6 +126,20 @@ export function setActive(id: string): void {
   if (state.activeId !== id) set({ activeId: id });
 }
 
+/**
+ * After a child was just created: load the children again and make it the active one.
+ * A load already running when the child was added may have missed it, so if the list
+ * doesn't have it, load once more.
+ */
+export async function showNewChild(id: string): Promise<void> {
+  const userId = state.userId;
+  if (!userId) return;
+  setActiveChildId(userId, id);
+  await loadChildren();
+  if (!state.children?.some((c) => c.id === id)) await loadChildren();
+  setActive(id);
+}
+
 /** Test only: forget the session and children. */
 export function resetActiveChildStore(): void {
   unsubscribeAuth?.();

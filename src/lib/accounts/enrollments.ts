@@ -70,6 +70,43 @@ export function termForDuration(d: Duration): Term {
   return 'full-year';
 }
 
+/** Fresh meta for a catalog course newly added to a plan (a new enrollment id), or undefined for an unknown id. */
+export function catalogEntryMeta(key: string): EntryMeta | undefined {
+  const c = getCourseById(key);
+  if (!c) return undefined;
+  return {
+    id: crypto.randomUUID(),
+    name: c.name,
+    credits: c.credits,
+    level: c.level,
+    term: termForDuration(c.duration),
+    confirmed: false,
+    levelOverride: null,
+    courseId: c.id,
+  };
+}
+
+/**
+ * A device or shared plan as a child plan state: every catalog course gets fresh meta, as if
+ * added one by one in the planner. Unknown ids (and a repeat within a grade) are skipped and counted.
+ */
+export function childPlanStateFromPlan(plan: CoursePlan): { state: ChildPlanState; skipped: number } {
+  const state = emptyChildPlanState();
+  let skipped = 0;
+  for (const grade of GRADES) {
+    for (const key of plan[grade] ?? []) {
+      const m = state.plan[grade].includes(key) ? undefined : catalogEntryMeta(key);
+      if (!m) {
+        skipped += 1;
+        continue;
+      }
+      state.plan[grade].push(key);
+      state.meta[metaKey(grade, key)] = m;
+    }
+  }
+  return { state, skipped };
+}
+
 export function emptyChildPlanState(): ChildPlanState {
   return { plan: { 9: [], 10: [], 11: [], 12: [] }, meta: {} };
 }

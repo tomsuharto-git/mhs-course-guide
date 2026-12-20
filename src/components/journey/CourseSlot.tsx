@@ -120,7 +120,7 @@ export function CourseSlot({
             type="button"
             onClick={onToggleConfirmed}
             aria-pressed={confirmed}
-            aria-label="Confirmed"
+            aria-label={`Confirmed: ${course.name}`}
             title={confirmed ? "Confirmed: autofill and Clear all leave it alone" : "Mark as Confirmed"}
             className={`p-1 rounded transition-colors ${
               confirmed ? "text-mountie-blue hover:bg-mountie-blue/10" : "text-text-muted/35 hover:text-mountie-blue hover:bg-mountie-blue/5"

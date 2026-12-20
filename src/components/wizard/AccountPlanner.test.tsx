@@ -4,15 +4,27 @@ import { render, screen, fireEvent, cleanup, act, within } from '@testing-librar
 import type { Child } from '@/lib/accounts/children';
 import { CATALOG_LOOKUP } from '@/lib/journey/course-lookup';
 
-const { activeChild, childPlan } = vi.hoisted(() => ({
+const { activeChild, childPlan, showNewChild, createChildFromPlan } = vi.hoisted(() => ({
   activeChild: { current: {} as Record<string, unknown> },
   childPlan: { current: {} as Record<string, unknown> },
+  showNewChild: vi.fn(async (id: string) => { void id; }),
+  createChildFromPlan: vi.fn(),
 }));
-vi.mock('@/lib/accounts/active-child', () => ({ useActiveChild: () => activeChild.current }));
+vi.mock('@/lib/accounts/active-child', () => ({ useActiveChild: () => activeChild.current, showNewChild }));
+vi.mock('@/lib/accounts/import-plan', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/accounts/import-plan')>()),
+  createChildFromPlan,
+}));
 vi.mock('@/lib/journey/use-child-plan', () => ({ useChildPlan: () => childPlan.current }));
-vi.mock('@/lib/accounts/children', () => ({ childPhotoUrl: vi.fn(async () => null) }));
+vi.mock('@/lib/accounts/children', () => ({
+  childPhotoUrl: vi.fn(async () => null),
+  childErrorMessage: () => 'Something went wrong. Try again.',
+}));
 
 import AccountPlanner from './AccountPlanner';
+import { CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
+import { CoursesNotSavedError, deviceOfferKey } from '@/lib/accounts/import-plan';
+import { getCourseById } from '@/data/courses';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -69,6 +81,8 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   history.replaceState(null, '', '/planner');
   childPlanWith();
+  showNewChild.mockClear();
+  createChildFromPlan.mockReset();
 });
 
 describe('AccountPlanner', () => {
@@ -218,5 +232,161 @@ describe('AccountPlanner on a child plan', () => {
     remove();
     expect(setConfirmed).toHaveBeenCalledWith(9, 'geom-h', false);
     expect(removeCourse).toHaveBeenCalledWith(9, 'geom-h');
+  });
+});
+
+describe('Confirmed courses say why a control did nothing', () => {
+  it('a grade choice on a grade that holds a Confirmed course shows the note and changes nothing', () => {
+    signedIn([sam]);
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({
+      plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] },
+      meta: meta(11, 'ap-eng-lang', { confirmed: true }),
+      batchUpdate,
+    });
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByText('Honors → AP'));
+    batchUpdate.mockClear();
+    expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
+    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
+    expect(batchUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(CONFIRMED_NOTE)).toBeTruthy();
+    // A choice in a grade with nothing Confirmed still works, and the note goes.
+    fireEvent.click(screen.getByText(getCourseById('eng-12-h')!.name));
+    expect(batchUpdate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
+  });
+
+  it('each remove button on Electives leaves a Confirmed course and shows the note', () => {
+    signedIn([sam]);
+    const removeCourse = vi.fn();
+    childPlanWith({
+      plan: { 9: ['art-foundations'], 10: [], 11: [], 12: [] },
+      meta: meta(9, 'art-foundations', { confirmed: true }),
+      removeCourse,
+    });
+    render(<AccountPlanner />);
+    goToStep('Electives');
+    // The summary, the desktop table and the mobile list each have one.
+    const removes = screen.getAllByTitle('Remove');
+    expect(removes).toHaveLength(3);
+    for (const r of removes) {
+      fireEvent.click(r);
+      expect(removeCourse).not.toHaveBeenCalled();
+    }
+    expect(screen.getAllByText(CONFIRMED_NOTE).length).toBeGreaterThan(0);
+  });
+
+  it('an unconfirmed elective still removes in one tap', () => {
+    signedIn([sam]);
+    const removeCourse = vi.fn();
+    childPlanWith({ plan: { 9: ['art-foundations'], 10: [], 11: [], 12: [] }, meta: meta(9, 'art-foundations'), removeCourse });
+    render(<AccountPlanner />);
+    goToStep('Electives');
+    fireEvent.click(screen.getAllByTitle('Remove')[0]);
+    expect(removeCourse).toHaveBeenCalledWith(9, 'art-foundations');
+    expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
+  });
+});
+
+describe('Bringing a plan in as a new child', () => {
+  const devicePlan = { 9: ['world-lit-h', 'geom-h'], 10: [], 11: [], 12: [] };
+  const stored = JSON.stringify(devicePlan);
+  const kid2 = { ...sam, id: 'c2', display_name: 'Alex' } as Child;
+
+  const fillForm = async (name: string) => {
+    fireEvent.change(screen.getByLabelText(/Name or nickname/), { target: { value: name } });
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add child' })); });
+  };
+
+  it('offers the device plan; "Not now" remembers this plan for this user and leaves it alone', () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn([sam]);
+    const { unmount } = render(<AccountPlanner />);
+    expect(screen.getByText('Add the plan on this device as a child?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+    expect(localStorage.getItem(deviceOfferKey('u1', devicePlan))).not.toBeNull();
+    expect(localStorage.getItem('mhs-journey-plan')).toBe(stored);
+    unmount();
+    render(<AccountPlanner />);
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+  });
+
+  it('a changed device plan is offered again', () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    localStorage.setItem(deviceOfferKey('u1', devicePlan), '1');
+    localStorage.setItem('mhs-journey-plan', JSON.stringify({ ...devicePlan, 10: ['eng-10-h'] }));
+    signedIn([sam]);
+    render(<AccountPlanner />);
+    expect(screen.getByText('Add the plan on this device as a child?')).toBeTruthy();
+  });
+
+  it('no offer with an empty device plan', () => {
+    signedIn([sam]);
+    render(<AccountPlanner />);
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+  });
+
+  it('at 6 children it says so and only offers "Not now"', () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn(Array.from({ length: 6 }, (_, i) => ({ ...sam, id: `c${i}` }) as Child));
+    render(<AccountPlanner />);
+    expect(screen.getByText('Your family already has 6 children.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add as a new child' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
+  });
+
+  it('"Add as a new child" creates a child from the device plan, makes it active, and leaves the device plan', async () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn([sam]);
+    createChildFromPlan.mockResolvedValue(kid2);
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
+    expect(screen.queryByText(/Add a photo/)).toBeNull(); // name + class only
+    await fillForm('Alex');
+    expect(createChildFromPlan).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'Alex', plan: devicePlan }));
+    expect(showNewChild).toHaveBeenCalledWith('c2');
+    expect(localStorage.getItem('mhs-journey-plan')).toBe(stored);
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+  });
+
+  it('if the courses fail to save, the child stays and Try again re-sends them', async () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn([sam]);
+    const retry = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    const err = Object.assign(Object.create(CoursesNotSavedError.prototype), {
+      message: "The profile was created but the courses didn't save. Try again from the planner.",
+      child: kid2,
+      retry,
+    });
+    createChildFromPlan.mockRejectedValue(err);
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
+    await fillForm('Alex');
+    expect(screen.getByText("The profile was created but the courses didn't save. Try again from the planner.")).toBeTruthy();
+    expect(showNewChild).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(screen.getByText(/Still couldn.t save/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(showNewChild).toHaveBeenCalledWith('c2');
+  });
+
+  it('a share link, signed in: "Save as a new child" creates a child with the shared courses and closes the view', async () => {
+    signedIn([sam]);
+    createChildFromPlan.mockResolvedValue(kid2);
+    history.replaceState(null, '', '/planner#s=geom-h|||');
+    render(<AccountPlanner />);
+    expect(screen.getByRole('button', { name: 'Save to this device' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a new child' }));
+    await fillForm('Alex');
+    expect(createChildFromPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: 'Alex', plan: { 9: ['geom-h'], 10: [], 11: [], 12: [] } }),
+    );
+    expect(showNewChild).toHaveBeenCalledWith('c2');
+    expect(screen.queryByText(/You're viewing a shared plan/)).toBeNull();
+    expect(localStorage.getItem('mhs-journey-plan')).toBeNull();
   });
 });

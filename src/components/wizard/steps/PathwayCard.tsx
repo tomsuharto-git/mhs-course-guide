@@ -4,6 +4,7 @@ import { PathwayOption } from '@/data/wizard/types';
 import { getCourseById } from '@/data/courses';
 import { DEPARTMENT_META, Department } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
+import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
 
 const GRADE_LABELS: Record<number, string> = {
   9: '9th', 10: '10th', 11: '11th', 12: '12th',
@@ -16,6 +17,8 @@ interface PathwayCardProps {
   onSelect: () => void;
   gradeChoices: Record<string, string>;
   onGradeChoice: (key: string, courseId: string, grade: number) => void;
+  /** Child plans: the grade-choice key a Confirmed course just refused. */
+  confirmedBlock?: string;
 }
 
 export function PathwayCard({
@@ -25,6 +28,7 @@ export function PathwayCard({
   onSelect,
   gradeChoices,
   onGradeChoice,
+  confirmedBlock,
 }: PathwayCardProps) {
   const color = DEPARTMENT_META[department]?.color ?? '#666';
 
@@ -152,6 +156,7 @@ export function PathwayCard({
                             </button>
                           );
                         })}
+                        {confirmedBlock === choiceKey && <ConfirmedNote />}
                       </div>
                     ) : (
                       <div
