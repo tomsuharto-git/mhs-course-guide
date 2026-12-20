@@ -13,7 +13,10 @@ interface FilterBarProps {
   resultCount: number;
 }
 
-const ALL_DEPARTMENTS = Object.entries(DEPARTMENT_META) as [Department, { label: string }][];
+// "custom" courses only exist in a signed-in plan, never in the catalog
+const ALL_DEPARTMENTS = (Object.entries(DEPARTMENT_META) as [Department, { label: string }][]).filter(
+  ([dept]) => dept !== "custom",
+);
 const ALL_GRADES = [9, 10, 11, 12];
 const ALL_LEVELS: { value: CourseLevel; label: string }[] = [
   { value: "academic", label: "Academic" },

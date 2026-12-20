@@ -1,5 +1,6 @@
 import { Course, GraduationRequirement } from '@/data/types';
 import { CoursePlan } from './plan-state';
+import { CourseLookup, toLookup } from './course-lookup';
 
 export interface RequirementProgress {
   area: string;
@@ -40,8 +41,9 @@ const FULFILLS_TO_AREA: Record<string, string> = {
  */
 export function calculateProgress(
   plan: CoursePlan,
-  allCourses: Course[],
+  allCourses: Course[] | CourseLookup,
   requirements: GraduationRequirement[],
+  lookup?: CourseLookup,
 ): RequirementProgress[] {
   // Accumulate credits per requirement area
   const earnedByArea: Record<string, number> = {};
@@ -50,7 +52,7 @@ export function calculateProgress(
   }
 
   // Collect all selected courses
-  const selectedCourses = getSelectedCourses(plan, allCourses);
+  const selectedCourses = getSelectedCourses(plan, lookup ?? toLookup(allCourses));
 
   for (const course of selectedCourses) {
     // Find unique areas this course contributes to
@@ -77,16 +79,20 @@ export function calculateProgress(
 }
 
 /** Credits for a specific grade */
-export function creditsForGrade(plan: CoursePlan, grade: number, allCourses: Course[]): number {
-  const courseMap = new Map(allCourses.map((c) => [c.id, c]));
+export function creditsForGrade(
+  plan: CoursePlan,
+  grade: number,
+  allCourses?: Course[] | CourseLookup,
+): number {
+  const lookup = toLookup(allCourses);
   return (plan[grade] ?? []).reduce((sum, id) => {
-    const course = courseMap.get(id);
+    const course = lookup.get(id);
     return sum + (course?.credits ?? 0);
   }, 0);
 }
 
 /** Total credits across all grades */
-export function totalCredits(plan: CoursePlan, allCourses: Course[]): number {
+export function totalCredits(plan: CoursePlan, allCourses?: Course[] | CourseLookup): number {
   let total = 0;
   for (let g = 9; g <= 12; g++) {
     total += creditsForGrade(plan, g, allCourses);
@@ -95,12 +101,11 @@ export function totalCredits(plan: CoursePlan, allCourses: Course[]): number {
 }
 
 /** Get Course objects for all selected IDs in the plan */
-function getSelectedCourses(plan: CoursePlan, allCourses: Course[]): Course[] {
-  const courseMap = new Map(allCourses.map((c) => [c.id, c]));
+function getSelectedCourses(plan: CoursePlan, lookup: CourseLookup): Course[] {
   const courses: Course[] = [];
   for (let g = 9; g <= 12; g++) {
     for (const id of plan[g] ?? []) {
-      const course = courseMap.get(id);
+      const course = lookup.get(id);
       if (course) courses.push(course);
     }
   }

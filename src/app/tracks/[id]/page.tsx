@@ -16,6 +16,7 @@ const DEPT_TO_REQ_AREAS: Record<Department, string[]> = {
   "health-pe": ["Health & Physical Education"],
   "career-technical": ["21st Century Life & Careers / CTE"],
   "special-education": [],
+  custom: [],
 };
 
 export function generateStaticParams() {

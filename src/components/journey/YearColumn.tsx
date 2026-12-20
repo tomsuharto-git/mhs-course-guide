@@ -2,11 +2,10 @@
 
 import type { ReactNode } from "react";
 import { Course } from "@/data/types";
-import { getCourseById } from "@/data/courses";
+import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { creditsForGrade } from "@/lib/journey/credit-calculator";
 import { CoursePlan } from "@/lib/journey/plan-state";
 import { CourseSlot } from "./CourseSlot";
-import { allCourses } from "@/data/courses";
 
 const GRADE_LABELS: Record<number, string> = {
   9: "Freshman",
@@ -28,6 +27,7 @@ export function YearColumn({
   onAdd,
   onRemove,
   readOnly = false,
+  lookup = CATALOG_LOOKUP,
   children,
 }: {
   grade: number;
@@ -36,14 +36,16 @@ export function YearColumn({
   onRemove?: (courseId: string) => void;
   /** Hides "+ Add Course", remove buttons and credit warnings. */
   readOnly?: boolean;
+  /** Resolves plan keys to courses; defaults to the catalog. */
+  lookup?: CourseLookup;
   /** Extra content rendered under the course list (e.g. shared-plan pickers). */
   children?: ReactNode;
 }) {
   const selectedIds = plan[grade] ?? [];
   const courses = selectedIds
-    .map((id) => getCourseById(id))
+    .map((id) => lookup.get(id))
     .filter((c): c is Course => c !== undefined);
-  const credits = creditsForGrade(plan, grade, allCourses);
+  const credits = creditsForGrade(plan, grade, lookup);
 
   // 7 periods × 5 cr = 35 cr is a full schedule; 37.5+ means double-booking
   const hasEnoughCourses = courses.length >= 4;

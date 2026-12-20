@@ -1,5 +1,6 @@
 import { Course } from '@/data/types';
 import { CoursePlan } from './plan-state';
+import { CourseLookup, toLookup } from './course-lookup';
 
 /** All course IDs selected in grades before the target grade */
 export function getCompletedCourseIds(plan: CoursePlan, beforeGrade: number): Set<string> {
@@ -58,13 +59,14 @@ export function getTextPrerequisites(course: Course, allCourseIds: Set<string>):
 export function getAvailableCourses(
   plan: CoursePlan,
   targetGrade: number,
-  allCourses: Course[],
+  allCourses?: Course[] | CourseLookup,
 ): Course[] {
+  const all = toLookup(allCourses).all;
   const completedIds = getCompletedCourseIds(plan, targetGrade);
   const selectedIds = getAllSelectedIds(plan);
-  const allCourseIds = new Set(allCourses.map((c) => c.id));
+  const allCourseIds = new Set(all.map((c) => c.id));
 
-  return allCourses.filter((course) => {
+  return all.filter((course) => {
     // Must be offered in this grade
     if (!course.grades.includes(targetGrade)) return false;
     // Can't already be in the plan anywhere
@@ -83,15 +85,16 @@ export function getDependentCourses(
   plan: CoursePlan,
   courseId: string,
   grade: number,
-  allCourses: Course[],
+  allCourses?: Course[] | CourseLookup,
 ): Course[] {
-  const allCourseIds = new Set(allCourses.map((c) => c.id));
+  const lookup = toLookup(allCourses);
+  const allCourseIds = new Set(lookup.all.map((c) => c.id));
   const dependents: Course[] = [];
 
   // Check courses in later grades
   for (let g = grade + 1; g <= 12; g++) {
     for (const selectedId of plan[g] ?? []) {
-      const course = allCourses.find((c) => c.id === selectedId);
+      const course = lookup.get(selectedId);
       if (!course) continue;
 
       const coursePrereqs = course.prerequisites.filter((p) => allCourseIds.has(p));

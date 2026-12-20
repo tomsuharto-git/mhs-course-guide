@@ -7,7 +7,8 @@ export type Department =
   | 'visual-performing-arts'
   | 'health-pe'
   | 'career-technical'
-  | 'special-education';
+  | 'special-education'
+  | 'custom'; // custom and retired courses saved to an account; never part of the catalog
 
 export type CourseLevel = 'academic' | 'honors' | 'ap' | 'high-honors' | 'resource';
 
@@ -69,6 +70,7 @@ export interface GraduationRequirement {
 }
 
 export const DEPARTMENT_META: Record<Department, { label: string; color: string; overview?: string }> = {
+  custom: { label: 'Other', color: '#6b7280' },
   english: {
     label: 'English',
     color: '#7c3aed',

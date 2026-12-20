@@ -43,6 +43,7 @@ export const coursesByDepartment: Record<Department, Course[]> = {
   'health-pe': healthPeCourses,
   'career-technical': careerTechnicalCourses,
   'special-education': specialEducationCourses,
+  custom: [], // custom courses live in an account, never in the catalog
 };
 
 export function getCourseById(id: string): Course | undefined {

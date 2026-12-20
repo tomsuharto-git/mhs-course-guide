@@ -3,11 +3,17 @@
 import { CoursePlan } from "@/lib/journey/plan-state";
 import { calculateProgress, totalCredits } from "@/lib/journey/credit-calculator";
 import { graduationRequirements, totalCreditsRequired } from "@/data/graduation-requirements";
-import { allCourses } from "@/data/courses";
+import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 
-export function GraduationProgress({ plan }: { plan: CoursePlan }) {
-  const progress = calculateProgress(plan, allCourses, graduationRequirements);
-  const total = totalCredits(plan, allCourses);
+export function GraduationProgress({
+  plan,
+  lookup = CATALOG_LOOKUP,
+}: {
+  plan: CoursePlan;
+  lookup?: CourseLookup;
+}) {
+  const progress = calculateProgress(plan, lookup, graduationRequirements);
+  const total = totalCredits(plan, lookup);
   const totalPct = Math.min((total / totalCreditsRequired) * 100, 100);
   const metCount = progress.filter((p) => p.met).length;
   const isEmpty = total === 0;

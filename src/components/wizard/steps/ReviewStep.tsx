@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
-import { allCourses } from '@/data/courses';
+import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { getDependentCourses } from '@/lib/journey/prerequisite-engine';
 import { calculateProgress } from '@/lib/journey/credit-calculator';
 import { graduationRequirements } from '@/data/graduation-requirements';
@@ -24,6 +24,8 @@ interface ReviewStepProps {
   completedSteps: Set<number>;
   /** True while the wizard is hidden under a shared-plan view. */
   suspended?: boolean;
+  /** Resolves plan keys to courses; defaults to the catalog. */
+  lookup?: CourseLookup;
 }
 
 export function ReviewStep({
@@ -35,16 +37,17 @@ export function ReviewStep({
   goToStep,
   completedSteps,
   suspended = false,
+  lookup = CATALOG_LOOKUP,
 }: ReviewStepProps) {
   const [pickerGrade, setPickerGrade] = useState<number | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
 
-  const progress = calculateProgress(plan, allCourses, graduationRequirements);
+  const progress = calculateProgress(plan, lookup, graduationRequirements);
   const unmet = progress.filter((p) => !p.met);
 
   const handleRemove = useCallback(
     (grade: number, courseId: string) => {
-      const dependents = getDependentCourses(plan, courseId, grade, allCourses);
+      const dependents = getDependentCourses(plan, courseId, grade, lookup);
       if (dependents.length > 0) {
         const names = dependents.map((c) => c.name).join(', ');
         if (!window.confirm(`Removing this course may affect prerequisites for: ${names}. Continue?`)) {
@@ -53,7 +56,7 @@ export function ReviewStep({
       }
       removeCourse(grade, courseId);
     },
-    [plan, removeCourse]
+    [plan, removeCourse, lookup]
   );
 
   return (
@@ -107,19 +110,21 @@ export function ReviewStep({
             plan={plan}
             onAdd={() => setPickerGrade(grade)}
             onRemove={(courseId) => handleRemove(grade, courseId)}
+            lookup={lookup}
           />
         ))}
       </div>
 
       {/* Actions (desktop only in review — sidebar has them on other steps) */}
       <div className="lg:hidden">
-        <GraduationProgress plan={plan} />
+        <GraduationProgress plan={plan} lookup={lookup} />
         <div className="mt-4">
           <PlanActions
             plan={plan}
             onShareUrl={shareUrl}
             onClearAll={clearAll}
             isEmpty={isEmpty}
+            lookup={lookup}
           />
         </div>
       </div>
@@ -130,6 +135,7 @@ export function ReviewStep({
           onShareUrl={shareUrl}
           onClearAll={clearAll}
           isEmpty={isEmpty}
+          lookup={lookup}
         />
       </div>
 
@@ -141,6 +147,7 @@ export function ReviewStep({
           onAdd={addCourse}
           onClose={() => setPickerGrade(null)}
           suspended={suspended}
+          lookup={lookup}
         />
       )}
     </div>

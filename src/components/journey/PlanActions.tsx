@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CoursePlan } from "@/lib/journey/plan-state";
-import { getCourseById } from "@/data/courses";
+import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 
 const GRADE_LABELS: Record<number, string> = {
   9: 'Grade 9 (Freshman)',
@@ -11,7 +11,7 @@ const GRADE_LABELS: Record<number, string> = {
   12: 'Grade 12 (Senior)',
 };
 
-function buildPlanText(plan: CoursePlan): string {
+function buildPlanText(plan: CoursePlan, lookup: CourseLookup): string {
   const lines = ['MHS 4-Year Course Plan', ''];
   for (const grade of [9, 10, 11, 12]) {
     const ids = plan[grade] ?? [];
@@ -20,7 +20,7 @@ function buildPlanText(plan: CoursePlan): string {
       lines.push('  (none selected)');
     } else {
       for (const id of ids) {
-        const course = getCourseById(id);
+        const course = lookup.get(id);
         if (course) {
           const suffix = course.duration === 'semester' ? ' (semester)' : '';
           lines.push(`  ${course.name}${suffix}`);
@@ -37,7 +37,9 @@ export function PlanActions({
   onShareUrl,
   onClearAll,
   isEmpty,
+  lookup = CATALOG_LOOKUP,
 }: {
+  lookup?: CourseLookup;
   plan: CoursePlan;
   onShareUrl: () => string;
   onClearAll: () => void;
@@ -48,7 +50,7 @@ export function PlanActions({
 
   const handleShare = async () => {
     const url = onShareUrl();
-    const text = buildPlanText(plan);
+    const text = buildPlanText(plan, lookup);
     const shareBody = text + 'View/edit: ' + url + '\n';
 
     // Try native share (mobile share sheet)

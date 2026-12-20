@@ -2,12 +2,14 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { Course, Department, CourseLevel, DEPARTMENT_META } from "@/data/types";
-import { allCourses, getCourseById } from "@/data/courses";
+import { allCourses } from "@/data/courses";
+import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { getAvailableCourses, getTextPrerequisites } from "@/lib/journey/prerequisite-engine";
 import { CoursePlan } from "@/lib/journey/plan-state";
 import { CoursePickerItem } from "./CoursePickerItem";
 
-const ALL_DEPARTMENTS = Object.keys(DEPARTMENT_META) as Department[];
+// "custom" courses are not pickable from the catalog
+const ALL_DEPARTMENTS = (Object.keys(DEPARTMENT_META) as Department[]).filter((d) => d !== "custom");
 const ALL_LEVELS: { value: CourseLevel; label: string }[] = [
   { value: "academic", label: "Academic" },
   { value: "honors", label: "Honors" },
@@ -26,6 +28,7 @@ export function CoursePicker({
   onAdd,
   onClose,
   suspended = false,
+  lookup = CATALOG_LOOKUP,
 }: {
   initialGrade: number;
   plan: CoursePlan;
@@ -33,6 +36,8 @@ export function CoursePicker({
   onClose: () => void;
   /** Hidden but kept open (e.g. under a shared-plan view): no scroll lock, no Escape. */
   suspended?: boolean;
+  /** Resolves plan keys already in the plan (custom courses included); the picker itself lists the catalog only. */
+  lookup?: CourseLookup;
 }) {
   const [activeGrade, setActiveGrade] = useState(initialGrade);
   const [search, setSearch] = useState("");
@@ -101,9 +106,9 @@ export function CoursePicker({
   // Selected courses for the active grade
   const selectedForGrade = useMemo(() => {
     return (plan[activeGrade] ?? [])
-      .map((id) => getCourseById(id))
+      .map((id) => lookup.get(id))
       .filter((c): c is Course => c !== undefined);
-  }, [plan, activeGrade]);
+  }, [plan, activeGrade, lookup]);
 
   // Count selected per grade (for tab badges)
   const selectedPerGrade = useMemo(() => {
@@ -118,11 +123,11 @@ export function CoursePicker({
   const filledDepartments = useMemo(() => {
     const filled = new Set<Department>();
     for (const id of plan[activeGrade] ?? []) {
-      const course = getCourseById(id);
+      const course = lookup.get(id);
       if (course) filled.add(course.department);
     }
     return filled;
-  }, [plan, activeGrade]);
+  }, [plan, activeGrade, lookup]);
 
   const hasActiveFilters = deptFilter !== null || levelFilter !== null;
 

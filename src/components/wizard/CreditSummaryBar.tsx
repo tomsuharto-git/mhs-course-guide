@@ -2,15 +2,16 @@
 
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { totalCredits, creditsForGrade } from '@/lib/journey/credit-calculator';
-import { allCourses } from '@/data/courses';
+import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { totalCreditsRequired } from '@/data/graduation-requirements';
 
 interface CreditSummaryBarProps {
   plan: CoursePlan;
+  lookup?: CourseLookup;
 }
 
-export function CreditSummaryBar({ plan }: CreditSummaryBarProps) {
-  const total = totalCredits(plan, allCourses);
+export function CreditSummaryBar({ plan, lookup = CATALOG_LOOKUP }: CreditSummaryBarProps) {
+  const total = totalCredits(plan, lookup);
   if (total === 0) return null;
 
   const grades = [9, 10, 11, 12] as const;
@@ -19,7 +20,7 @@ export function CreditSummaryBar({ plan }: CreditSummaryBarProps) {
     <div className="mt-6 p-3 bg-warm-gray rounded-lg flex items-center gap-4 text-xs">
       <div className="flex items-center gap-3 flex-1">
         {grades.map((g) => {
-          const cr = creditsForGrade(plan, g, allCourses);
+          const cr = creditsForGrade(plan, g, lookup);
           return cr > 0 ? (
             <div key={g} className="flex items-center gap-1 text-text-muted">
               <span className="font-medium text-text">{g}th</span>
