@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { getCourseById, allCourses } from '@/data/courses';
+import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { isPrerequisiteMet } from '@/lib/journey/prerequisite-engine';
 import { calculateProgress, creditsForGrade } from '@/lib/journey/credit-calculator';
 import { graduationRequirements } from '@/data/graduation-requirements';
@@ -29,6 +30,8 @@ interface ElectiveBrowseStepProps {
   removeCourse: (grade: number, courseId: string) => void;
   goNext: () => void;
   goBack: () => void;
+  /** Resolves plan keys to courses; defaults to the catalog. */
+  lookup?: CourseLookup;
 }
 
 export function ElectiveBrowseStep({
@@ -39,6 +42,7 @@ export function ElectiveBrowseStep({
   removeCourse,
   goNext,
   goBack,
+  lookup = CATALOG_LOOKUP,
 }: ElectiveBrowseStepProps) {
   const [activeTab, setActiveTab] = useState<Tab>('vpa');
   const [addingCourse, setAddingCourse] = useState<string | null>(null);
@@ -84,8 +88,8 @@ export function ElectiveBrowseStep({
   }, []);
 
   const progress = useMemo(
-    () => calculateProgress(plan, allCourses, graduationRequirements),
-    [plan]
+    () => calculateProgress(plan, lookup, graduationRequirements),
+    [plan, lookup]
   );
   const vpaProgress = progress.find((p) => p.area === 'Visual & Performing Arts');
   const cteProgress = progress.find((p) => p.area === '21st Century Life & Careers / CTE');
@@ -100,13 +104,13 @@ export function ElectiveBrowseStep({
   const gradeCredits = useMemo(() => {
     const map: Record<number, number> = {};
     for (const g of [9, 10, 11, 12]) {
-      map[g] = creditsForGrade(plan, g, allCourses);
+      map[g] = creditsForGrade(plan, g, lookup);
     }
     return map;
-  }, [plan]);
+  }, [plan, lookup]);
 
   const getEligibleGrades = (courseId: string) => {
-    const course = getCourseById(courseId);
+    const course = lookup.get(courseId);
     if (!course) return [];
     return course.grades.filter((g) => {
       if (planCourseIds.has(course.id)) return false;
@@ -145,6 +149,7 @@ export function ElectiveBrowseStep({
         planCourseIds={planCourseIds}
         gradeCredits={gradeCredits}
         removeCourse={removeCourse}
+        lookup={lookup}
       />
 
       {/* Finance auto-add callout */}
@@ -436,7 +441,7 @@ function ElectiveCourseCard({
   onAdd: (grade: number) => void;
   onRemove: (grade: number, courseId: string) => void;
 }) {
-  const course = getCourseById(courseId);
+  const course = getCourseById(courseId); // track node ids are always catalog ids
   if (!course) {
     if (!label) return null;
     return (
@@ -551,7 +556,9 @@ function ElectivesSummary({
   planCourseIds,
   gradeCredits,
   removeCourse,
+  lookup,
 }: {
+  lookup: CourseLookup;
   plan: CoursePlan;
   planCourseIds: Set<string>;
   gradeCredits: Record<number, number>;
@@ -573,12 +580,12 @@ function ElectivesSummary({
     for (const grade of [9, 10, 11, 12]) {
       const courses = (plan[grade] ?? [])
         .filter((id) => electiveIds.has(id))
-        .map((id) => getCourseById(id))
+        .map((id) => lookup.get(id))
         .filter((c): c is Course => c !== undefined);
       if (courses.length > 0) result[grade] = courses;
     }
     return result;
-  }, [plan, electiveIds]);
+  }, [plan, electiveIds, lookup]);
 
   const totalElectives = Object.values(byGrade).flat().length;
   if (totalElectives === 0) return null;

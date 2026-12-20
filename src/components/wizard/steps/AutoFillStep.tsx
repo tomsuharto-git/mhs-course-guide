@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { HEALTH_AUTO_COURSES } from '@/data/wizard/health-auto';
-import { getCourseById } from '@/data/courses';
+import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { DEPARTMENT_META } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
 import { WizardHeader } from '../WizardHeader';
@@ -21,6 +21,8 @@ interface AutoFillStepProps {
   addCourse: (grade: number, courseId: string) => void;
   goNext: () => void;
   goBack: () => void;
+  /** Resolves plan keys to courses; defaults to the catalog. */
+  lookup?: CourseLookup;
 }
 
 export function AutoFillStep({
@@ -30,6 +32,7 @@ export function AutoFillStep({
   addCourse,
   goNext,
   goBack,
+  lookup = CATALOG_LOOKUP,
 }: AutoFillStepProps) {
   const color = DEPARTMENT_META['health-pe'].color;
 
@@ -46,7 +49,7 @@ export function AutoFillStep({
 
   const entries = Object.entries(HEALTH_AUTO_COURSES).map(([gradeStr, courseId]) => {
     const grade = Number(gradeStr);
-    const course = getCourseById(courseId);
+    const course = lookup.get(courseId);
     const inPlan = (plan[grade] ?? []).includes(courseId);
     return { grade, courseId, course, inPlan };
   });

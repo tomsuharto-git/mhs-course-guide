@@ -43,7 +43,6 @@ export function calculateProgress(
   plan: CoursePlan,
   allCourses: Course[] | CourseLookup,
   requirements: GraduationRequirement[],
-  lookup?: CourseLookup,
 ): RequirementProgress[] {
   // Accumulate credits per requirement area
   const earnedByArea: Record<string, number> = {};
@@ -52,9 +51,11 @@ export function calculateProgress(
   }
 
   // Collect all selected courses
-  const selectedCourses = getSelectedCourses(plan, lookup ?? toLookup(allCourses));
+  const selectedCourses = getSelectedCourses(plan, toLookup(allCourses));
 
   for (const course of selectedCourses) {
+    // Custom and retired courses add credits but never fulfil a specific requirement
+    if (course.department === 'custom') continue;
     // Find unique areas this course contributes to
     const areas = new Set<string>();
     for (const f of course.fulfills) {

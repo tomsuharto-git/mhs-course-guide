@@ -59,10 +59,14 @@ describe('CourseLookup', () => {
 
   it('custom credits count toward no specific requirement', () => {
     const lookup = withExtraCourses([custom]);
-    const plan = { 9: [custom.id], 10: [], 11: [], 12: [] };
-    const progress = calculateProgress(plan, lookup, graduationRequirements);
+    const retired = { ...custom, id: `${CUSTOM_PREFIX}retired`, fulfills: ['ELA', 'Math'] };
+    const both = withExtraCourses([custom, retired]);
+    const plan = { 9: [retired.id], 10: [], 11: [], 12: [] };
+    expect(calculateProgress(plan, both, graduationRequirements).every((p) => p.earned === 0)).toBe(true);
+    expect(totalCredits(plan, both)).toBe(2.5);
+    const plan2 = { 9: [custom.id], 10: [], 11: [], 12: [] };
+    const progress = calculateProgress(plan2, lookup, graduationRequirements);
     expect(progress.every((p) => p.earned === 0)).toBe(true);
-    expect(totalCredits(plan, lookup)).toBe(2.5);
   });
 
   it('an unknown key contributes nothing and does not throw', () => {

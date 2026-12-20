@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { getCourseById } from '@/data/courses';
+import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import {
   canSaveShared,
@@ -17,20 +17,22 @@ import { YearColumn } from './YearColumn';
 
 const GRADES = [9, 10, 11, 12] as const;
 
-const courseName = (id: string) => getCourseById(id)?.name ?? id;
 
 function AmbiguousPicker({
   item,
   choice,
   unavailable,
   onChoose,
+  lookup,
 }: {
+  lookup: CourseLookup;
   item: AmbiguousCourse;
   choice: string | undefined;
   /** Picked by another picker in the same grade. */
   unavailable: Set<string>;
   onChoose: (value: string) => void;
 }) {
+  const courseName = (id: string) => lookup.get(id)?.name ?? id;
   const btn = (selected: boolean) =>
     `text-[12px] px-2.5 py-1 rounded-md border transition-colors text-left ${
       selected
@@ -77,7 +79,10 @@ export function SharedPlanView({
   deviceHasSavedPlan,
   onDiscard,
   onSave,
+  lookup = CATALOG_LOOKUP,
 }: {
+  /** Resolves plan keys to courses; defaults to the catalog. */
+  lookup?: CourseLookup;
   shared: SharedPlan;
   /** Asked at save time, not render time: another tab may have saved since this view opened. */
   deviceHasSavedPlan: () => boolean;
@@ -189,10 +194,11 @@ export function SharedPlanView({
         {GRADES.map((grade) => {
           const pickers = shared.ambiguous.filter((a) => a.grade === grade);
           return (
-            <YearColumn key={grade} grade={grade} plan={preview} readOnly>
+            <YearColumn key={grade} grade={grade} plan={preview} readOnly lookup={lookup}>
               {pickers.length > 0 &&
                 pickers.map((a) => (
                   <AmbiguousPicker
+                    lookup={lookup}
                     key={ambiguousKey(a)}
                     item={a}
                     choice={choices[ambiguousKey(a)]}
