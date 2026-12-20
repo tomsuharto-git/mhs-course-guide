@@ -6,7 +6,7 @@ Live: https://mhs-course-guide.vercel.app. Pushing `main` deploys to production 
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web Analytics. AI SDK 6 with `@ai-sdk/anthropic` for the chat. No database and no accounts: every page is static except `/api/chat`.
+Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web Analytics. AI SDK 6 with `@ai-sdk/anthropic` for the chat. Supabase (`@supabase/ssr`) for optional accounts, switched off in production (see "Accounts, locally"). Pages are static; the dynamic routes are `/api/chat`, `/api/keepalive` and `/auth/callback`.
 
 ## Commands
 
@@ -15,6 +15,7 @@ npm run dev      # dev server
 npm run build    # must pass before any commit (generates ~283 static pages)
 npm run lint     # NOT part of the build. Currently fails (2 errors); don't make it worse
 npm test         # unit tests (vitest)
+npm run test:db  # access-rule tests against the local Supabase stack (needs `supabase start`)
 ```
 
 Local Supabase (accounts, Plan 2). Docker runs through colima:
@@ -55,13 +56,15 @@ SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET="op://Automation/env: mhs-course-guide (.en
 op run -- supabase start
 ```
 
-Code: `src/lib/accounts-enabled.ts` (the flag), `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts` (session refresh, account routes only so catalog pages stay static), `src/app/auth/callback` (code exchange, `ensure_family`, back to `next`), `src/components/account/AccountButton.tsx` (header; reads the cookie session only, so signed-out pages make no Supabase calls).
+Code: `src/lib/accounts-enabled.ts` (the flag), `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts` (session refresh, account routes only so catalog pages stay static), `src/app/auth/callback` (code exchange, `ensure_family`, back to `next`), `src/components/account/AccountButton.tsx` (header gate) loading `AccountMenu.tsx` (reads the cookie session only, so signed-out pages make no Supabase calls).
+
+With the flag off, the browser bundle carries no Supabase code. `next.config.ts` always inlines the flag (empty when unset), and `AccountButton` and `src/app/account/page.tsx` load their Supabase parts with `next/dynamic` behind an inline `process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED === "true"` check. Keep new account UI behind the same pattern; a static import from a shared component puts the Supabase client on every page. Check: build with the flag unset, then `grep -rl GoTrueClient .next/static/chunks` finds nothing.
 
 ## Backups and keep-alive
 
 The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1), alone in the free Supabase organization "MHS Course Guide" (created 2026-12-20). The Supabase MCP connector and the `Supabase Access Token` in 1Password can't see that organization: manage it in the dashboard, and push migrations with `supabase db push --db-url` using `SUPABASE_DB_URL` from 1Password. Email sign-in is off there; Google is the only provider. The Google OAuth client lives in Google Cloud project `mhs-course-guide` (tomsuharto@gmail.com), consent screen "MHS Course Guide (unofficial)", External, still in Testing: only listed test users can sign in (Google Auth Platform › Audience; 100-user lifetime cap). Publishing it needs a homepage and privacy-policy URL on the Branding page. Its client ID and secret are in the 1Password item (`SUPABASE_AUTH_EXTERNAL_GOOGLE_*`). Vercel has the URL and publishable key in Production (keep-alive only) and Preview, and `NEXT_PUBLIC_ACCOUNTS_ENABLED=true` in Preview only. It pauses after 7 days without activity and has no automatic backups.
 
-- **Keep-alive:** `vercel.json` schedules `GET /api/keepalive` daily (12:00 UTC). The route (`src/app/api/keepalive/route.ts`) calls `rpc('keepalive')` with the publishable key and returns 204 (503 on error). `public.keepalive()` is a security-definer function returning 1: anon has no select on any table, so a table count would be refused (42501). With no Supabase env, as in production today, the route returns 204 and does nothing. It reveals nothing, so it has no secret.
+- **Keep-alive:** `vercel.json` schedules `GET /api/keepalive` daily (12:00 UTC). The route (`src/app/api/keepalive/route.ts`) calls `rpc('keepalive')` with the publishable key and returns 200 `ok` when it pinged, 204 when it skipped (no Supabase env), 503 on error. Production has the URL and key, so it pings daily. `public.keepalive()` is a security-invoker function returning 1 that anon may execute: anon has no select on any table, so a table count would be refused (42501). It reveals nothing, so it has no secret.
 - **Weekly backup (on the mini):** `scripts/backup-supabase.sh` writes `~/Backups/mhs-course-guide/<date>/` (`schema.sql` for reference, `data.sql`, `photos/`, `manifest.txt`; mode 700) and keeps the newest 8. It fails if the photo count doesn't match the children rows or if auth users are missing. Needs `libpq` (`brew install libpq`), `jq`, `curl`. Secrets come from 1Password via `scripts/backup.env.tpl` (fields `SUPABASE_DB_URL`, `SUPABASE_SECRET_KEY` in the Automation item; refs use the item ID because op rejects the ":" in the title). `SUPABASE_DB_URL` must be the **pooler in session mode (port 5432)**, not 6543 (transaction mode) and not the IPv6-only direct host. Connections use `PGSSLMODE=require`; set `PGSSLMODE=prefer` to test against the local stack.
 - **Restore:** apply the repo migrations to a fresh project, then `TARGET_DB_URL=... SUPABASE_URL=... SUPABASE_SERVICE_KEY=... scripts/restore-supabase.sh <backup-dir>` (loads `data.sql` in one transaction, uploads `photos/` with upsert; refuses a non-empty target). Proven locally: seed, back up, `supabase db reset`, restore; the user still signs in and the photo is byte-identical.
 - **Schedule (installed on the mini 2026-12-20, first unattended run passed):** `cp scripts/com.tomsuharto.mhs-backup.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.tomsuharto.mhs-backup.plist`. Sundays 04:00; log at `~/Library/Logs/mhs-backup.log`. The plist runs `scripts/run-backup.sh`, which loads the 1Password service-account token from the Keychain (as `~/.zshenv` does for Claude shells), enforces a 15-minute limit, and on failure writes a `BACKUP FAILED` log line and shows a macOS notification. It must be a LaunchAgent in Tom's logged-in GUI session (the Keychain is locked over ssh), so don't install it over ssh.
@@ -124,4 +127,4 @@ Build planner, student or account features screen by screen against the spec: st
 - Fonts: Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
 - Session notes go in `thoughts/shared/sessions/`, designs in `thoughts/shared/design/`.
 - Deferred work goes in code as `// TODO(category): …`, not in separate notes.
-- No test suite. Verify changes in a browser (the dev server plus the planner flow), and check the console: the wizard currently logs a nested-button warning from `PathwayCard.tsx`.
+- Tests: `npm test` (unit, jsdom for components) and `npm run test:db` (access rules, local stack). Both must pass before a commit. Also verify UI changes in a browser (the dev server plus the planner flow), and check the console: the wizard currently logs a nested-button warning from `PathwayCard.tsx`.
