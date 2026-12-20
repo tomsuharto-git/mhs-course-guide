@@ -1,0 +1,85 @@
+# MHS Course Guide
+
+An unofficial, parent-built course catalog and four-year planner for Montclair High School (NJ), 2026–27. Built by Tom for families. Not affiliated with the school: every page carries that disclaimer, and copy should never imply otherwise.
+
+Live: https://mhs-course-guide.vercel.app. Pushing `main` deploys to production (Vercel, personal account).
+
+## Stack
+
+Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web Analytics. AI SDK 6 with `@ai-sdk/anthropic` for the chat. No database and no accounts: every page is static except `/api/chat`.
+
+## Commands
+
+```sh
+npm run dev      # dev server
+npm run build    # must pass before any commit (generates ~283 static pages)
+npm run lint     # NOT part of the build. Currently fails (2 errors); don't make it worse
+```
+
+Secrets: the only one is `ANTHROPIC_API_KEY` (chat). It lives in 1Password, Automation vault, item `env: mhs-course-guide (.env.local)`. `.env.local.tpl` holds the `op://` reference. Run with secrets injected:
+
+```sh
+op run --env-file=.env.local.tpl -- npm run dev
+```
+
+A plaintext `.env.local` may exist locally (gitignored). Don't rely on it and never commit it.
+
+## Pages
+
+| Route | What |
+|---|---|
+| `/` | Home: stats and department links |
+| `/tracks`, `/tracks/[id]` | Department pathway flowcharts (7 tracks) |
+| `/courses`, `/courses/[id]` | Searchable catalog (263 courses). Filters live in the URL (`?q=&dept=&grade=&level=`) |
+| `/planner` | Four-year planner wizard (the main feature) |
+| `/programs` | Special programs |
+| `/requirements` | Graduation requirements (122 credits) |
+| `/details` | Scheduling and policy details |
+| `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
+| `/privacy`, `/terms` | Legal. Privacy must describe only what the site actually does |
+| `/api/chat` | Course advisor chat (Claude Haiku), opened from the floating button on every page |
+
+## Code map
+
+- `src/data/courses/*.ts`: one file per department. `Course` type in `src/data/types.ts` (id, code, grades, credits, prerequisites, fulfills…). `DEPARTMENT_META` there holds department colours.
+- `src/data/tracks/*.ts`: flowchart nodes and edges per department.
+- `src/data/graduation-requirements.ts`: credit requirements and GPA table.
+- `src/data/wizard/`: wizard step definitions (`steps.ts`) and pathways (math, languages, `health-auto.ts`). `languages.ts` is unused leftover.
+- `src/components/wizard/`: the planner UI. `PlannerWizard` → `WizardContent` → `steps/*`. Eight steps: English, Math, Science, Social Studies, World Languages, Health & PE (auto-filled), Electives, Review.
+- `src/components/journey/`: year columns, course picker, graduation progress, share/print actions. `JourneyPlanner.tsx` is unused (the wizard replaced it).
+- `src/lib/journey/`: plan state (`plan-state.ts`), the `usePlan` hook, prerequisite engine, credit calculator.
+- `src/lib/search.ts`: catalog filtering and URL params.
+- `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
+
+## How the planner stores data
+
+- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`.
+- Only the plan is saved. The wizard's choices (which pathway was picked) are not, so a return visit reopens at step 1.
+- Share links put the plan in the URL hash as course **codes**: `/planner#p=CODE,CODE|…|…|…` (grades 9–12, `|`-separated). Legacy `#plan=<base64>` still parses. Because links use codes, every course code must be unique (`1108` is currently shared by Journalism I and Philosophy & Composition).
+- Opening a share link currently replaces the visitor's saved plan. See the spec below.
+
+Credit rules in code: 35 cr = a full year (7 periods × 5 cr). Year warnings: below 35 (grades 9–11) or 30 (grade 12), heavy above 32.5, overloaded above 37.5.
+
+## Data rules
+
+- The source of truth is the 2026–27 Program of Studies PDF (`/source`; the original and a Markdown copy are in the vault at `Notion/LIFE/School/MHS/`). Don't invent courses, codes, prerequisites or credit values. If something can't be confirmed from the PDF, say so and ask Tom.
+- The wizard's pathway labels (e.g. language "tracks", math entry points) are our own framing of the PDF, not the school's. Keep them clearly framed as guidance.
+- `prerequisiteNote` holds prerequisite rules that course IDs can't express (auditions, portfolio reviews).
+
+## Locked spec: student model and accounts
+
+`thoughts/shared/design/2026-09-01_planner-accounts-spec.html` (also published as the "MHS Planner Accounts" artifact) is **locked**. Tom approved it as acceptance tests, not a mood board. None of it is built yet. Its own build order:
+
+1. Share-link fix (B5): a link must save nothing until the visitor chooses. Live data-loss bug.
+2. Print / PDF.
+3. Student model (A1–A4): grade question stored as Class-of year, completed/in-progress years, Confirmed locks, multiple students, schema-2 migration that reads the current plan format.
+4. Accounts (B1–B4, B6): Clerk, Google first then Apple. Optional, sync-only.
+
+Build planner, student or account features screen by screen against the spec: states, copy and layout. If part of it turns out wrong or impossible, say so and revise the spec deliberately rather than diverging in code.
+
+## Conventions
+
+- Fonts: Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
+- Session notes go in `thoughts/shared/sessions/`, designs in `thoughts/shared/design/`.
+- Deferred work goes in code as `// TODO(category): …`, not in separate notes.
+- No test suite. Verify changes in a browser (the dev server plus the planner flow), and check the console: the wizard currently logs a nested-button warning from `PathwayCard.tsx`.
