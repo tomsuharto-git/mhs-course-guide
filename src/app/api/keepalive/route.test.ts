@@ -23,10 +23,11 @@ describe('GET /api/keepalive', () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 
-  it('returns 204 after calling the keepalive function', async () => {
+  it('returns 200 "ok" after calling the keepalive function', async () => {
     rpc.mockResolvedValue({ data: 1, error: null });
     const res = await GET();
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
     expect(rpc).toHaveBeenCalledWith('keepalive');
   });
 
