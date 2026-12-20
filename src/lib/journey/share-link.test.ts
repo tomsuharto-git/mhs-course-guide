@@ -29,6 +29,15 @@ describe('share-link codec', () => {
     expect(decodeShareHash('#s=world-lit-h,not-a-course|||')!.unknownCount).toBe(1);
   });
 
+  it('counts a repeated unknown course once per grade in every format', () => {
+    expect(decodeShareHash('#s=retired-id,retired-id|||')!.unknownCount).toBe(1);
+    expect(decodeShareHash('#p=9999,9999|||')!.unknownCount).toBe(1);
+    const legacy = '#plan=' + btoa(JSON.stringify({ 9: ['retired-id', 'retired-id'], 10: [], 11: [], 12: [] }));
+    expect(decodeShareHash(legacy)!.unknownCount).toBe(1);
+    // different grades still count separately
+    expect(decodeShareHash('#s=retired-id|retired-id||')!.unknownCount).toBe(2);
+  });
+
   it('reads legacy #p= codes', () => {
     expect(decodeShareHash('#p=1001H|||')!.plan[9]).toEqual(['world-lit-h']);
   });

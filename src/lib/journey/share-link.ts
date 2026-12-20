@@ -49,9 +49,9 @@ export function decodeShareHash(hash: string): SharedPlan | null {
     const plan = emptyPlan();
     let unknownCount = 0;
     GRADES.forEach((g, i) => {
-      for (const id of grades[i]) {
-        if (!knownIds.has(id)) unknownCount++;
-        else if (!plan[g].includes(id)) plan[g].push(id);
+      for (const id of new Set(grades[i])) {
+        if (knownIds.has(id)) plan[g].push(id);
+        else unknownCount++;
       }
     });
     return { plan, ambiguous: [], unknownCount };
@@ -69,9 +69,10 @@ export function decodeShareHash(hash: string): SharedPlan | null {
       // encoder wrote 1108 twice for Philosophy & Composition plus Journalism I),
       // so each occurrence gets its own picker, up to the number of candidates.
       const seen = new Map<string, number>();
+      const unknown = new Set<string>();
       for (const code of grades[i]) {
         const ids = idsByCode.get(code);
-        if (!ids) unknownCount++;
+        if (!ids) unknown.add(code);
         else if (ids.length === 1) {
           if (!plan[g].includes(ids[0])) plan[g].push(ids[0]);
         } else {
@@ -82,6 +83,7 @@ export function decodeShareHash(hash: string): SharedPlan | null {
           }
         }
       }
+      unknownCount += unknown.size;
     });
     return { plan, ambiguous, unknownCount };
   }
@@ -95,10 +97,9 @@ export function decodeShareHash(hash: string): SharedPlan | null {
       let unknownCount = 0;
       for (const g of GRADES) {
         const ids: unknown[] = Array.isArray(parsed[g]) ? parsed[g] : [];
-        for (const id of ids) {
-          if (typeof id === 'string' && knownIds.has(id)) {
-            if (!plan[g].includes(id)) plan[g].push(id);
-          } else unknownCount++;
+        for (const id of new Set(ids)) {
+          if (typeof id === 'string' && knownIds.has(id)) plan[g].push(id);
+          else unknownCount++;
         }
       }
       return { plan, ambiguous: [], unknownCount };
