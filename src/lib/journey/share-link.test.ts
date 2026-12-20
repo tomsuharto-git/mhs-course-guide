@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decodeShareHash, encodeShareHash, resolveAmbiguous } from './share-link';
+import {
+  allAmbiguousResolved,
+  decodeShareHash,
+  encodeShareHash,
+  isPlanEmpty,
+  joinWithOr,
+  LEAVE_OUT,
+  resolveAmbiguous,
+} from './share-link';
 
 const plan = { 9: ['world-lit-h', 'geom-h'], 10: ['eng-10-h'], 11: [], 12: ['ap-eng-lit'] };
 
@@ -41,4 +49,34 @@ describe('share-link codec', () => {
       expect(decodeShareHash(h)).toBeNull();
     },
   );
+});
+
+describe('shared-plan save gating', () => {
+  const s = decodeShareHash('#p=1001H|1108||')!;
+
+  it('blocks save until every ambiguous course is picked', () => {
+    expect(allAmbiguousResolved(s, {})).toBe(false);
+    expect(allAmbiguousResolved(s, { '10:1108': 'not-a-candidate' })).toBe(false);
+    expect(allAmbiguousResolved(s, { '10:1108': 'journalism-1' })).toBe(true);
+  });
+
+  it('counts "leave it out" as resolved and omits the course', () => {
+    const choices = { '10:1108': LEAVE_OUT };
+    expect(allAmbiguousResolved(s, choices)).toBe(true);
+    expect(resolveAmbiguous(s, choices)[10]).toEqual([]);
+  });
+
+  it('allows save straight away when nothing is ambiguous', () => {
+    expect(allAmbiguousResolved(decodeShareHash('#s=geom-h|||')!, {})).toBe(true);
+  });
+
+  it('joins names with "or"', () => {
+    expect(joinWithOr(['A', 'B'])).toBe('A or B');
+    expect(joinWithOr(['A', 'B', 'C'])).toBe('A, B or C');
+  });
+
+  it('detects an empty plan', () => {
+    expect(isPlanEmpty({ 9: [], 10: [], 11: [], 12: [] })).toBe(true);
+    expect(isPlanEmpty({ 9: ['geom-h'], 10: [], 11: [], 12: [] })).toBe(false);
+  });
 });

@@ -93,3 +93,28 @@ export function resolveAmbiguous(shared: SharedPlan, choices: Record<string, str
   }
   return plan;
 }
+
+/** Choice value meaning "leave this course out". Never a catalog id, so resolveAmbiguous drops it. */
+export const LEAVE_OUT = '';
+
+export const ambiguousKey = (a: AmbiguousCourse) => `${a.grade}:${a.code}`;
+
+/** Save is allowed once every ambiguous course has a pick (a candidate or LEAVE_OUT). */
+export function allAmbiguousResolved(shared: SharedPlan, choices: Record<string, string>): boolean {
+  return shared.ambiguous.every((a) => {
+    const key = ambiguousKey(a);
+    if (!Object.prototype.hasOwnProperty.call(choices, key)) return false;
+    const v = choices[key];
+    return v === LEAVE_OUT || a.candidates.includes(v);
+  });
+}
+
+/** "A or B", "A, B or C" */
+export function joinWithOr(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+export function isPlanEmpty(plan: CoursePlan): boolean {
+  return GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
+}

@@ -2,6 +2,10 @@
 
 import { useState, useCallback } from 'react';
 import { usePlan } from '@/lib/journey/use-plan';
+import { useSharedPlan } from '@/lib/journey/use-shared-plan';
+import { isPlanEmpty } from '@/lib/journey/share-link';
+import type { CoursePlan } from '@/lib/journey/plan-state';
+import { SharedPlanView } from '@/components/journey/SharedPlanView';
 import { allCourses } from '@/data/courses';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
@@ -9,7 +13,8 @@ import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
 
 export function PlannerWizard() {
-  const { plan, loaded, addCourse, removeCourse, clearAll, batchUpdate, shareUrl } = usePlan();
+  const { plan, loaded, addCourse, removeCourse, clearAll, batchUpdate, replacePlan, shareUrl } = usePlan();
+  const { shared, dismiss } = useSharedPlan();
   const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD_STATE);
 
   const goToStep = useCallback((step: number) => {
@@ -124,6 +129,15 @@ export function PlannerWizard() {
     }));
   }, []);
 
+  const handleSaveShared = useCallback(
+    (next: CoursePlan) => {
+      replacePlan(next);
+      dismiss();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [replacePlan, dismiss]
+  );
+
   const handleStartOver = useCallback(() => {
     clearAll();
     setWizard(INITIAL_WIZARD_STATE);
@@ -148,6 +162,19 @@ export function PlannerWizard() {
       <div className="flex items-center justify-center py-20">
         <div className="w-5 h-5 border-2 border-mountie-blue/30 border-t-mountie-blue rounded-full animate-spin" />
       </div>
+    );
+  }
+
+  // A share link is shown read-only in place of the wizard. Nothing is saved
+  // unless the visitor presses "Save to this device".
+  if (shared) {
+    return (
+      <SharedPlanView
+        shared={shared}
+        devicePlanIsEmpty={isPlanEmpty(plan)}
+        onDiscard={dismiss}
+        onSave={handleSaveShared}
+      />
     );
   }
 

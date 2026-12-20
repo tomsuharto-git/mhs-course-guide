@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Course } from "@/data/types";
 import { getCourseById } from "@/data/courses";
 import { creditsForGrade } from "@/lib/journey/credit-calculator";
@@ -26,11 +27,17 @@ export function YearColumn({
   plan,
   onAdd,
   onRemove,
+  readOnly = false,
+  children,
 }: {
   grade: number;
   plan: CoursePlan;
-  onAdd: () => void;
-  onRemove: (courseId: string) => void;
+  onAdd?: () => void;
+  onRemove?: (courseId: string) => void;
+  /** Hides "+ Add Course", remove buttons and credit warnings. */
+  readOnly?: boolean;
+  /** Extra content rendered under the course list (e.g. shared-plan pickers). */
+  children?: ReactNode;
 }) {
   const selectedIds = plan[grade] ?? [];
   const courses = selectedIds
@@ -41,7 +48,9 @@ export function YearColumn({
   // 7 periods × 5 cr = 35 cr is a full schedule; 37.5+ means double-booking
   const hasEnoughCourses = courses.length >= 4;
   const lowThreshold = grade <= 11 ? 35 : 30;
-  const creditWarning = credits > 37.5
+  const creditWarning = readOnly
+    ? null
+    : credits > 37.5
     ? "overloaded"
     : credits > 32.5
       ? "heavy"
@@ -93,21 +102,26 @@ export function YearColumn({
           <CourseSlot
             key={course.id}
             course={course}
-            onRemove={() => onRemove(course.id)}
+            onRemove={readOnly || !onRemove ? undefined : () => onRemove(course.id)}
           />
         ))}
 
-        {courses.length === 0 && (
+        {children}
+
+        {courses.length === 0 && !children && (
           <div className="text-center py-5 px-2">
             <p className="text-xs text-text-muted/40 mb-1">No courses yet</p>
-            <p className="text-[11px] text-text-muted/30 leading-relaxed">
-              {EMPTY_HINTS[grade]}
-            </p>
+            {!readOnly && (
+              <p className="text-[11px] text-text-muted/30 leading-relaxed">
+                {EMPTY_HINTS[grade]}
+              </p>
+            )}
           </div>
         )}
       </div>
 
       {/* Add button */}
+      {!readOnly && (
       <div className="px-3 pb-3 mt-auto">
         <button
           onClick={onAdd}
@@ -116,6 +130,7 @@ export function YearColumn({
           + Add Course
         </button>
       </div>
+      )}
     </div>
   );
 }

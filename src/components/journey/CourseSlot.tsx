@@ -9,7 +9,8 @@ export function CourseSlot({
   onRemove,
 }: {
   course: Course;
-  onRemove: () => void;
+  /** Omit for a read-only slot (no remove button). */
+  onRemove?: () => void;
 }) {
   const dept = DEPARTMENT_META[course.department];
 
@@ -38,6 +39,7 @@ export function CourseSlot({
       </div>
 
       {/* Remove button — always visible for touch, subdued until hover */}
+      {onRemove && (
       <button
         onClick={onRemove}
         className="shrink-0 p-1 rounded text-text-muted/30 hover:text-red-500 hover:bg-red-50 active:bg-red-100 transition-colors"
@@ -47,6 +49,7 @@ export function CourseSlot({
           <path d="M3.5 3.5l7 7M3.5 10.5l7-7" />
         </svg>
       </button>
+      )}
     </div>
   );
 }
