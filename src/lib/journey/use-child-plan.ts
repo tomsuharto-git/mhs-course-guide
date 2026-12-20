@@ -127,6 +127,8 @@ class ChildPlanSync {
   private server = emptyChildPlanState();
   private local = emptyChildPlanState();
   private unconfirmed = new Set<string>();
+  /** Rows a move of unknown outcome touched: re-sent as moves (position only), never whole. */
+  private unconfirmedMoves = new Set<string>();
   private loaded = false;
   private loading = false;
   private loadAttempt = 0;
@@ -168,16 +170,24 @@ class ChildPlanSync {
    */
   private pendingDiff(): ChildPlanDiff {
     const d = diffChildPlan(this.server, this.local, this.childId);
-    if (this.unconfirmed.size === 0) return d;
+    if (this.unconfirmed.size === 0 && this.unconfirmedMoves.size === 0) return d;
     const now = upsertsOf(this.local);
     const removes = new Set(d.removes);
     const upserts = new Map(d.upserts.map((u) => [u.id, u]));
+    const moves = new Map(d.moves.map((m) => [m.id, m]));
     for (const id of this.unconfirmed) {
       const u = now.get(id);
-      if (u) upserts.set(id, u);
-      else removes.add(id);
+      if (u) {
+        upserts.set(id, u);
+        moves.delete(id);
+      } else removes.add(id);
     }
-    return { removes: [...removes], upserts: [...upserts.values()] };
+    // A move that may have landed: send the current position again, still position only.
+    for (const id of this.unconfirmedMoves) {
+      const u = now.get(id);
+      if (u && !upserts.has(id)) moves.set(id, { id, position: u.position });
+    }
+    return { removes: [...removes], upserts: [...upserts.values()], moves: [...moves.values()] };
   }
 
   /** Pending = a save in flight, a retry scheduled, or edits the server may not have. */
@@ -278,6 +288,7 @@ class ChildPlanSync {
     this.retryTimer = null;
     this.attempt = 0;
     this.unconfirmed.clear();
+    this.unconfirmedMoves.clear();
     this.server = fresh;
     this.local = fresh;
     this.loaded = true;
@@ -348,6 +359,7 @@ class ChildPlanSync {
       this.attempt = 0;
       // This save re-sent every unconfirmed row as it stands in `sent`.
       this.unconfirmed.clear();
+      this.unconfirmedMoves.clear();
       this.server = sent;
       this.status = isEmptyDiff(this.pendingDiff()) ? 'saved' : 'saving';
       this.emit();
@@ -361,6 +373,7 @@ class ChildPlanSync {
       if (!permanent) {
         for (const u of diff.upserts) this.unconfirmed.add(u.id);
         for (const id of diff.removes) this.unconfirmed.add(id);
+        for (const m of diff.moves) this.unconfirmedMoves.add(m.id);
       }
       if (permanent) {
         // Sending the same diff again gets the same answer. Keep the edits in memory and

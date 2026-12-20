@@ -153,10 +153,21 @@ create trigger enrollments_before_write
 -- Batch save
 -- ---------------------------------------------------------------------------
 
--- Applies one save from the planner: removes first, then upserts, all for p_child, in one
--- transaction (a function call is a single statement). Runs as the caller, so RLS applies
--- to every row it touches.
-create function public.save_enrollments(p_child uuid, p_removes uuid[], p_upserts jsonb)
+-- Applies one save from the planner: removes, then upserts, then moves, all for p_child, in
+-- one transaction (a function call is a single statement). Runs as the caller, so RLS
+-- applies to every row it touches.
+--
+-- p_moves is for rows whose only change is their place in the list (a course above them
+-- was removed, say): [{id, position}]. A move updates `position` and nothing else, and
+-- skips an id that no longer exists. So a tab with a stale copy can't use a reorder to
+-- reset fields another parent changed (un-Confirm a course) or bring back a row another
+-- parent deleted. Anything else about a row goes in p_upserts, which writes the whole row.
+create function public.save_enrollments(
+  p_child uuid,
+  p_removes uuid[],
+  p_upserts jsonb,
+  p_moves jsonb default null
+)
 returns void
 language plpgsql
 volatile
@@ -179,60 +190,74 @@ begin
     raise exception 'save_enrollments: p_upserts must be a JSON array or null'
       using errcode = '22023';
   end if;
+  if p_moves is not null and jsonb_typeof(p_moves) <> 'array' then
+    raise exception 'save_enrollments: p_moves must be a JSON array or null'
+      using errcode = '22023';
+  end if;
 
   delete from public.enrollments
   where child_id = p_child
     and id = any(coalesce(p_removes, '{}'::uuid[]));
 
-  if p_upserts is null or jsonb_array_length(p_upserts) = 0 then
-    return;
+  if p_upserts is not null and jsonb_array_length(p_upserts) > 0 then
+    wanted := jsonb_array_length(p_upserts);
+
+    -- An existing id must keep its catalog course (course_id is not updatable). A different
+    -- course is a new enrollment with a new id; refuse the swap rather than store the new
+    -- course's name/credits/level under the old course_id. Runs after the delete, so an id
+    -- removed in this same call may come back as a fresh row.
+    if exists (
+      select 1
+      from jsonb_to_recordset(p_upserts) as x(id uuid, course_id text)
+      join public.enrollments e on e.id = x.id
+      where e.child_id = p_child
+        and e.course_id is distinct from x.course_id
+    ) then
+      raise exception 'save_enrollments: an existing enrollment cannot change course; use a new id'
+        using errcode = '22023';
+    end if;
+
+    insert into public.enrollments as e
+      (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)
+    select
+      x.id, p_child, x.grade_level, x.position, x.course_id, x.name, x.credits, x.level,
+      coalesce(x.term, 'full-year'), coalesce(x.confirmed, false), x.level_override
+    from jsonb_to_recordset(p_upserts) as x(
+      id uuid, grade_level int, position int, course_id text, name text, credits numeric,
+      level text, term text, confirmed boolean, level_override text
+    )
+    on conflict (id) do update
+      set grade_level = excluded.grade_level,
+          position = excluded.position,
+          name = excluded.name,
+          credits = excluded.credits,
+          level = excluded.level,
+          term = excluded.term,
+          confirmed = excluded.confirmed,
+          level_override = excluded.level_override
+      -- child_id and course_id are never updated. An id that already belongs to another
+      -- child (invisible to the caller under RLS, so the pre-check above can't see it) is
+      -- skipped here and caught by the row count below, so it can't be claimed or moved. The
+      -- course_id condition backs up the pre-check against a concurrent writer.
+      where e.child_id = p_child
+        and e.course_id is not distinct from excluded.course_id;
+
+    get diagnostics done = row_count;
+    if done <> wanted then
+      raise exception 'save_enrollments: % of % rows belong to another child', wanted - done, wanted
+        using errcode = '42501';
+    end if;
   end if;
-  wanted := jsonb_array_length(p_upserts);
 
-  -- An existing id must keep its catalog course (course_id is not updatable). A different
-  -- course is a new enrollment with a new id; refuse the swap rather than store the new
-  -- course's name/credits/level under the old course_id. Runs after the delete, so an id
-  -- removed in this same call may come back as a fresh row.
-  if exists (
-    select 1
-    from jsonb_to_recordset(p_upserts) as x(id uuid, course_id text)
-    join public.enrollments e on e.id = x.id
-    where e.child_id = p_child
-      and e.course_id is distinct from x.course_id
-  ) then
-    raise exception 'save_enrollments: an existing enrollment cannot change course; use a new id'
-      using errcode = '22023';
-  end if;
-
-  insert into public.enrollments as e
-    (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)
-  select
-    x.id, p_child, x.grade_level, x.position, x.course_id, x.name, x.credits, x.level,
-    coalesce(x.term, 'full-year'), coalesce(x.confirmed, false), x.level_override
-  from jsonb_to_recordset(p_upserts) as x(
-    id uuid, grade_level int, position int, course_id text, name text, credits numeric,
-    level text, term text, confirmed boolean, level_override text
-  )
-  on conflict (id) do update
-    set grade_level = excluded.grade_level,
-        position = excluded.position,
-        name = excluded.name,
-        credits = excluded.credits,
-        level = excluded.level,
-        term = excluded.term,
-        confirmed = excluded.confirmed,
-        level_override = excluded.level_override
-    -- child_id and course_id are never updated. An id that already belongs to another
-    -- child (invisible to the caller under RLS, so the pre-check above can't see it) is
-    -- skipped here and caught by the row count below, so it can't be claimed or moved. The
-    -- course_id condition backs up the pre-check against a concurrent writer.
-    where e.child_id = p_child
-      and e.course_id is not distinct from excluded.course_id;
-
-  get diagnostics done = row_count;
-  if done <> wanted then
-    raise exception 'save_enrollments: % of % rows belong to another child', wanted - done, wanted
-      using errcode = '42501';
+  -- Position only. A row deleted meanwhile (or one that belongs to another child) matches
+  -- nothing and is skipped: a reorder never recreates a row.
+  if p_moves is not null and jsonb_array_length(p_moves) > 0 then
+    update public.enrollments as e
+    set position = x.position
+    from jsonb_to_recordset(p_moves) as x(id uuid, position int)
+    where e.id = x.id
+      and e.child_id = p_child
+      and e.position is distinct from x.position;
   end if;
 end;
 $$;
@@ -254,10 +279,10 @@ grant insert (id, child_id, grade_level, position, course_id, name, credits, lev
 grant update (grade_level, position, name, credits, level, term, confirmed, level_override)
   on public.enrollments to authenticated;
 
-revoke all on function public.save_enrollments(uuid, uuid[], jsonb) from public, anon;
+revoke all on function public.save_enrollments(uuid, uuid[], jsonb, jsonb) from public, anon;
 revoke all on function public.enrollments_enforce_limit() from public, anon, authenticated;
 revoke all on function public.enrollments_before_write() from public, anon, authenticated;
-grant execute on function public.save_enrollments(uuid, uuid[], jsonb) to authenticated;
+grant execute on function public.save_enrollments(uuid, uuid[], jsonb, jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security

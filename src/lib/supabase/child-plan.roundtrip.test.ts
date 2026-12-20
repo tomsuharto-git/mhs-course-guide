@@ -66,6 +66,6 @@ describe('child plan round trip', () => {
     // Saving the same diff again (a retry) changes nothing.
     await saveChildPlanDiff(childId, diffChildPlan(emptyChildPlanState(), after, childId));
     expect(await loadChildPlan(childId)).toEqual(after);
-    expect(diffChildPlan(loaded, after, childId)).toEqual({ removes: [], upserts: [] });
+    expect(diffChildPlan(loaded, after, childId)).toEqual({ removes: [], upserts: [], moves: [] });
   });
 });

@@ -62,8 +62,14 @@ function enrollment(over: Partial<Upsert> = {}): Upsert {
   };
 }
 
-function save(client: TestClient, child: string, upserts: Upsert[], removes: string[] = []) {
-  return client.rpc('save_enrollments', { p_child: child, p_removes: removes, p_upserts: upserts });
+function save(
+  client: TestClient,
+  child: string,
+  upserts: Upsert[],
+  removes: string[] = [],
+  moves?: Array<{ id: string; position: number }>,
+) {
+  return client.rpc('save_enrollments', { p_child: child, p_removes: removes, p_upserts: upserts, p_moves: moves });
 }
 
 async function rowsFor(child: string) {
@@ -136,6 +142,38 @@ describe('enrollments: own family', () => {
     expect(res.error).toBeNull();
     const rows = await rowsFor(childA);
     expect(rows.map((r) => r.id)).toEqual([fresh.id]);
+  });
+
+  it('a move from a stale tab changes position only: Confirmed stays, a deleted row stays deleted', async () => {
+    const a = enrollment({ course_id: 'eng-1', position: 0 });
+    const b = enrollment({ course_id: 'math-1', position: 1 });
+    const c = enrollment({ course_id: null, name: 'Robotics', position: 2 });
+    expect((await save(A.client, childA, [a, b, c])).error).toBeNull();
+    // Another parent Confirms b and deletes c.
+    expect((await save(A.client, childA, [{ ...b, confirmed: true }], [c.id])).error).toBeNull();
+
+    // The stale tab removes a; b and c move up by position only.
+    const res = await save(A.client, childA, [], [a.id], [
+      { id: b.id, position: 0 },
+      { id: c.id, position: 1 },
+    ]);
+    expect(res.error).toBeNull();
+    const rows = await rowsFor(childA);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: b.id, position: 0, confirmed: true });
+  });
+
+  it('a move cannot touch another child\'s row, and a malformed p_moves fails before any remove', async () => {
+    const e = enrollment({ position: 4 });
+    expect((await save(A.client, childA, [e])).error).toBeNull();
+    expect((await save(B.client, childB, [], [], [{ id: e.id, position: 0 }])).error).toBeNull();
+    expect(await rowsFor(childA)).toEqual([expect.objectContaining({ id: e.id, position: 4 })]);
+
+    const bad = await A.client.rpc('save_enrollments', {
+      p_child: childA, p_removes: [e.id], p_upserts: [], p_moves: { id: e.id, position: 0 },
+    });
+    expect(bad.error?.code).toBe('22023');
+    expect(await rowsFor(childA)).toHaveLength(1);
   });
 
   it('the same catalog course twice in one grade is refused', async () => {

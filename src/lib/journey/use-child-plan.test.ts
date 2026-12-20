@@ -61,7 +61,12 @@ function deferred() {
 const settle = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-type Payload = { p_child: string; p_removes: string[]; p_upserts: Array<Record<string, unknown>> };
+type Payload = {
+  p_child: string;
+  p_removes: string[];
+  p_upserts: Array<Record<string, unknown>>;
+  p_moves: Array<{ id: string; position: number }>;
+};
 const payload = (i: number) => db.rpc.mock.calls[i][1] as Payload;
 
 beforeEach(() => {
@@ -273,7 +278,7 @@ describe('useChildPlan loading', () => {
  */
 function fakeDb(loseResponse: () => boolean = () => false) {
   return (_fn: unknown, args: unknown): Promise<RpcResult> => {
-    const { p_child, p_removes, p_upserts } = args as Payload;
+    const { p_child, p_removes, p_upserts, p_moves } = args as Payload;
     const rows = (db.rows.get(p_child) ?? []).filter((r) => !p_removes.includes(r.id));
     for (const u of p_upserts as unknown as Enrollment[]) {
       const clash = rows.find(
@@ -290,6 +295,11 @@ function fakeDb(loseResponse: () => boolean = () => false) {
       const next = { ...(i >= 0 ? rows[i] : row(p_child, {})), ...u, child_id: p_child };
       if (i >= 0) rows[i] = next;
       else rows.push(next);
+    }
+    // Like the RPC: position only, and an id that's gone is skipped.
+    for (const m of p_moves ?? []) {
+      const i = rows.findIndex((r) => r.id === m.id);
+      if (i >= 0) rows[i] = { ...rows[i], position: m.position };
     }
     db.rows.set(p_child, rows);
     if (loseResponse()) return fail();
@@ -324,6 +334,27 @@ describe('useChildPlan conflicts and failures', () => {
     expect(db.rows.get(child)!.map((r) => r.id)).toEqual([second]);
   });
 
+  it('a stale remove moves the rows below by position only: no Confirmed reset, no row brought back', async () => {
+    const child = newChild();
+    const a = row(child, { course_id: 'intro-marketing', position: 0 });
+    const b = row(child, { course_id: 'geom-h', position: 1 });
+    const c = row(child, { course_id: null, name: 'Robotics', position: 2 });
+    db.rows.set(child, [a, b, c]);
+    const { result } = await mount(child);
+    db.rpc.mockImplementation(fakeDb());
+    // Another parent Confirms b and deletes c; this tab doesn't know.
+    db.rows.set(child, [a, { ...b, confirmed: true }]);
+
+    act(() => result.current.removeCourse(9, 'intro-marketing'));
+    await settle();
+    const p = payload(0);
+    expect(p.p_removes).toEqual([a.id]);
+    expect(p.p_upserts).toEqual([]);
+    expect(p.p_moves).toEqual([{ id: b.id, position: 0 }, { id: c.id, position: 1 }]);
+    expect(result.current.status).toBe('saved');
+    expect(db.rows.get(child)).toEqual([expect.objectContaining({ id: b.id, confirmed: true, position: 0 })]);
+  });
+
   it('a duplicate after another tab removed and re-added a course stops retrying and says so', async () => {
     const child = newChild();
     const a = row(child, { course_id: 'intro-marketing', position: 0 });
@@ -335,8 +366,11 @@ describe('useChildPlan conflicts and failures', () => {
     const r2 = row(child, { course_id: 'geom-h', position: 1 });
     db.rows.set(child, [a, r2]);
 
-    // Removing a moves r up, so this tab re-sends r, which now clashes with r2.
-    act(() => result.current.removeCourse(9, 'intro-marketing'));
+    // Editing r here re-sends the whole row, which now clashes with r2.
+    act(() => {
+      result.current.removeCourse(9, 'intro-marketing');
+      result.current.setLevelOverride(9, 'geom-h', 'academic');
+    });
     await settle();
     expect(result.current.status).toBe('failed');
     expect(result.current.error).toBe(SAVE_MESSAGES.generic);

@@ -47,9 +47,14 @@ export type EnrollmentUpsert = {
   level_override: CourseLevel | null;
 };
 
+/** One element of save_enrollments' p_moves: a row whose only change is its place in the list. */
+export type EnrollmentMove = { id: string; position: number };
+
 export interface ChildPlanDiff {
   removes: string[];
   upserts: EnrollmentUpsert[];
+  /** Position-only changes. The server updates position alone and skips missing ids. */
+  moves: EnrollmentMove[];
 }
 
 export const GRADES = [9, 10, 11, 12] as const;
@@ -165,20 +170,23 @@ export function upsertsOf(state: ChildPlanState): Map<string, EnrollmentUpsert> 
   return out;
 }
 
-function sameUpsert(a: EnrollmentUpsert, b: EnrollmentUpsert): boolean {
-  return (Object.keys(a) as (keyof EnrollmentUpsert)[]).every((k) => a[k] === b[k]);
+function sameUpsert(a: EnrollmentUpsert, b: EnrollmentUpsert, ignorePosition = false): boolean {
+  return (Object.keys(a) as (keyof EnrollmentUpsert)[]).every(
+    (k) => (ignorePosition && k === 'position') || a[k] === b[k],
+  );
 }
 
 /**
  * What to send to turn `before` (what the server has) into `after`. Entries are matched by
- * enrollment id; position is the index within the grade, so a remove or reorder also
- * updates the positions of the entries that moved.
+ * enrollment id; position is the index within the grade. An entry whose only change is its
+ * position (a course above it was removed) goes in `moves`, which updates position alone:
+ * a stale tab can't use it to undo another parent's change to that row or bring the row
+ * back after another parent deleted it. Any other change sends the whole row.
  *
  * `childId` names the child both states belong to: the save goes to that child only.
  *
- * TODO(api): an entry whose only change is a position shift is still a full upsert, so a
- * row another tab deleted comes back if this tab moves it. Catalog courses re-added there
- * fail as a duplicate instead (the hook stops and asks for a reload); custom ones return.
+ * TODO(api): a row this tab really edited (say, its level) is still a full upsert, so a
+ * stale tab can bring back a row another tab deleted, or overwrite that row's other fields.
  */
 export function diffChildPlan(before: ChildPlanState, after: ChildPlanState, childId: string): ChildPlanDiff {
   void childId; // The RPC takes the child separately; upserts carry no child_id.
@@ -186,15 +194,18 @@ export function diffChildPlan(before: ChildPlanState, after: ChildPlanState, chi
   const now = upsertsOf(after);
   const removes = [...was.keys()].filter((id) => !now.has(id));
   const upserts: EnrollmentUpsert[] = [];
+  const moves: EnrollmentMove[] = [];
   for (const [id, u] of now) {
     const prev = was.get(id);
-    if (!prev || !sameUpsert(prev, u)) upserts.push(u);
+    if (prev && sameUpsert(prev, u)) continue;
+    if (prev && sameUpsert(prev, u, true)) moves.push({ id, position: u.position });
+    else upserts.push(u);
   }
-  return { removes, upserts };
+  return { removes, upserts, moves };
 }
 
 export function isEmptyDiff(d: ChildPlanDiff): boolean {
-  return d.removes.length === 0 && d.upserts.length === 0;
+  return d.removes.length === 0 && d.upserts.length === 0 && d.moves.length === 0;
 }
 
 export async function loadChildPlan(childId: string): Promise<ChildPlanState> {
@@ -223,6 +234,7 @@ export async function saveChildPlanDiff(childId: string, d: ChildPlanDiff): Prom
     p_child: childId,
     p_removes: d.removes,
     p_upserts: d.upserts,
+    p_moves: d.moves,
   });
   if (error) throw new SaveError(error.message ?? 'save failed', error.code ?? '', status ?? 0);
 }

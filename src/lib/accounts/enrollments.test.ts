@@ -72,7 +72,7 @@ describe('toChildPlanState', () => {
 
 describe('diffChildPlan', () => {
   it('nothing changed gives an empty diff', () => {
-    expect(diffChildPlan(base, clone(base), CHILD)).toEqual({ removes: [], upserts: [] });
+    expect(diffChildPlan(base, clone(base), CHILD)).toEqual({ removes: [], upserts: [], moves: [] });
   });
 
   it('an add is one upsert carrying the client id and copied fields', () => {
@@ -88,6 +88,7 @@ describe('diffChildPlan', () => {
         id: 'new-id', grade_level: 11, position: 0, course_id: 'chem-h', name: 'Chemistry Honors',
         credits: 5, level: 'honors', term: 'full-year', confirmed: false, level_override: null,
       }],
+      moves: [],
     });
   });
 
@@ -97,8 +98,9 @@ describe('diffChildPlan', () => {
     delete after.meta['9:geom-h'];
     const d = diffChildPlan(base, after, CHILD);
     expect(d.removes).toEqual(['a']);
-    expect(d.upserts).toHaveLength(1);
-    expect(d.upserts[0]).toMatchObject({ id: 'b', position: 0 });
+    // Position only: the server keeps the row's other fields and skips it if it's gone.
+    expect(d.upserts).toEqual([]);
+    expect(d.moves).toEqual([{ id: 'b', position: 0 }]);
   });
 
   it('a reorder updates positions only for entries that moved', () => {
@@ -106,7 +108,17 @@ describe('diffChildPlan', () => {
     after.plan[9] = ['eng-9', 'geom-h'];
     const d = diffChildPlan(base, after, CHILD);
     expect(d.removes).toEqual([]);
-    expect(d.upserts.map((u) => [u.id, u.position]).sort()).toEqual([['a', 1], ['b', 0]]);
+    expect(d.upserts).toEqual([]);
+    expect(d.moves.map((m) => [m.id, m.position]).sort()).toEqual([['a', 1], ['b', 0]]);
+  });
+
+  it('a moved row that also changed is a whole upsert, not a move', () => {
+    const after = clone(base);
+    after.plan[9] = ['eng-9', 'geom-h'];
+    after.meta['9:geom-h'].confirmed = true;
+    const d = diffChildPlan(base, after, CHILD);
+    expect(d.upserts).toEqual([expect.objectContaining({ id: 'a', position: 1, confirmed: true })]);
+    expect(d.moves).toEqual([{ id: 'b', position: 0 }]);
   });
 
   it('a Confirmed flip is exactly one upsert', () => {
