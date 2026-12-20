@@ -23,6 +23,8 @@ import {
 type Props = {
   today: Date;
   child?: Child;
+  /** The family has no children yet: say "Add your first child". */
+  first?: boolean;
   onSaved: (child: Child, notice?: string) => void;
   onCancel: () => void;
 };
@@ -31,7 +33,7 @@ type Option = Grade | "pre";
 const OPTIONS: Option[] = [...GRADES, "pre"];
 
 // Add or edit one child: name, grade (stored as class year) and an optional photo.
-export function ChildForm({ today, child, onSaved, onCancel }: Props) {
+export function ChildForm({ today, child, first = false, onSaved, onCancel }: Props) {
   const editing = Boolean(child);
   const ids = useId();
   const preYears = preMhsClassYears(today);
@@ -187,7 +189,7 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
       className="bg-white border border-border rounded-xl p-5 sm:p-6"
     >
       <h2 className="text-xl font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-5">
-        {editing ? `Edit ${child!.display_name}` : "Add a child"}
+        {editing ? `Edit ${child!.display_name}` : first ? "Add your first child" : "Add a child"}
       </h2>
 
       <label htmlFor={nameId} className="block text-sm font-medium text-text">

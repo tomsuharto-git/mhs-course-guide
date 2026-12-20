@@ -89,6 +89,8 @@ function Family({ userId }: { userId: string }) {
         if (active) {
           setChildren(rows);
           setLoadError(null);
+          // No children yet (first sign-in): open the add form straight away.
+          if (rows.length === 0) setEditing({ kind: "add" });
         }
       })
       .catch((err) => {
@@ -179,7 +181,12 @@ function Family({ userId }: { userId: string }) {
 
           <div className="mt-6">
             {editing.kind === "add" ? (
-              <ChildForm today={today} onSaved={onSaved} onCancel={() => setEditing({ kind: "none" })} />
+              <ChildForm
+                today={today}
+                first={count === 0}
+                onSaved={onSaved}
+                onCancel={() => setEditing({ kind: "none" })}
+              />
             ) : (
               count < MAX_CHILDREN && (
                 <button
