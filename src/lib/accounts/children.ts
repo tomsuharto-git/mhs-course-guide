@@ -10,10 +10,31 @@ export type Child = Database['public']['Tables']['children']['Row'];
 const BUCKET = 'child-photos';
 const SIGNED_URL_SECONDS = 60 * 60;
 
+/** Raised when a write touched no rows: removed in another tab, or not ours to change. */
+export class ChildGoneError extends Error {
+  constructor() {
+    super('No child row was changed');
+    this.name = 'ChildGoneError';
+  }
+}
+
+/** Raised when storage reports success but removed nothing (row-level security refuses silently). */
+export class PhotoNotRemovedError extends Error {
+  constructor() {
+    super('The photo was not removed');
+    this.name = 'PhotoNotRemovedError';
+  }
+}
+
 /** Copy for errors the database can raise on purpose. Anything else gets the generic line. */
 export function childErrorMessage(err: unknown): string {
-  const message = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : '';
+  const obj = typeof err === 'object' && err ? (err as { message?: unknown; code?: unknown }) : {};
+  const message = typeof obj.message === 'string' ? obj.message : '';
   if (/at most 6 children/i.test(message)) return 'A family can have up to 6 children.';
+  // PGRST116: .single() found no row.
+  if (err instanceof ChildGoneError || obj.code === 'PGRST116') {
+    return 'That profile was changed or removed elsewhere. Reload the page.';
+  }
   return 'Something went wrong. Try again.';
 }
 
@@ -22,11 +43,17 @@ export function childPhotoPath(child: Pick<Child, 'family_id' | 'id'>): string {
   return `${child.family_id}/${child.id}.jpg`;
 }
 
-/** Adds a version to a signed URL so a replaced photo isn't served from the browser cache. */
-export function withCacheBust(signedUrl: string, version: string): string {
-  const url = new URL(signedUrl);
-  url.searchParams.set('v', version);
-  return url.toString();
+// Removes the child's photo object. Called even when photo_path is null: a photo can be
+// uploaded and then the row update fail, leaving a file the row doesn't mention. Storage
+// answers a refused removal with no error and an empty list, so when a photo is expected
+// an empty list is a failure.
+async function removePhotoObject(
+  supabase: ReturnType<typeof createClient>,
+  child: Pick<Child, 'family_id' | 'id' | 'photo_path'>,
+): Promise<void> {
+  const { data, error } = await supabase.storage.from(BUCKET).remove([childPhotoPath(child)]);
+  if (error) throw error;
+  if (child.photo_path && (!data || data.length === 0)) throw new PhotoNotRemovedError();
 }
 
 // The caller's family. ensure_family returns the existing one (it ran at sign-in) and
@@ -65,6 +92,7 @@ export async function updateChild(
   const patch: Database['public']['Tables']['children']['Update'] = {};
   if (input.displayName !== undefined) patch.display_name = input.displayName.trim();
   if (input.classOf !== undefined) patch.class_of = input.classOf;
+  // .single() errors (PGRST116) if no row was updated.
   const { data, error } = await createClient()
     .from('children')
     .update(patch)
@@ -86,17 +114,19 @@ export async function deleteChild(id: string): Promise<void> {
 
   // Photo first: the storage delete policy joins through the child row, so once the row
   // is gone the file can't be removed by the parent any more. If this fails, stop.
-  if (child.photo_path) {
-    const { error } = await supabase.storage.from(BUCKET).remove([childPhotoPath(child)]);
-    if (error) throw error;
-  }
+  await removePhotoObject(supabase, child);
 
-  const { error } = await supabase.from('children').delete().eq('id', id);
+  const { data, error } = await supabase.from('children').delete().eq('id', id).select('id');
   if (error) throw error;
+  if (!data || data.length === 0) throw new ChildGoneError();
 }
 
-export async function setChildPhoto(child: Child, file: File): Promise<Child> {
-  const jpeg = await resizeToSquareJpeg(file);
+/**
+ * Uploads the child's photo. Pass the JPEG from resizeToSquareJpeg (the form already made
+ * it for the preview); a File is resized here first.
+ */
+export async function setChildPhoto(child: Child, photo: Blob): Promise<Child> {
+  const jpeg = photo instanceof File ? await resizeToSquareJpeg(photo) : photo;
   const path = childPhotoPath(child);
   const supabase = createClient();
   const { error: uploadError } = await supabase.storage
@@ -106,6 +136,7 @@ export async function setChildPhoto(child: Child, file: File): Promise<Child> {
 
   // Always write the row, even when photo_path is unchanged: the update trigger bumps
   // updated_at, which childPhotoUrl uses to bust the cache after a replace.
+  // .single() errors (PGRST116) if no row was updated.
   const { data, error } = await supabase
     .from('children')
     .update({ photo_path: path })
@@ -118,10 +149,7 @@ export async function setChildPhoto(child: Child, file: File): Promise<Child> {
 
 export async function removeChildPhoto(child: Child): Promise<Child> {
   const supabase = createClient();
-  if (child.photo_path) {
-    const { error } = await supabase.storage.from(BUCKET).remove([childPhotoPath(child)]);
-    if (error) throw error;
-  }
+  await removePhotoObject(supabase, child);
   const { data, error } = await supabase
     .from('children')
     .update({ photo_path: null })
@@ -135,9 +163,10 @@ export async function removeChildPhoto(child: Child): Promise<Child> {
 /** A one-hour signed URL for the child's photo, or null if they have none. */
 export async function childPhotoUrl(child: Child): Promise<string | null> {
   if (!child.photo_path) return null;
+  // cacheNonce: updated_at moves on every replace, so a new photo is never served from cache.
   const { data, error } = await createClient()
     .storage.from(BUCKET)
-    .createSignedUrl(childPhotoPath(child), SIGNED_URL_SECONDS);
+    .createSignedUrl(childPhotoPath(child), SIGNED_URL_SECONDS, { cacheNonce: child.updated_at });
   if (error || !data) return null;
-  return withCacheBust(data.signedUrl, child.updated_at);
+  return data.signedUrl;
 }

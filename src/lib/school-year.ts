@@ -1,8 +1,7 @@
 // School-year arithmetic for child profiles. A child is stored by class year (the June
 // they graduate), so their grade moves on by itself each July 1.
 //
-// Dates are read in UTC so results don't depend on the machine's time zone. In New Jersey
-// that moves the rollover a few hours early (8pm on June 30); nothing depends on it.
+// Dates are read in New Jersey time (MHS's), whatever the visitor's or server's time zone.
 
 export type Grade = 9 | 10 | 11 | 12;
 export type GradeOrStage = Grade | 'pre' | 'graduated';
@@ -13,10 +12,18 @@ export const GRADES: readonly Grade[] = [9, 10, 11, 12];
 export const MIN_CLASS_OF = 2026;
 export const MAX_CLASS_OF = 2040;
 
-/** The calendar year the current school year ends (rollover July 1). */
+const NJ_DATE = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: 'numeric',
+});
+
+/** The calendar year the current school year ends (rollover July 1, New Jersey time). */
 export function schoolYearEnd(today: Date): number {
-  const year = today.getUTCFullYear();
-  return today.getUTCMonth() >= 6 ? year + 1 : year;
+  const parts = NJ_DATE.formatToParts(today);
+  const year = Number(parts.find((p) => p.type === 'year')!.value);
+  const month = Number(parts.find((p) => p.type === 'month')!.value);
+  return month >= 7 ? year + 1 : year;
 }
 
 export function gradeForClassOf(classOf: number, today: Date): GradeOrStage {
@@ -31,6 +38,7 @@ export function classOfForGrade(grade: Grade, today: Date): number {
 }
 
 /** Class years offered under "Not yet at MHS": current+4 … current+8, capped at the DB limit. */
+// TODO(ui): empty from the 2036–37 school year (current+4 > 2040); raise MAX_CLASS_OF and the class_of check before then.
 export function preMhsClassYears(today: Date): number[] {
   const end = schoolYearEnd(today);
   const years: number[] = [];

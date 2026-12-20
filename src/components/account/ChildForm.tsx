@@ -45,7 +45,8 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
   );
 
   // Photo: a newly picked file (with its square preview), or removal of the saved one.
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  // The resized JPEG is what gets uploaded, so the photo is decoded only once.
+  const [photoJpeg, setPhotoJpeg] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [savedPhotoUrl, setSavedPhotoUrl] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -103,7 +104,7 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
     try {
       // Resize now so a bad file is caught at once and the preview shows the real crop.
       const jpeg = await resizeToSquareJpeg(file);
-      setPhotoFile(file);
+      setPhotoJpeg(jpeg);
       setPreviewUrl(URL.createObjectURL(jpeg));
       setRemovePhoto(false);
     } catch (err) {
@@ -115,7 +116,7 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
   };
 
   const clearPhoto = () => {
-    setPhotoFile(null);
+    setPhotoJpeg(null);
     setPreviewUrl(null);
     setPhotoError(null);
     if (savedPhotoUrl) setRemovePhoto(true);
@@ -160,7 +161,7 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
 
     // The profile is saved. A photo failure from here is reported but doesn't undo it.
     try {
-      if (photoFile) saved = await setChildPhoto(saved, photoFile);
+      if (photoJpeg) saved = await setChildPhoto(saved, photoJpeg);
       else if (removePhoto && saved.photo_path) saved = await removeChildPhoto(saved);
     } catch (err) {
       const reason = err instanceof PhotoError ? err.message : "The photo didn't save.";
@@ -292,13 +293,14 @@ export function ChildForm({ today, child, onSaved, onCancel }: Props) {
             id={photoId}
             type="file"
             accept="image/*"
+            disabled={checkingPhoto}
             className="peer sr-only"
             aria-describedby={photoError ? `${photoId}-error` : undefined}
             onChange={(e) => onPickPhoto(e.target.files?.[0])}
           />
           <label
             htmlFor={photoId}
-            className="inline-block cursor-pointer px-3 py-1.5 rounded-lg border border-border bg-white font-medium text-text hover:bg-warm-gray peer-focus-visible:outline-2 peer-focus-visible:outline-mountie-blue"
+            className="inline-block cursor-pointer px-3 py-1.5 rounded-lg border border-border bg-white font-medium text-text hover:bg-warm-gray peer-focus-visible:outline-2 peer-focus-visible:outline-mountie-blue peer-disabled:opacity-60 peer-disabled:cursor-wait"
           >
             {checkingPhoto ? "Reading photo…" : shownPhoto ? "Change photo" : "Add a photo (optional)"}
           </label>

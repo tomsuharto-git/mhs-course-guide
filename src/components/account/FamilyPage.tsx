@@ -118,6 +118,7 @@ function Family({ userId }: { userId: string }) {
   };
 
   const count = children?.length ?? 0;
+  // TODO(auth): linked students (Plan 5) see parent controls on /account; hide edit/delete/add for students
 
   return (
     <>

@@ -11,16 +11,31 @@ import {
 describe('schoolYearEnd', () => {
   it('rolls over on July 1', () => {
     expect(schoolYearEnd(new Date('2026-06-30'))).toBe(2026);
-    expect(schoolYearEnd(new Date('2026-07-01'))).toBe(2027);
+    expect(schoolYearEnd(new Date('2026-07-01T12:00:00-04:00'))).toBe(2027);
     expect(schoolYearEnd(new Date('2026-12-20'))).toBe(2027);
     expect(schoolYearEnd(new Date('2027-01-01'))).toBe(2027);
+  });
+});
+
+describe('rollover in New Jersey time', () => {
+  it('is still the old school year at 11pm on June 30', () => {
+    expect(schoolYearEnd(new Date('2026-06-30T23:00:00-04:00'))).toBe(2026);
+  });
+  it('is the new school year at 12:30am on July 1', () => {
+    expect(schoolYearEnd(new Date('2026-07-01T00:30:00-04:00'))).toBe(2027);
+  });
+  it('uses NJ time in winter too (EST)', () => {
+    expect(schoolYearEnd(new Date('2026-12-31T23:30:00-05:00'))).toBe(2027);
   });
 });
 
 describe('gradeForClassOf', () => {
   it('matches the brief', () => {
     expect(gradeForClassOf(2029, new Date('2026-06-30'))).toBe(9);
-    expect(gradeForClassOf(2029, new Date('2026-07-01'))).toBe(10);
+    // The brief wrote new Date('2026-07-01'), which is UTC midnight: 8pm on June 30 in New
+    // Jersey, so still the old school year now that rollover is in NJ time. Same calendar
+    // day, pinned to NJ noon.
+    expect(gradeForClassOf(2029, new Date('2026-07-01T12:00:00-04:00'))).toBe(10);
     expect(gradeForClassOf(2029, new Date('2026-12-20'))).toBe(10);
     expect(gradeForClassOf(2031, new Date('2026-12-20'))).toBe('pre');
     expect(gradeForClassOf(2026, new Date('2026-12-20'))).toBe('graduated');
@@ -54,6 +69,11 @@ describe('preMhsClassYears', () => {
 
   it('never goes past the database limit of 2040', () => {
     expect(preMhsClassYears(new Date('2034-12-20'))).toEqual([2039, 2040]);
+    expect(preMhsClassYears(new Date('2035-12-20'))).toEqual([2040]);
+  });
+
+  it('is empty from the 2036–37 school year until the cap is raised', () => {
+    expect(preMhsClassYears(new Date('2036-12-20'))).toEqual([]);
   });
 });
 
