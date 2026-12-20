@@ -8,8 +8,8 @@
 #   SUPABASE_SERVICE_KEY  secret key, used only to download photos
 # Optional: BACKUP_ROOT (default ~/Backups/mhs-course-guide), KEEP (default 8), PGSSLMODE (default require).
 #
-# Output: <date>/schema.sql (reference only), data.sql (auth users + identities, then public),
-# photos/, manifest.txt. To restore: apply the repo migrations to a fresh project, then run
+# Output: <date>/schema.sql (reference only), data.sql (auth users + identities and public, one
+# snapshot), photos/, manifest.txt. To restore: apply the repo migrations to a fresh project, then run
 # scripts/restore-supabase.sh. Secrets stay out of argv (see _common.sh).
 # Requires libpq (`brew install libpq`), jq, curl.
 set -euo pipefail
@@ -51,12 +51,15 @@ mkdir -p "$WORK/photos"
 log "dumping schema (reference only)"
 pg_dump --schema-only --no-owner --no-privileges --schema=public --file="$WORK/schema.sql"
 
-log "dumping data (auth users and identities first, then public)"
+log "dumping data (auth users and identities, and public)"
 {
   # Supabase's own dumps do this: skip FK triggers so load order inside a table can't fail.
   echo "SET session_replication_role = replica;"
-  pg_dump --data-only --no-owner --no-privileges --table=auth.users --table=auth.identities
-  pg_dump --data-only --no-owner --no-privileges --schema=public
+  # One pg_dump call is one snapshot. Two calls could catch a sign-up in between and
+  # keep a family_members row whose user isn't in the dump; replica mode would then
+  # restore that dangling reference without complaint.
+  pg_dump --data-only --no-owner --no-privileges \
+    --table=auth.users --table=auth.identities --table='public.*'
 } > "$WORK/data.sql"
 
 # Lists object paths under a prefix, recursing into folders (entries with a null id).
