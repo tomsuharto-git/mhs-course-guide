@@ -42,7 +42,8 @@ const newChild = () => `child-${++n}-${Math.random().toString(36).slice(2)}`;
 function row(child: string, over: Partial<Enrollment>): Enrollment {
   return {
     id: crypto.randomUUID(), child_id: child, grade_level: 9, position: 0, course_id: null,
-    name: 'Course', credits: 5, level: 'academic', term: 'full-year', confirmed: false,
+    name: 'Course', credits: 5, level: 'academic', department: 'custom', fulfills: [],
+    term: 'full-year', confirmed: false,
     level_override: null, updated_by: 'u', created_at: '2026-12-20T00:00:00Z',
     updated_at: '2026-12-20T00:00:00Z', ...over,
   };

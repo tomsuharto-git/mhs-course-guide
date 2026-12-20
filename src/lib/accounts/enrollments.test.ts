@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 
+import { calculateProgress } from '@/lib/journey/credit-calculator';
+import { graduationRequirements } from '@/data/graduation-requirements';
 import {
+  catalogEntryMeta,
   classifySaveError,
   diffChildPlan,
   SAVE_MESSAGES,
@@ -26,6 +29,8 @@ function row(over: Partial<Enrollment>): Enrollment {
     name: 'Course',
     credits: 5,
     level: 'academic',
+    department: 'custom',
+    fulfills: [],
     term: 'full-year',
     confirmed: false,
     level_override: null,
@@ -80,13 +85,14 @@ describe('diffChildPlan', () => {
     after.plan[11] = ['chem-h'];
     after.meta['11:chem-h'] = {
       id: 'new-id', name: 'Chemistry Honors', credits: 5, level: 'honors', term: 'full-year',
-      confirmed: false, levelOverride: null, courseId: 'chem-h',
+      confirmed: false, levelOverride: null, courseId: 'chem-h', department: 'science', fulfills: ['Science'],
     };
     expect(diffChildPlan(base, after, CHILD)).toEqual({
       removes: [],
       upserts: [{
         id: 'new-id', grade_level: 11, position: 0, course_id: 'chem-h', name: 'Chemistry Honors',
-        credits: 5, level: 'honors', term: 'full-year', confirmed: false, level_override: null,
+        credits: 5, level: 'honors', department: 'science', fulfills: ['Science'], term: 'full-year',
+        confirmed: false, level_override: null,
       }],
       moves: [],
     });
@@ -131,14 +137,35 @@ describe('diffChildPlan', () => {
 });
 
 describe('lookupFor', () => {
-  it('turns a retired catalog id into a Course from its stored copy', () => {
+  it('turns a retired catalog id into a Course from its stored copy, department and fulfills included', () => {
     const s = toChildPlanState([
-      row({ id: 'r', course_id: 'retired-course', name: 'Old Course', credits: 2.5, level: 'honors', term: 's1' }),
+      row({
+        id: 'r', course_id: 'retired-course', name: 'Old Course', credits: 2.5, level: 'honors', term: 's1',
+        department: 'english', fulfills: ['ELA'],
+      }),
     ]);
     const c = lookupFor(s).get('retired-course');
     expect(c).toMatchObject({
       id: 'retired-course', name: 'Old Course', credits: 2.5, level: 'honors',
-      department: 'custom', duration: 'semester', grades: [9],
+      department: 'english', fulfills: ['ELA'], duration: 'semester', grades: [9],
+    });
+  });
+
+  it('a course dropped from the catalog still counts toward its graduation requirement', () => {
+    const s = toChildPlanState([
+      row({ id: 'r', course_id: 'retired-english', credits: 5, department: 'english', fulfills: ['ELA'] }),
+      row({ id: 'c', course_id: null, name: 'Robotics', credits: 5, position: 1 }),
+    ]);
+    const progress = calculateProgress(s.plan, lookupFor(s), graduationRequirements);
+    expect(progress.find((p) => p.area === 'English Language Arts')?.earned).toBe(5);
+    // A custom course counts toward credits only, never a requirement.
+    expect(progress.reduce((n, p) => n + p.earned, 0)).toBe(5);
+  });
+
+  it('a newly added catalog course copies its department and fulfills; a custom one is custom', () => {
+    expect(catalogEntryMeta('geom-h')).toMatchObject({ department: 'math', fulfills: ['Math', 'Geometry'] });
+    expect(toChildPlanState([row({ id: 'x', course_id: null })]).meta['9:custom:x']).toMatchObject({
+      department: 'custom', fulfills: [],
     });
   });
 

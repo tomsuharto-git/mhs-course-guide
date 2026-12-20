@@ -13,7 +13,8 @@
 -- Policies evaluate as the caller, so `authenticated` needs usage; anon gets nothing.
 -- ---------------------------------------------------------------------------
 
-create schema private;
+-- `if not exists`: harmless if a project already has one.
+create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to authenticated, service_role;
 
@@ -63,11 +64,15 @@ create table public.enrollments (
   position int not null check (position >= 0),
   -- Catalog course id; null for a course that isn't listed. Never a course code.
   course_id text null,
-  -- name, credits and level are copied from the catalog when the course is added, so the
-  -- plan still reads correctly if the course leaves a later catalog.
+  -- name, credits, level, department and fulfills are copied from the catalog when the
+  -- course is added, so the plan still reads correctly (and still counts toward graduation
+  -- requirements) if the course leaves a later catalog. A course that isn't listed has
+  -- department 'custom' and fulfills nothing.
   name text not null check (char_length(name) between 1 and 120),
   credits numeric(4, 2) not null check (credits between 0 and 40),
   level text not null check (level in ('academic', 'honors', 'high-honors', 'ap', 'resource')),
+  department text not null check (char_length(department) between 1 and 40),
+  fulfills text[] not null default '{}' check (cardinality(fulfills) <= 10),
   term text not null default 'full-year' check (term in ('full-year', 's1', 's2', 'quarter')),
   confirmed boolean not null default false,
   level_override text null
@@ -218,13 +223,15 @@ begin
     end if;
 
     insert into public.enrollments as e
-      (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)
+      (id, child_id, grade_level, position, course_id, name, credits, level, department, fulfills,
+       term, confirmed, level_override)
     select
       x.id, p_child, x.grade_level, x.position, x.course_id, x.name, x.credits, x.level,
+      x.department, coalesce(x.fulfills, '{}'),
       coalesce(x.term, 'full-year'), coalesce(x.confirmed, false), x.level_override
     from jsonb_to_recordset(p_upserts) as x(
       id uuid, grade_level int, position int, course_id text, name text, credits numeric,
-      level text, term text, confirmed boolean, level_override text
+      level text, department text, fulfills text[], term text, confirmed boolean, level_override text
     )
     on conflict (id) do update
       set grade_level = excluded.grade_level,
@@ -232,6 +239,8 @@ begin
           name = excluded.name,
           credits = excluded.credits,
           level = excluded.level,
+          department = excluded.department,
+          fulfills = excluded.fulfills,
           term = excluded.term,
           confirmed = excluded.confirmed,
           level_override = excluded.level_override
@@ -272,11 +281,13 @@ grant all on public.enrollments to service_role;
 
 grant select, delete on public.enrollments to authenticated;
 -- No updated_by, created_at or updated_at: the trigger owns them.
-grant insert (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)
+grant insert (id, child_id, grade_level, position, course_id, name, credits, level, department, fulfills,
+              term, confirmed, level_override)
   on public.enrollments to authenticated;
 -- No id, child_id or course_id: a row never moves, and a different catalog course is a new
 -- enrollment with a new id.
-grant update (grade_level, position, name, credits, level, term, confirmed, level_override)
+grant update (grade_level, position, name, credits, level, department, fulfills, term, confirmed,
+              level_override)
   on public.enrollments to authenticated;
 
 revoke all on function public.save_enrollments(uuid, uuid[], jsonb, jsonb) from public, anon;

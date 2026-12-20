@@ -69,6 +69,8 @@ export type Database = {
           course_id: string | null;
           created_at: string;
           credits: number;
+          department: string;
+          fulfills: string[];
           grade_level: number;
           id: string;
           level: string;
@@ -86,6 +88,8 @@ export type Database = {
           course_id?: string | null;
           created_at?: string;
           credits: number;
+          department: string;
+          fulfills?: string[];
           grade_level: number;
           id: string;
           level: string;
@@ -102,6 +106,8 @@ export type Database = {
           course_id?: string | null;
           created_at?: string;
           credits?: number;
+          department?: string;
+          fulfills?: string[];
           grade_level?: number;
           id?: string;
           level?: string;

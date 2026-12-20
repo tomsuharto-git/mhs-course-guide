@@ -5,6 +5,7 @@ import type { CourseLevel } from '@/data/types';
 import {
   catalogEntryMeta,
   classifySaveError,
+  CUSTOM_DEPARTMENT,
   diffChildPlan,
   emptyChildPlanState,
   ENROLLMENT_LIMIT,
@@ -548,6 +549,7 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     const meta: EntryMeta = {
       id, name, credits: c.credits, level: c.level, term: c.term,
       confirmed: false, levelOverride: null, courseId: null,
+      department: CUSTOM_DEPARTMENT, fulfills: [],
     };
     return sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, key), { [metaKey(grade, key)]: meta }));
   }, [sync]);

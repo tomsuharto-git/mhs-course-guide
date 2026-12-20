@@ -50,11 +50,11 @@ describe('child plan round trip', () => {
       meta: {
         [metaKey(9, 'geom-h')]: {
           id: catalogId, name: 'Geometry Honors', credits: 5, level: 'honors', term: 'full-year',
-          confirmed: true, levelOverride: null, courseId: 'geom-h',
+          confirmed: true, levelOverride: null, courseId: 'geom-h', department: 'math', fulfills: ['Math', 'Geometry'],
         },
         [metaKey(10, customKey)]: {
           id: customId, name: 'Robotics', credits: 2.5, level: 'academic', term: 's2',
-          confirmed: false, levelOverride: 'honors', courseId: null,
+          confirmed: false, levelOverride: 'honors', courseId: null, department: 'custom', fulfills: [],
         },
       },
     };

@@ -1,7 +1,7 @@
 import type { Database } from '@/lib/supabase/database.types';
 import { createClient } from '@/lib/supabase/client';
 import { getCourseById } from '@/data/courses';
-import type { Course, CourseLevel, Duration } from '@/data/types';
+import type { Course, CourseLevel, Department, Duration } from '@/data/types';
 import type { CoursePlan } from '@/lib/journey/plan-state';
 import { CUSTOM_PREFIX, withExtraCourses, type CourseLookup } from '@/lib/journey/course-lookup';
 
@@ -26,7 +26,14 @@ export interface EntryMeta {
   confirmed: boolean;
   levelOverride: CourseLevel | null;
   courseId: string | null;
+  /** Copied from the catalog when added ('custom' for a course that isn't listed). */
+  department: string;
+  /** Copied from the catalog when added: the graduation requirements it counts toward. */
+  fulfills: string[];
 }
+
+/** department and fulfills for a course that isn't listed. */
+export const CUSTOM_DEPARTMENT = 'custom';
 
 export interface ChildPlanState {
   plan: CoursePlan;
@@ -42,6 +49,8 @@ export type EnrollmentUpsert = {
   name: string;
   credits: number;
   level: CourseLevel;
+  department: string;
+  fulfills: string[];
   term: Term;
   confirmed: boolean;
   level_override: CourseLevel | null;
@@ -88,6 +97,8 @@ export function catalogEntryMeta(key: string): EntryMeta | undefined {
     confirmed: false,
     levelOverride: null,
     courseId: c.id,
+    department: c.department,
+    fulfills: [...c.fulfills],
   };
 }
 
@@ -141,6 +152,8 @@ export function toChildPlanState(rows: Enrollment[]): ChildPlanState {
       confirmed: r.confirmed,
       levelOverride: r.level_override as CourseLevel | null,
       courseId: r.course_id,
+      department: r.department,
+      fulfills: r.fulfills ?? [],
     };
   }
   return state;
@@ -161,6 +174,8 @@ export function upsertsOf(state: ChildPlanState): Map<string, EnrollmentUpsert> 
         name: m.name,
         credits: m.credits,
         level: m.level,
+        department: m.department,
+        fulfills: m.fulfills,
         term: m.term,
         confirmed: m.confirmed,
         level_override: m.levelOverride,
@@ -170,9 +185,14 @@ export function upsertsOf(state: ChildPlanState): Map<string, EnrollmentUpsert> 
   return out;
 }
 
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+  return a === b;
+}
+
 function sameUpsert(a: EnrollmentUpsert, b: EnrollmentUpsert, ignorePosition = false): boolean {
   return (Object.keys(a) as (keyof EnrollmentUpsert)[]).every(
-    (k) => (ignorePosition && k === 'position') || a[k] === b[k],
+    (k) => (ignorePosition && k === 'position') || sameValue(a[k], b[k]),
   );
 }
 
@@ -288,7 +308,12 @@ function durationForTerm(t: Term): Duration {
 
 /**
  * The catalog plus a Course for every custom entry and every catalog id the current
- * catalog no longer has (retired), built from the copy stored with the enrollment.
+ * catalog no longer has (retired), built from the copy stored with the enrollment. A retired
+ * course keeps its stored department and fulfills, so it still counts toward graduation
+ * requirements; a custom one is department 'custom' and counts toward credits only.
+ *
+ * TODO(api): a course still in the catalog uses today's catalog credits and fulfills, not
+ * the copy stored when it was added. Prefer the copy for Completed years if those change.
  */
 export function lookupFor(state: ChildPlanState): CourseLookup {
   const extra = new Map<string, Course>();
@@ -306,7 +331,7 @@ export function lookupFor(state: ChildPlanState): CourseLookup {
         id: key,
         code: '',
         name: m.name,
-        department: 'custom',
+        department: (m.courseId === null ? CUSTOM_DEPARTMENT : m.department) as Department,
         level: m.level,
         grades: [grade],
         credits: m.credits,
@@ -314,7 +339,7 @@ export function lookupFor(state: ChildPlanState): CourseLookup {
         description: '',
         prerequisites: [],
         tags: [],
-        fulfills: [],
+        fulfills: m.courseId === null ? [] : [...m.fulfills],
       });
     }
   }

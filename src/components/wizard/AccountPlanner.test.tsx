@@ -171,7 +171,7 @@ function goToStep(label: string) {
 const meta = (grade: number, key: string, over: Record<string, unknown> = {}) => ({
   [`${grade}:${key}`]: {
     id: `${grade}-${key}`, name: key, credits: 5, level: 'honors', term: 'full-year',
-    confirmed: false, levelOverride: null, courseId: key, ...over,
+    confirmed: false, levelOverride: null, courseId: key, department: 'math', fulfills: [], ...over,
   },
 });
 

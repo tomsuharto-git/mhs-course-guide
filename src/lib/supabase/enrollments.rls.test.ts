@@ -41,6 +41,8 @@ type Upsert = {
   name: string;
   credits: number;
   level: string;
+  department: string;
+  fulfills: string[];
   term: string;
   confirmed: boolean;
   level_override: string | null;
@@ -55,6 +57,8 @@ function enrollment(over: Partial<Upsert> = {}): Upsert {
     name: 'English I',
     credits: 5,
     level: 'academic',
+    department: 'english',
+    fulfills: ['ELA'],
     term: 'full-year',
     confirmed: false,
     level_override: null,

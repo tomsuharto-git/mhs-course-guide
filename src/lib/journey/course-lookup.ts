@@ -2,9 +2,10 @@ import { allCourses, getCourseById } from '@/data/courses';
 import type { Course } from '@/data/types';
 
 /**
- * Resolves a plan key to a course. Plan keys are catalog ids for catalog
- * courses and `custom:<id>` for custom or retired courses (Course objects with
- * department 'custom'). Signed-out users only ever see the catalog.
+ * Resolves a plan key to a course. Plan keys are catalog ids for catalog (and
+ * retired) courses and `custom:<id>` for custom courses (Course objects with
+ * department 'custom'). A retired course keeps the department and fulfills stored
+ * with its enrollment. Signed-out users only ever see the catalog.
  */
 export interface CourseLookup {
   get(key: string): Course | undefined;
