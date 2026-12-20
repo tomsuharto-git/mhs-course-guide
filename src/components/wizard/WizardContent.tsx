@@ -4,6 +4,7 @@ import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
+import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { CreditSummaryBar } from './CreditSummaryBar';
 import { PathwaySelectStep } from './steps/PathwaySelectStep';
 import { MathEntryStep } from './steps/MathEntryStep';
@@ -32,6 +33,8 @@ interface WizardContentProps {
   suspended?: boolean;
   /** Resolves plan keys to courses; a child's plan adds its custom and retired courses. */
   lookup?: CourseLookup;
+  /** A child's plan (signed in): year states, Confirmed, custom courses. */
+  child?: ChildPlanControls;
 }
 
 export function WizardContent({
@@ -52,6 +55,7 @@ export function WizardContent({
   completedSteps,
   suspended = false,
   lookup = CATALOG_LOOKUP,
+  child,
 }: WizardContentProps) {
   const step = WIZARD_STEPS[wizard.currentStep];
 
@@ -140,6 +144,7 @@ export function WizardContent({
           completedSteps={completedSteps}
           suspended={suspended}
           lookup={lookup}
+          child={child}
         />
       );
 

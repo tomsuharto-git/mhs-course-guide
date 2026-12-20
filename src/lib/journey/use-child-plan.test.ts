@@ -8,6 +8,7 @@ type RpcResult = { data: null; error: null | { message: string; code?: string };
 // A fake browser client: enrollments come from `db.rows`, save_enrollments goes to `db.rpc`.
 const db = vi.hoisted(() => ({
   rows: new Map<string, Enrollment[]>(),
+  failLoad: false,
   rpc: undefined as unknown as Mock<(...args: unknown[]) => Promise<RpcResult>>,
 }));
 
@@ -20,7 +21,11 @@ vi.mock('@/lib/supabase/client', () => ({
         eq: (_col: string, v: string) => ((child = v), b),
         order: () => b,
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-          Promise.resolve({ data: db.rows.get(child) ?? [], error: null }).then(res, rej),
+          Promise.resolve(
+            db.failLoad
+              ? { data: null, error: { message: 'network down' } }
+              : { data: db.rows.get(child) ?? [], error: null },
+          ).then(res, rej),
       };
       return b;
     },
@@ -28,7 +33,7 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 
-import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved, useChildPlan } from './use-child-plan';
+import { anyUnsaved, forgetChildPlan, resetChildPlanSyncs, useAnyUnsaved, useChildPlan } from './use-child-plan';
 import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 
 let n = 0;
@@ -62,6 +67,7 @@ const payload = (i: number) => db.rpc.mock.calls[i][1] as Payload;
 beforeEach(() => {
   vi.useFakeTimers();
   db.rows.clear();
+  db.failLoad = false;
   db.rpc = vi.fn(ok);
 });
 afterEach(() => {
@@ -453,5 +459,69 @@ describe('unsaved edits across children', () => {
     await advance(60_000);
     expect(db.rpc).toHaveBeenCalledTimes(1);
     expect(anyUnsaved()).toBe(false);
+  });
+});
+
+describe('a deleted child', () => {
+  it('forgetChildPlan drops its unsaved edits so nothing waits on them', async () => {
+    const child = newChild();
+    const { result } = await mount(child);
+    // The child is gone: the save is refused for good (foreign key)
+    db.rpc.mockImplementation(() =>
+      Promise.resolve({ data: null, error: { message: 'fk', code: '23503' }, status: 409 }),
+    );
+    act(() => void result.current.addCourse(9, 'geom-h'));
+    await settle();
+    expect(result.current.status).toBe('failed');
+    expect(anyUnsaved()).toBe(true);
+
+    const any = renderHook(() => useAnyUnsaved());
+    act(() => forgetChildPlan(child));
+    expect(anyUnsaved()).toBe(false);
+    expect(any.result.current).toBe(false);
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgetChildPlan leaves other children alone', async () => {
+    const a = newChild();
+    const b = newChild();
+    const ha = await mount(a);
+    db.rpc.mockImplementation(fail);
+    act(() => void ha.result.current.addCourse(9, 'geom-h'));
+    await settle();
+    act(() => forgetChildPlan(b));
+    expect(anyUnsaved()).toBe(true);
+  });
+});
+
+describe('a plan that fails to load', () => {
+  it('says so, keeps trying, and Retry loads it at once', async () => {
+    db.failLoad = true;
+    const child = newChild();
+    db.rows.set(child, [row(child, { course_id: 'geom-h', name: 'Geometry Honors' })]);
+    const { result } = renderHook(() => useChildPlan(child));
+    await settle();
+    expect(result.current.loaded).toBe(false);
+    expect(result.current.loadFailed).toBe(true);
+
+    db.failLoad = false;
+    act(() => result.current.retryLoad());
+    await settle();
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.loadFailed).toBe(false);
+    expect(result.current.plan[9]).toEqual(['geom-h']);
+  });
+
+  it('keeps retrying on its own with backoff', async () => {
+    db.failLoad = true;
+    const child = newChild();
+    const { result } = renderHook(() => useChildPlan(child));
+    await settle();
+    expect(result.current.loadFailed).toBe(true);
+    db.failLoad = false;
+    await advance(1000);
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.loadFailed).toBe(false);
   });
 });

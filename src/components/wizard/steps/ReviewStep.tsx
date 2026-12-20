@@ -11,6 +11,7 @@ import { YearColumn } from '@/components/journey/YearColumn';
 import { CoursePicker } from '@/components/journey/CoursePicker';
 import { GraduationProgress } from '@/components/journey/GraduationProgress';
 import { PlanActions } from '@/components/journey/PlanActions';
+import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 
 const GRADES = [9, 10, 11, 12] as const;
 
@@ -26,6 +27,8 @@ interface ReviewStepProps {
   suspended?: boolean;
   /** Resolves plan keys to courses; defaults to the catalog. */
   lookup?: CourseLookup;
+  /** A child's plan (signed in): year states, Confirmed, custom courses. */
+  child?: ChildPlanControls;
 }
 
 export function ReviewStep({
@@ -38,6 +41,7 @@ export function ReviewStep({
   completedSteps,
   suspended = false,
   lookup = CATALOG_LOOKUP,
+  child,
 }: ReviewStepProps) {
   const [pickerGrade, setPickerGrade] = useState<number | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
@@ -54,9 +58,11 @@ export function ReviewStep({
           return;
         }
       }
-      removeCourse(grade, courseId);
+      // A Confirmed course reaches here only on the slot's second tap.
+      if (child?.isConfirmed(grade, courseId)) child.removeConfirmed(grade, courseId);
+      else removeCourse(grade, courseId);
     },
-    [plan, removeCourse, lookup]
+    [plan, removeCourse, lookup, child]
   );
 
   return (
@@ -111,6 +117,7 @@ export function ReviewStep({
             onAdd={() => setPickerGrade(grade)}
             onRemove={(courseId) => handleRemove(grade, courseId)}
             lookup={lookup}
+            child={child}
           />
         ))}
       </div>

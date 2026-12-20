@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { getCourseById } from '@/data/courses';
+import { CourseSlot, CONFIRMED_REMOVE_WINDOW_MS } from './CourseSlot';
+
+const geom = getCourseById('geom-h')!;
+const remove = () => fireEvent.click(screen.getByRole('button', { name: `Remove ${geom.name}` }));
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('CourseSlot', () => {
+  it('signed out: no lock, one tap removes', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} />);
+    expect(screen.queryByRole('button', { name: 'Confirmed' })).toBeNull();
+    expect(screen.queryByText('Taking it at Honors level')).toBeNull();
+    remove();
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('the lock is a toggle labelled Confirmed', () => {
+    const toggle = vi.fn();
+    const { rerender } = render(<CourseSlot course={geom} onRemove={() => {}} onToggleConfirmed={toggle} />);
+    const lock = screen.getByRole('button', { name: 'Confirmed' });
+    expect(lock.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(lock);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    rerender(<CourseSlot course={geom} onRemove={() => {}} onToggleConfirmed={toggle} confirmed />);
+    expect(screen.getByRole('button', { name: 'Confirmed' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a Confirmed course takes two taps to remove', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} onToggleConfirmed={() => {}} confirmed />);
+    remove();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.getByText('Confirmed. Tap again to remove.')).toBeTruthy();
+    remove();
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('the prompt lasts 4 seconds; after that the first tap only asks again', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} onToggleConfirmed={() => {}} confirmed />);
+    remove();
+    act(() => void vi.advanceTimersByTime(CONFIRMED_REMOVE_WINDOW_MS - 1));
+    expect(screen.getByText('Confirmed. Tap again to remove.')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(screen.queryByText('Confirmed. Tap again to remove.')).toBeNull();
+    remove();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(CONFIRMED_REMOVE_WINDOW_MS).toBe(4000);
+  });
+
+  it('Honors by contract: the checkbox sets it and the slot says so', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <CourseSlot course={geom} honorsByContract={{ checked: false, onChange }} />,
+    );
+    expect(screen.queryByText('Honors (contract)')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Taking it at Honors level'));
+    expect(onChange).toHaveBeenCalledWith(true);
+    rerender(<CourseSlot course={geom} honorsByContract={{ checked: true, onChange }} />);
+    expect(screen.getByText('Honors (contract)')).toBeTruthy();
+  });
+});

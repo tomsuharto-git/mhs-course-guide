@@ -644,6 +644,8 @@ function ElectivesSummary({
                           >
                             <div className="flex items-start justify-between gap-1">
                               <span className="text-xs font-medium text-white leading-tight">{c.name}</span>
+                              {/* TODO(ui): on a child plan a Confirmed course ignores this (removing one
+                                  takes the two taps on Review); show the lock here and say so. */}
                               <button
                                 onClick={() => removeCourse(grade, c.id)}
                                 className="text-white/40 hover:text-white transition-colors shrink-0"

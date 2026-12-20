@@ -22,6 +22,7 @@ import {
   type Term,
 } from '@/lib/accounts/enrollments';
 import { CUSTOM_PREFIX, type CourseLookup } from './course-lookup';
+import type { CustomCourseInput } from './child-plan-controls';
 import type { CoursePlan } from './plan-state';
 import {
   addToPlan,
@@ -55,6 +56,8 @@ interface Snapshot {
   hasUnsaved: boolean;
   error: string | null;
   lastRefusal: Refusal | null;
+  /** The first load failed (it keeps retrying meanwhile); see retryLoad. */
+  loadFailed: boolean;
 }
 
 function countEntries(plan: CoursePlan): number {
@@ -130,6 +133,7 @@ class ChildPlanSync {
   private loading = false;
   private loadAttempt = 0;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
+  private loadFailed = false;
   private version = 0;
   private inFlight = false;
   private flight: Promise<unknown> | null = null;
@@ -192,6 +196,7 @@ class ChildPlanSync {
       hasUnsaved: this.hasUnsaved(),
       error: this.error,
       lastRefusal: this.lastRefusal,
+      loadFailed: this.loadFailed,
     };
   }
 
@@ -214,6 +219,7 @@ class ChildPlanSync {
           this.server = fresh;
           this.local = fresh;
           this.loaded = true;
+          this.loadFailed = false;
         } else if (startVersion === this.version && !this.hasUnsaved() && this.status !== 'failed') {
           // A reload: only take it if nothing was edited while it ran.
           this.server = fresh;
@@ -230,9 +236,21 @@ class ChildPlanSync {
           this.loadTimer = null;
           this.load();
         }, backoff(this.loadAttempt));
-        // TODO(ui): show that the plan couldn't be loaded yet (loaded stays false meanwhile).
+        // Say so (the planner offers Retry) while it keeps trying on its own.
+        if (!this.loadFailed) {
+          this.loadFailed = true;
+          this.emit();
+        }
       },
     );
+  }
+
+  /** The parent pressed Retry after a failed first load: try now, not at the next backoff. */
+  retryLoad(): void {
+    if (this.loaded || this.stopped || this.loading) return;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = null;
+    this.load();
   }
 
   /** Picks up changes made on another device. Skipped while anything is unsaved. */
@@ -418,6 +436,21 @@ export function useAnyUnsaved(): boolean {
 }
 
 /**
+ * Forgets one child's sync (call after the child is deleted): its pending edits can never
+ * save now, and would otherwise keep "unsaved" true for good (every reload warns, sign-out
+ * always asks).
+ */
+// TODO(auth): a child deleted from another device (co-parent) keeps its sync here until the
+// page reloads; forget syncs for children a refresh no longer lists.
+export function forgetChildPlan(childId: string): void {
+  const s = syncs.get(childId);
+  if (!s) return;
+  s.stop();
+  syncs.delete(childId);
+  emitAny();
+}
+
+/**
  * Forgets every child's sync (call on sign-out, after confirming unsaved edits may go), so
  * nothing keeps retrying under the next session and the next user sees nothing of these.
  */
@@ -427,12 +460,7 @@ export function resetChildPlanSyncs(): void {
   emitAny();
 }
 
-export interface NewCustomCourse {
-  name: string;
-  credits: number;
-  level: CourseLevel;
-  term: Term;
-}
+export type NewCustomCourse = CustomCourseInput;
 
 const LEVELS: readonly CourseLevel[] = ['academic', 'honors', 'high-honors', 'ap', 'resource'];
 const TERMS: readonly Term[] = ['full-year', 's1', 's2', 'quarter'];
@@ -513,6 +541,9 @@ export function useChildPlan(childId: string) {
   /** Replaces the plan with the server's copy, dropping unsaved edits. Ask first. */
   const reload = useCallback(() => sync.reload(), [sync]);
 
+  /** After a failed first load (loadFailed): try again now. */
+  const retryLoad = useCallback(() => sync.retryLoad(), [sync]);
+
   return {
     plan: snap.plan,
     meta: snap.meta,
@@ -524,6 +555,9 @@ export function useChildPlan(childId: string) {
     error: snap.error,
     /** Why the last add was refused, cleared by the next accepted edit. */
     lastRefusal: snap.lastRefusal,
+    /** The plan couldn't be loaded yet (it keeps trying); offer retryLoad. */
+    loadFailed: snap.loadFailed,
+    retryLoad,
     addCourse,
     removeCourse,
     clearGrade,

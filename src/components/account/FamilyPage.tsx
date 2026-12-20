@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { refreshActiveChildren } from "@/lib/accounts/active-child";
 import { childErrorMessage, listChildren, type Child } from "@/lib/accounts/children";
 import { createClient } from "@/lib/supabase/client";
+import { forgetChildPlan } from "@/lib/journey/use-child-plan";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -118,6 +119,8 @@ function Family({ userId }: { userId: string }) {
   };
 
   const onDeleted = (id: string) => {
+    // Its unsaved plan edits can never save now; drop them so nothing waits on them.
+    forgetChildPlan(id);
     setChildren((list) => (list ?? []).filter((c) => c.id !== id));
     setNotice(null);
     void refreshActiveChildren();

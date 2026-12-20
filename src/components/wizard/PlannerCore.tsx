@@ -6,13 +6,14 @@ import { useSharedPlan } from '@/lib/journey/use-shared-plan';
 import { isPlanEmpty } from '@/lib/journey/share-link';
 import { hasSavedPlan, type CoursePlan } from '@/lib/journey/plan-state';
 import { SharedPlanView } from '@/components/journey/SharedPlanView';
-import { allCourses } from '@/data/courses';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
 import type { CourseLookup } from '@/lib/journey/course-lookup';
-import type { PlanChange } from '@/lib/journey/plan-edits';
+import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
+import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import { departmentClearChanges, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
 // signed-out /planner page.
@@ -29,7 +30,11 @@ export interface PlanSource {
   clearAll: () => void;
   batchUpdate: (removes: PlanChange[], adds: PlanChange[]) => void;
   shareUrl: () => string;
+  /** A child's plan only: year states, Confirmed, Honors by contract, custom courses. */
+  child?: ChildPlanControls;
 }
+
+const keepNothing: KeepEntry = () => false;
 
 type DevicePlan = ReturnType<typeof usePlan>;
 
@@ -57,7 +62,9 @@ export function PlannerCore({
   device: DevicePlan;
   banner?: ReactNode;
 }) {
-  const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup } = source;
+  const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child } = source;
+  // Wizard autofill never removes or replaces a Confirmed course (spec A3).
+  const keep: KeepEntry = child?.isConfirmed ?? keepNothing;
   const loaded = source.loaded && device.loaded;
   const { replacePlan } = device;
   const { shared, sharedKey, dismiss } = useSharedPlan();
@@ -87,42 +94,19 @@ export function PlannerCore({
   // Clear all courses for a department from the plan (via batch)
   const clearDepartmentCourses = useCallback(
     (department: string) => {
-      const deptCourseIds = new Set(
-        allCourses.filter((c) => c.department === department).map((c) => c.id)
-      );
-      const removes: { grade: number; courseId: string }[] = [];
-      for (const grade of [9, 10, 11, 12]) {
-        for (const courseId of plan[grade] ?? []) {
-          if (deptCourseIds.has(courseId)) {
-            removes.push({ grade, courseId });
-          }
-        }
-      }
+      const removes = departmentClearChanges(plan, department, keep);
       if (removes.length > 0) {
         batchUpdate(removes, []);
       }
     },
-    [plan, batchUpdate]
+    [plan, batchUpdate, keep]
   );
 
   // Apply a pathway: atomically remove old dept courses + add new ones
   const applyPathway = useCallback(
     (department: string, pathwayId: string, courses: Record<number, string>) => {
-      const deptCourseIds = new Set(
-        allCourses.filter((c) => c.department === department).map((c) => c.id)
-      );
-      const removes: { grade: number; courseId: string }[] = [];
-      for (const grade of [9, 10, 11, 12]) {
-        for (const courseId of plan[grade] ?? []) {
-          if (deptCourseIds.has(courseId)) {
-            removes.push({ grade, courseId });
-          }
-        }
-      }
-      const adds = Object.entries(courses).map(([gradeStr, courseId]) => ({
-        grade: Number(gradeStr),
-        courseId,
-      }));
+      // A Confirmed course stays, and the pathway's course for its grade isn't added.
+      const { removes, adds } = pathwayChanges(plan, department, courses, keep);
       batchUpdate(removes, adds);
       setWizard((prev) => {
         // Clear stale gradeChoices for this department so PathwayCard
@@ -140,25 +124,22 @@ export function PlannerCore({
         };
       });
     },
-    [plan, batchUpdate]
+    [plan, batchUpdate, keep]
   );
 
   // Swap a single grade's course within a department
   const setGradeChoice = useCallback(
     (key: string, courseId: string, grade: number, department: string) => {
-      const deptCourseIds = new Set(
-        allCourses.filter((c) => c.department === department && c.grades.includes(grade)).map((c) => c.id)
-      );
-      const removes = (plan[grade] ?? [])
-        .filter((id) => deptCourseIds.has(id))
-        .map((id) => ({ grade, courseId: id }));
-      batchUpdate(removes, [{ grade, courseId }]);
+      const changes = gradeChoiceChanges(plan, grade, department, courseId, keep);
+      // A Confirmed course holds this grade: the choice changes nothing.
+      if (!changes) return;
+      batchUpdate(changes.removes, changes.adds);
       setWizard((prev) => ({
         ...prev,
         gradeChoices: { ...prev.gradeChoices, [key]: courseId },
       }));
     },
-    [plan, batchUpdate]
+    [plan, batchUpdate, keep]
   );
 
   const setMathEntry = useCallback((entryId: string) => {
@@ -258,6 +239,7 @@ export function PlannerCore({
             completedSteps={completedSteps}
             suspended={!!shared}
             lookup={lookup}
+            child={child}
           />
         </WizardLayout>
       </div>

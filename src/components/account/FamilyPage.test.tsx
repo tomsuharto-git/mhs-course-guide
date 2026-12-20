@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, act } from '@testing-library/react';
+import { render, screen, cleanup, act, fireEvent } from '@testing-library/react';
 
-const { auth, listChildren } = vi.hoisted(() => ({
+const { auth, listChildren, deleteChild, forgetChildPlan } = vi.hoisted(() => ({
+  deleteChild: vi.fn(async () => {}),
+  forgetChildPlan: vi.fn(),
   auth: {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: () => {} } } })),
@@ -13,8 +15,11 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth }) }));
 vi.mock('@/lib/accounts/children', async (orig) => ({
   ...(await orig<typeof import('@/lib/accounts/children')>()),
   listChildren,
+  deleteChild,
   childPhotoUrl: vi.fn(async () => null),
 }));
+vi.mock('@/lib/journey/use-child-plan', () => ({ forgetChildPlan }));
+vi.mock('@/lib/accounts/active-child', () => ({ refreshActiveChildren: vi.fn(async () => {}) }));
 
 import { FamilyPage } from './FamilyPage';
 
@@ -48,5 +53,24 @@ describe('FamilyPage', () => {
     expect(screen.getByText('Sam')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add a child' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Add your first child|Add a child/ })).toBeNull();
+  });
+
+  it("deleting a child forgets its plan's unsaved edits", async () => {
+    listChildren.mockResolvedValue([child]);
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Sam' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete profile' })); });
+    expect(deleteChild).toHaveBeenCalledWith('c1');
+    expect(forgetChildPlan).toHaveBeenCalledWith('c1');
+    expect(screen.queryByText('Sam')).toBeNull();
+  });
+
+  it('a failed delete keeps the plan sync', async () => {
+    listChildren.mockResolvedValue([child]);
+    deleteChild.mockRejectedValueOnce(new Error('offline'));
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Sam' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete profile' })); });
+    expect(forgetChildPlan).not.toHaveBeenCalled();
   });
 });

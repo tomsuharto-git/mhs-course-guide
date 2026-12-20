@@ -5,9 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
+import { metaKey } from '@/lib/accounts/enrollments';
 import { usePlan } from '@/lib/journey/use-plan';
 import { getShareUrl } from '@/lib/journey/plan-state';
 import type { PlanChange } from '@/lib/journey/plan-edits';
+import type { ChildPlanControls, CustomCourseInput } from '@/lib/journey/child-plan-controls';
+import { yearState } from '@/lib/journey/year-state';
 import { ChildAvatar } from '@/components/account/ChildSwitcher';
 import { DevicePlanner, PlannerCore, PlannerSpinner, type PlanSource } from './PlannerCore';
 import { SyncStatus } from './SyncStatus';
@@ -81,6 +84,34 @@ function ChildPlanner({ child }: { child: Child }) {
   );
   const shareUrl = useCallback(() => getShareUrl(plan), [plan]);
 
+  const { meta, setConfirmed, setLevelOverride, removeCourse, addCustomCourse: addCustom } = cp;
+  const addCustomCourse = useCallback(
+    (grade: number, course: CustomCourseInput) => {
+      const ok = addCustom(grade, course);
+      setLimitHit(!ok);
+      return ok;
+    },
+    [addCustom],
+  );
+  const classOf = child.class_of;
+  const controls: ChildPlanControls = useMemo(() => {
+    const today = new Date();
+    const entry = (grade: number, key: string) => meta[metaKey(grade, key)];
+    return {
+      yearState: (grade) => yearState(grade, classOf, today),
+      isConfirmed: (grade, key) => entry(grade, key)?.confirmed === true,
+      setConfirmed,
+      levelOverride: (grade, key) => entry(grade, key)?.levelOverride ?? null,
+      setLevelOverride,
+      // Both edits land in one save (the sync batches edits made in one event).
+      removeConfirmed: (grade, key) => {
+        setConfirmed(grade, key, false);
+        removeCourse(grade, key);
+      },
+      addCustomCourse,
+    };
+  }, [meta, classOf, setConfirmed, setLevelOverride, removeCourse, addCustomCourse]);
+
   const source: PlanSource = useMemo(
     () => ({
       plan,
@@ -91,8 +122,9 @@ function ChildPlanner({ child }: { child: Child }) {
       clearAll: cp.clearAll,
       batchUpdate,
       shareUrl,
+      child: controls,
     }),
-    [plan, cp.loaded, cp.lookup, addCourse, cp.removeCourse, cp.clearAll, batchUpdate, shareUrl],
+    [plan, cp.loaded, cp.lookup, addCourse, cp.removeCourse, cp.clearAll, batchUpdate, shareUrl, controls],
   );
 
   const banner = (
@@ -108,6 +140,24 @@ function ChildPlanner({ child }: { child: Child }) {
       </div>
     </div>
   );
+
+  if (!cp.loaded && cp.loadFailed) {
+    return (
+      <>
+        {banner}
+        <div role="alert" className="py-10">
+          <p className="text-sm text-red-700">Couldn&apos;t load this plan.</p>
+          <button
+            type="button"
+            onClick={cp.retryLoad}
+            className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

@@ -1,0 +1,29 @@
+import type { CourseLevel } from '@/data/types';
+import type { YearState } from './year-state';
+
+// What the year columns and course slots need for a child's plan (year states, Confirmed,
+// Honors by contract, custom courses). Types only, and no account code: the signed-in
+// planner builds one of these and passes it down; signed out there is none, and the
+// columns look exactly as before.
+
+export type CustomCourseTerm = 'full-year' | 's1' | 's2' | 'quarter';
+
+export interface CustomCourseInput {
+  name: string;
+  credits: number;
+  level: CourseLevel;
+  term: CustomCourseTerm;
+}
+
+export interface ChildPlanControls {
+  yearState: (grade: number) => YearState;
+  isConfirmed: (grade: number, key: string) => boolean;
+  setConfirmed: (grade: number, key: string, confirmed: boolean) => void;
+  /** The level the course is taken at, when it differs from the catalog's. */
+  levelOverride: (grade: number, key: string) => CourseLevel | null;
+  setLevelOverride: (grade: number, key: string, level: CourseLevel | null) => void;
+  /** The second tap: removes a Confirmed course (unconfirms it, then removes it). */
+  removeConfirmed: (grade: number, key: string) => void;
+  /** False if refused (the 60-course limit). Throws RangeError for invalid input. */
+  addCustomCourse: (grade: number, course: CustomCourseInput) => boolean;
+}
