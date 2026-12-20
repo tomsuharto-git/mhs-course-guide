@@ -3,6 +3,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { decodeShareHash, isShareHash, type SharedPlan } from './share-link';
 
+// The share hash behind the preview on screen right now, if any. The hook strips the
+// hash from the address bar, so sign-in reads it from here to bring the visitor back
+// to the same preview. Memory only: it is never written to storage.
+let openShareHash: string | null = null;
+
+/** The share hash (e.g. "#p=…") of the shared plan being previewed, or null. */
+export function currentShareHash(): string | null {
+  return openShareHash;
+}
+
 /**
  * Reads a share link from the URL hash (on mount and on hashchange) and holds it
  * in memory. It never touches localStorage: the visitor decides what to do with it.
@@ -21,14 +31,21 @@ export function useSharedPlan(): { shared: SharedPlan | null; sharedKey: number;
       // could be saved while the address bar shows a different link.
       setShared(decoded);
       setSharedKey((k) => k + 1);
+      openShareHash = decoded ? hash : null;
       history.replaceState(null, '', window.location.pathname + window.location.search);
     };
     read();
     window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
+    return () => {
+      window.removeEventListener('hashchange', read);
+      openShareHash = null;
+    };
   }, []);
 
-  const dismiss = useCallback(() => setShared(null), []);
+  const dismiss = useCallback(() => {
+    openShareHash = null;
+    setShared(null);
+  }, []);
 
   return { shared, sharedKey, dismiss };
 }

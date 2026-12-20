@@ -83,4 +83,13 @@ describe('authCallbackUrl', () => {
     const url = authCallbackUrl('http://localhost:3000', { pathname: '/courses', search: '', hash: '' });
     expect(safeNextPath(new URL(url).searchParams.get('next'))).toBe('/courses');
   });
+
+  it('uses the open share hash when the address bar no longer has it', () => {
+    const loc = { pathname: '/planner', search: '', hash: '' };
+    const next = (h?: string | null) =>
+      new URL(authCallbackUrl('http://localhost:3000', loc, h)).searchParams.get('next');
+    expect(next('#p=1001H|||')).toBe('/planner#p=1001H|||');
+    expect(safeNextPath(next('#p=1001H|||'))).toBe('/planner#p=1001H|||');
+    expect(next(null)).toBe('/planner');
+  });
 });

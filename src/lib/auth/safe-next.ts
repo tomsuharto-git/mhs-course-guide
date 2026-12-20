@@ -23,11 +23,14 @@ export function safeNextPath(next: string | null | undefined, fallback = '/accou
 }
 
 // The OAuth redirectTo: back to our callback, with the full current location (path, query
-// and hash, so a planner share link survives sign-in) carried as an encoded `next`.
+// and hash) carried as an encoded `next`. The planner strips a share hash from the address
+// bar once it has read it, so pass the open preview's hash as `shareHash` to bring the
+// visitor back to the same shared plan after sign-in.
 export function authCallbackUrl(
   origin: string,
   location: { pathname: string; search: string; hash: string },
+  shareHash?: string | null,
 ): string {
-  const next = location.pathname + location.search + location.hash;
+  const next = location.pathname + location.search + (shareHash || location.hash);
   return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
 }

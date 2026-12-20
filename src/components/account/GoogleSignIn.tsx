@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { authCallbackUrl } from "@/lib/auth/safe-next";
+import { currentShareHash } from "@/lib/journey/use-shared-plan";
 import { createClient } from "@/lib/supabase/client";
 
 // "Continue with Google" plus the families note. Shared by the header menu and the
@@ -14,7 +15,9 @@ export function GoogleSignIn() {
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: authCallbackUrl(location.origin, location),
+        // A shared plan being previewed comes back with the visitor (its hash is
+        // no longer in the address bar). Nothing is saved on the way.
+        redirectTo: authCallbackUrl(location.origin, location, currentShareHash()),
       },
     });
     // On success the browser is already leaving for Google.
