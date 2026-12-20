@@ -1,4 +1,4 @@
-import { decodeShareHash, encodeShareHash } from './share-link';
+import { encodeShareHash } from './share-link';
 
 export interface CoursePlan {
   [grade: number]: string[];
@@ -17,13 +17,7 @@ export function savePlan(plan: CoursePlan): void {
 }
 
 export function loadPlan(): CoursePlan {
-  // URL hash takes priority (share links)
-  if (typeof window !== 'undefined' && window.location.hash) {
-    const fromHash = decodeShareHash(window.location.hash)?.plan;
-    if (fromHash) return fromHash;
-  }
-
-  // Then localStorage
+  // localStorage only: opening a share link must never replace the saved plan
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {

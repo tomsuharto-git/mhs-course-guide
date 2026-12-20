@@ -7,16 +7,11 @@ export function usePlan() {
   const [plan, setPlan] = useState<CoursePlan>(EMPTY_PLAN);
   const [loaded, setLoaded] = useState(false);
 
-  // Load from URL hash or localStorage on mount
+  // Load from localStorage on mount
   useEffect(() => {
     const restored = loadPlan();
     setPlan(restored);
     setLoaded(true);
-
-    // Clear hash after loading (don't persist share URL in address bar)
-    if (window.location.hash.startsWith('#plan=')) {
-      history.replaceState(null, '', window.location.pathname);
-    }
   }, []);
 
   // Persist on change (skip initial empty state)
@@ -67,9 +62,13 @@ export function usePlan() {
     []
   );
 
+  const replacePlan = useCallback((next: CoursePlan) => {
+    setPlan(next);
+  }, []);
+
   const shareUrl = useCallback(() => {
     return getShareUrl(plan);
   }, [plan]);
 
-  return { plan, loaded, addCourse, removeCourse, clearGrade, clearAll, batchUpdate, shareUrl };
+  return { plan, loaded, addCourse, removeCourse, clearGrade, clearAll, batchUpdate, replacePlan, shareUrl };
 }
