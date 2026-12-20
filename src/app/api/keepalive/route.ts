@@ -1,9 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
 // Free Supabase projects pause after 7 days without activity. A daily schedule
-// (vercel.json) calls this route, which makes one head-only count request so the
-// database sees traffic. RLS returns no rows to an anonymous caller; the request
-// still reaches Postgres, which is all that counts as activity.
+// (vercel.json) calls this route, which makes one RPC call (public.keepalive(), a
+// security-definer function returning 1) so the database sees traffic. anon has no
+// select on any table, so a table count would be refused before reaching a row.
 //
 // Deliberately independent of NEXT_PUBLIC_ACCOUNTS_ENABLED and of cookies/sessions.
 // The route reveals nothing, so it is not protected.
@@ -19,7 +19,7 @@ export async function GET() {
   const supabase = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const { error } = await supabase.from('families').select('*', { count: 'exact', head: true });
+  const { error } = await supabase.rpc('keepalive');
   if (error) {
     console.error('keepalive failed:', error.message);
     return new Response(null, { status: 503 });

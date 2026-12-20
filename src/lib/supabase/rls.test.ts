@@ -388,3 +388,17 @@ describe('photos', () => {
     expect((await A.client.storage.from(BUCKET).download(p)).error).not.toBeNull();
   });
 });
+
+describe('keepalive', () => {
+  it('anon can call keepalive and gets 1', async () => {
+    const { data, error } = await anonClient().rpc('keepalive');
+    expect(error).toBeNull();
+    expect(data).toBe(1);
+  });
+
+  it('anon still cannot read families', async () => {
+    const { data, error } = await anonClient().from('families').select('id');
+    expect(error?.code).toBe('42501');
+    expect(data).toBeNull();
+  });
+});

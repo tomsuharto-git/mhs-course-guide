@@ -133,6 +133,7 @@ export type Database = {
       can_access_child: { Args: { cid: string }; Returns: boolean };
       ensure_family: { Args: Record<PropertyKey, never>; Returns: string };
       is_family_parent: { Args: { fid: string }; Returns: boolean };
+      keepalive: { Args: Record<PropertyKey, never>; Returns: number };
       try_uuid: { Args: { t: string }; Returns: string };
     };
     Enums: {

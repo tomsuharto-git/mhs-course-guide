@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { select, from, createClient } = vi.hoisted(() => {
-  const select = vi.fn();
-  const from = vi.fn(() => ({ select }));
-  return { select, from, createClient: vi.fn(() => ({ from })) };
+const { rpc, createClient } = vi.hoisted(() => {
+  const rpc = vi.fn();
+  return { rpc, createClient: vi.fn(() => ({ rpc })) };
 });
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
 
@@ -24,16 +23,15 @@ describe('GET /api/keepalive', () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 
-  it('returns 204 after a head-only count on families', async () => {
-    select.mockResolvedValue({ error: null });
+  it('returns 204 after calling the keepalive function', async () => {
+    rpc.mockResolvedValue({ data: 1, error: null });
     const res = await GET();
     expect(res.status).toBe(204);
-    expect(from).toHaveBeenCalledWith('families');
-    expect(select).toHaveBeenCalledWith('*', { count: 'exact', head: true });
+    expect(rpc).toHaveBeenCalledWith('keepalive');
   });
 
   it('returns 503 and logs only the message on error', async () => {
-    select.mockResolvedValue({ error: { message: 'boom', details: 'secret' } });
+    rpc.mockResolvedValue({ data: null, error: { message: 'boom', details: 'secret' } });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await GET();
     expect(res.status).toBe(503);

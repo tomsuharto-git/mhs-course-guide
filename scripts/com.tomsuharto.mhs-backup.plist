@@ -11,11 +11,8 @@
   <string>/Users/tomsuharto/dev/mhs-course-guide</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/opt/homebrew/bin/op</string>
-    <string>run</string>
-    <string>--env-file=scripts/backup.env.tpl</string>
-    <string>--</string>
-    <string>scripts/backup-supabase.sh</string>
+    <string>/bin/bash</string>
+    <string>scripts/run-backup.sh</string>
   </array>
   <!-- Sundays 04:00 local time. -->
   <key>StartCalendarInterval</key>
