@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts src/lib/supabase"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.38",
     "@ai-sdk/react": "^3.0.79",
+    "@supabase/supabase-js": "^2.120.1",
     "@vercel/analytics": "^2.0.1",
     "ai": "^6.0.77",
     "next": "16.1.6",

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
@@ -7,5 +7,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Database access tests need the local Supabase stack: run them with `npm run test:db`.
+    exclude: [...configDefaults.exclude, 'src/lib/supabase/**'],
   },
 });
