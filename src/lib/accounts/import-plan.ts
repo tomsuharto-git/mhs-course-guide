@@ -135,6 +135,19 @@ export function partialImport(key: string): CoursesNotSavedError | null {
   }
 }
 
+/** Sign-out: forget every remembered half-finished import on this browser (they hold a child's name). */
+export function forgetAllPartialImports(): void {
+  partialsInMemory.clear();
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(PARTIAL_PREFIX)) localStorage.removeItem(k);
+    }
+  } catch {
+    // Storage refused: nothing was stored there.
+  }
+}
+
 export function forgetPartialImport(key: string): void {
   partialsInMemory.delete(key);
   try {

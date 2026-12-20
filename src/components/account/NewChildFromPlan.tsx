@@ -24,6 +24,8 @@ const errorMessage = (err: unknown) =>
   err instanceof PlanTooLargeError ? err.message : childErrorMessage(err);
 
 const STILL_OFFLINE = "Still couldn't save. Check your connection.";
+/** SAVE_MESSAGES.generic says to reload the plan; here there is no plan on screen yet. */
+export const IMPORT_REFUSED = "Couldn't save these courses to the new profile.";
 
 export function NewChildFromPlan({
   userId,
@@ -73,7 +75,9 @@ export function NewChildFromPlan({
       if (message === SAVE_MESSAGES.childGone || message === SAVE_MESSAGES.noAccess) {
         forgetPartialImport(partialKey);
       }
-      setRetryError(permanent ? message : STILL_OFFLINE);
+      // TODO(ui): a permanently refused partial import keeps offering Try again. Offer
+      // "Start fresh" (forget it, and keep or remove the child) so the parent isn't stuck.
+      setRetryError(!permanent ? STILL_OFFLINE : message === SAVE_MESSAGES.generic ? IMPORT_REFUSED : message);
       setRetrying(false);
       return;
     }

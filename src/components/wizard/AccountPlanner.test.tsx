@@ -30,6 +30,7 @@ import AccountPlanner from './AccountPlanner';
 import { COMPLETED_NOTE, CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
 import { CoursesNotSavedError, deviceOfferKey, partialImportKey } from '@/lib/accounts/import-plan';
 import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
+import { IMPORT_REFUSED } from '@/components/account/NewChildFromPlan';
 import { getCourseById } from '@/data/courses';
 
 function memoryStorage(): Storage {
@@ -455,7 +456,8 @@ describe('Bringing a plan in as a new child', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
     await fillForm('Alex');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
-    expect(screen.getByText(SAVE_MESSAGES.generic)).toBeTruthy();
+    expect(screen.getByText(IMPORT_REFUSED)).toBeTruthy();
+    expect(screen.queryByText(SAVE_MESSAGES.generic)).toBeNull();
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
 

@@ -58,6 +58,27 @@ describe('AccountMenu sign-out', () => {
     expect(sync.resetChildPlanSyncs).toHaveBeenCalledTimes(1);
   });
 
+  it('forgets remembered half-finished imports on sign-out, and nothing else', async () => {
+    const store = new Map<string, string>([
+      ['mhs-import-partial:u1:abc', '{"child":{"id":"c2","display_name":"Alex"}}'],
+      ['mhs-import-partial:u2:def', '{}'],
+      ['mhs-journey-plan', '{"9":[]}'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      get length() { return store.size; },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+    });
+    auth.signOut.mockResolvedValue({ error: null });
+    await openMenu();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })); });
+    expect([...store.keys()]).toEqual(['mhs-journey-plan']);
+    vi.unstubAllGlobals();
+  });
+
   it('asks first while a child plan has unsaved changes', async () => {
     auth.signOut.mockResolvedValue({ error: null });
     sync.anyUnsaved.mockReturnValue(true);
