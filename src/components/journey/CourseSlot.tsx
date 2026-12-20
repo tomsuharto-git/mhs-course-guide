@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Course, DEPARTMENT_META } from "@/data/types";
+import { getCourseById } from "@/data/courses";
 import { LevelBadge } from "@/components/shared/Badge";
 
 /** How long the "Tap again to remove" prompt for a Confirmed course stays up. */
@@ -28,8 +29,11 @@ export function CourseSlot({
   /** Child plans only, for a contract-Honors course at Academic level. */
   honorsByContract?: { checked: boolean; onChange: (checked: boolean) => void };
 }) {
-  const dept = DEPARTMENT_META[course.department];
+  // Never crash on a department the app doesn't know (a stored copy, say): show it as Other.
+  const dept = DEPARTMENT_META[course.department] ?? DEPARTMENT_META.custom;
   const isCustom = course.department === "custom";
+  // A retired course (no longer in the catalog) has no course page to link to.
+  const linkable = !isCustom && getCourseById(course.id) !== undefined;
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,7 +78,7 @@ export function CourseSlot({
       />
 
       <div className="flex-1 min-w-0 ml-1">
-        {isCustom ? (
+        {!linkable ? (
           <span className={`text-[13px] font-medium leading-tight line-clamp-2 ${completed ? "text-[#6f6e69]" : "text-text"}`}>
             {course.name}
           </span>

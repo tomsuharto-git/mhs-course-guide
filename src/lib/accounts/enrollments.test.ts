@@ -162,6 +162,19 @@ describe('lookupFor', () => {
     expect(progress.reduce((n, p) => n + p.earned, 0)).toBe(5);
   });
 
+  it('a stored department the app doesn\'t know shows as custom, and its fulfills still count', () => {
+    const s = toChildPlanState([
+      row({ id: 'r', course_id: 'retired-x', credits: 5, department: 'toString', fulfills: ['ELA'] }),
+      row({ id: 's', course_id: 'retired-y', credits: 5, department: 'robotics', fulfills: ['Math'], position: 1 }),
+    ]);
+    const l = lookupFor(s);
+    expect(l.get('retired-x')?.department).toBe('custom');
+    expect(l.get('retired-y')?.department).toBe('custom');
+    const progress = calculateProgress(s.plan, l, graduationRequirements);
+    expect(progress.find((p) => p.area === 'English Language Arts')?.earned).toBe(5);
+    expect(progress.find((p) => p.area === 'Mathematics')?.earned).toBe(5);
+  });
+
   it('a newly added catalog course copies its department and fulfills; a custom one is custom', () => {
     expect(catalogEntryMeta('geom-h')).toMatchObject({ department: 'math', fulfills: ['Math', 'Geometry'] });
     expect(toChildPlanState([row({ id: 'x', course_id: null })]).meta['9:custom:x']).toMatchObject({

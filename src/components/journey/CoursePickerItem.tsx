@@ -13,7 +13,7 @@ export function CoursePickerItem({
   onAdd: () => void;
   prerequisiteNote?: string;
 }) {
-  const dept = DEPARTMENT_META[course.department];
+  const dept = DEPARTMENT_META[course.department] ?? DEPARTMENT_META.custom;
   const [justAdded, setJustAdded] = useState(false);
 
   const handleAdd = () => {

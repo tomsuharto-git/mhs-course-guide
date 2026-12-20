@@ -1,7 +1,7 @@
 import type { Database } from '@/lib/supabase/database.types';
 import { createClient } from '@/lib/supabase/client';
 import { getCourseById } from '@/data/courses';
-import type { Course, CourseLevel, Department, Duration } from '@/data/types';
+import { DEPARTMENT_META, type Course, type CourseLevel, type Department, type Duration } from '@/data/types';
 import type { CoursePlan } from '@/lib/journey/plan-state';
 import { CUSTOM_PREFIX, withExtraCourses, type CourseLookup } from '@/lib/journey/course-lookup';
 
@@ -33,7 +33,7 @@ export interface EntryMeta {
 }
 
 /** department and fulfills for a course that isn't listed. */
-export const CUSTOM_DEPARTMENT = 'custom';
+export const CUSTOM_DEPARTMENT = 'custom' satisfies Department;
 
 export interface ChildPlanState {
   plan: CoursePlan;
@@ -300,6 +300,18 @@ export function classifySaveError(err: unknown): { permanent: boolean; message: 
   return { permanent: false, message: SAVE_MESSAGES.generic };
 }
 
+/**
+ * A retired course's stored department, if the app still knows it. Otherwise (a custom
+ * course, a department a later catalog renamed, or a value written straight to the API)
+ * 'custom': grey, "Other", never a crash. Its stored fulfills still count.
+ */
+function knownDepartment(m: EntryMeta): Department {
+  if (m.courseId !== null && Object.prototype.hasOwnProperty.call(DEPARTMENT_META, m.department)) {
+    return m.department as Department;
+  }
+  return CUSTOM_DEPARTMENT;
+}
+
 function durationForTerm(t: Term): Duration {
   if (t === 'full-year') return 'full-year';
   if (t === 'quarter') return 'quarter';
@@ -331,7 +343,7 @@ export function lookupFor(state: ChildPlanState): CourseLookup {
         id: key,
         code: '',
         name: m.name,
-        department: (m.courseId === null ? CUSTOM_DEPARTMENT : m.department) as Department,
+        department: knownDepartment(m),
         level: m.level,
         grades: [grade],
         credits: m.credits,

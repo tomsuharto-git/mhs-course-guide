@@ -54,8 +54,8 @@ export function calculateProgress(
   const selectedCourses = getSelectedCourses(plan, toLookup(allCourses));
 
   for (const course of selectedCourses) {
-    // Custom and retired courses add credits but never fulfil a specific requirement
-    if (course.department === 'custom') continue;
+    // Custom courses have no fulfills, so they add credits only. A retired course keeps the
+    // fulfills stored with its enrollment (even when its department shows as 'custom').
     // Find unique areas this course contributes to
     const areas = new Set<string>();
     for (const f of course.fulfills) {

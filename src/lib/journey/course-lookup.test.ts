@@ -57,12 +57,15 @@ describe('CourseLookup', () => {
     expect(creditsForGrade(plan, 9)).toBe(0);
   });
 
-  it('custom credits count toward no specific requirement', () => {
+  it('custom credits count toward no specific requirement; stored fulfills do', () => {
     const lookup = withExtraCourses([custom]);
-    const retired = { ...custom, id: `${CUSTOM_PREFIX}retired`, fulfills: ['ELA', 'Math'] };
+    // A retired course whose stored department the app no longer knows shows as 'custom'
+    // but keeps its stored fulfills, which still count.
+    const retired = { ...custom, id: 'retired-course', fulfills: ['ELA'] };
     const both = withExtraCourses([custom, retired]);
     const plan = { 9: [retired.id], 10: [], 11: [], 12: [] };
-    expect(calculateProgress(plan, both, graduationRequirements).every((p) => p.earned === 0)).toBe(true);
+    const ela = calculateProgress(plan, both, graduationRequirements).find((p) => p.area === 'English Language Arts');
+    expect(ela?.earned).toBe(2.5);
     expect(totalCredits(plan, both)).toBe(2.5);
     const plan2 = { 9: [custom.id], 10: [], 11: [], 12: [] };
     const progress = calculateProgress(plan2, lookup, graduationRequirements);

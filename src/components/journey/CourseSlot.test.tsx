@@ -69,3 +69,21 @@ describe('CourseSlot', () => {
     expect(screen.getByText('Honors (contract)')).toBeTruthy();
   });
 });
+
+describe('CourseSlot with a course the catalog no longer has', () => {
+  const base = { ...geom, id: 'retired-x', name: 'Old Course' };
+
+  it('an unknown department renders as Other instead of crashing', () => {
+    const odd = { ...base, department: 'robotics' as unknown as typeof geom.department };
+    render(<CourseSlot course={odd} onRemove={() => {}} />);
+    expect(screen.getByText('Old Course')).toBeTruthy();
+  });
+
+  it('a retired course has no link to a course page that no longer exists', () => {
+    render(<CourseSlot course={base} onRemove={() => {}} />);
+    expect(screen.getByText('Old Course').closest('a')).toBeNull();
+    cleanup();
+    render(<CourseSlot course={geom} onRemove={() => {}} />);
+    expect(screen.getByText(geom.name).closest('a')?.getAttribute('href')).toBe('/courses/geom-h');
+  });
+});
