@@ -1,4 +1,4 @@
-import { encodeShareHash } from './share-link';
+import { encodeShareHash, isPlanEmpty } from './share-link';
 
 export interface CoursePlan {
   [grade: number]: string[];
@@ -8,11 +8,13 @@ export const EMPTY_PLAN: CoursePlan = { 9: [], 10: [], 11: [], 12: [] };
 
 const STORAGE_KEY = 'mhs-journey-plan';
 
-export function savePlan(plan: CoursePlan): void {
+/** Writes the plan to localStorage. Returns false if the browser refused (full, blocked, private mode). */
+export function savePlan(plan: CoursePlan): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+    return true;
   } catch {
-    // Storage full or unavailable — silently fail
+    return false;
   }
 }
 
@@ -32,6 +34,11 @@ export function loadPlan(): CoursePlan {
   }
 
   return { ...EMPTY_PLAN, 9: [], 10: [], 11: [], 12: [] };
+}
+
+/** Whether this device has a non-empty saved plan right now (read fresh: another tab may have saved). */
+export function hasSavedPlan(): boolean {
+  return !isPlanEmpty(loadPlan());
 }
 
 export function getShareUrl(plan: CoursePlan): string {
