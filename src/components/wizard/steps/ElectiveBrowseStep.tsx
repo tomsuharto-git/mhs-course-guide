@@ -12,6 +12,7 @@ import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
 import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import { everyGrade, FINANCE_ID, financeAutofillGrade, type GradeOpen } from '@/lib/journey/wizard-edits';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { vpaTrack } from '@/data/tracks/visual-performing-arts';
@@ -93,11 +94,13 @@ export function ElectiveBrowseStep({
 
   useEffect(() => {
     if (!hasFinLit && !financeAutoAdded.current) {
-      // Find the least-loaded eligible grade for finance
-      const finCourse = getCourseById('finance');
+      const finCourse = getCourseById(FINANCE_ID);
       if (finCourse) {
-        const grade = finCourse.grades.find((g) => !(plan[g] ?? []).includes('finance')) ?? 9;
-        addCourse(grade, 'finance');
+        // A child's Completed years are history: Finance goes to the first year still
+        // ahead, or nowhere if none is.
+        const open: GradeOpen = child ? (g) => child.yearState(g) !== 'completed' : everyGrade;
+        const grade = financeAutofillGrade(plan, finCourse.grades, open);
+        if (grade !== null) addCourse(grade, FINANCE_ID);
         financeAutoAdded.current = true;
       }
     }

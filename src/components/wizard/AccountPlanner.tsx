@@ -102,7 +102,12 @@ function AddChildBar() {
 const LIMIT_MESSAGE = 'A child can have up to 60 courses.';
 
 function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAsChild: SaveSharedAsChild }) {
-  const cp = useChildPlan(child.id);
+  const classOf = child.class_of;
+  const completedYear = useCallback(
+    (grade: number) => yearState(grade, classOf, new Date()) === 'completed',
+    [classOf],
+  );
+  const cp = useChildPlan(child.id, { completedYear });
   // Only for a share link's "Save to this device".
   const device = usePlan();
   const [limitHit, setLimitHit] = useState(false);
@@ -135,7 +140,6 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     },
     [addCustom],
   );
-  const classOf = child.class_of;
   const controls: ChildPlanControls = useMemo(() => {
     const today = new Date();
     const entry = (grade: number, key: string) => meta[metaKey(grade, key)];

@@ -181,6 +181,27 @@ describe('useChildPlan Confirmed entries', () => {
     expect(result.current.plan[9]).toEqual([]);
   });
 
+  it("batch removes (the wizard's) keep a Completed year's courses; manual removes still work", async () => {
+    const child = newChild();
+    db.rows.set(child, [
+      row(child, { grade_level: 9, course_id: 'geom-h', position: 0 }),
+      row(child, { grade_level: 10, course_id: 'alg-2-h', position: 0 }),
+    ]);
+    const completedYear = (g: number) => g === 9;
+    const { result } = renderHook(() => useChildPlan(child, { completedYear }));
+    await settle();
+    act(() =>
+      result.current.batchUpdate(
+        [{ grade: 9, courseId: 'geom-h' }, { grade: 10, courseId: 'alg-2-h' }],
+        [{ grade: 10, courseId: 'alg-2-trig-h' }],
+      ),
+    );
+    expect(result.current.plan[9]).toEqual(['geom-h']);
+    expect(result.current.plan[10]).toEqual(['alg-2-trig-h']);
+    act(() => result.current.removeCourse(9, 'geom-h'));
+    expect(result.current.plan[9]).toEqual([]);
+  });
+
   it('setConfirmed sends one upsert; a custom course gets a custom: key and a lookup entry', async () => {
     const child = newChild();
     const r = row(child, { course_id: 'geom-h' });

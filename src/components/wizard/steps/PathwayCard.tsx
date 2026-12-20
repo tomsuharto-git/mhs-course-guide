@@ -19,6 +19,8 @@ interface PathwayCardProps {
   onGradeChoice: (key: string, courseId: string, grade: number) => void;
   /** Child plans: the grade-choice key a Confirmed course just refused. */
   confirmedBlock?: string;
+  /** The refusal was for a Completed year, not a Confirmed course. */
+  blockedByCompleted?: boolean;
 }
 
 export function PathwayCard({
@@ -29,6 +31,7 @@ export function PathwayCard({
   gradeChoices,
   onGradeChoice,
   confirmedBlock,
+  blockedByCompleted = false,
 }: PathwayCardProps) {
   const color = DEPARTMENT_META[department]?.color ?? '#666';
 
@@ -156,7 +159,7 @@ export function PathwayCard({
                             </button>
                           );
                         })}
-                        {confirmedBlock === choiceKey && <ConfirmedNote />}
+                        {confirmedBlock === choiceKey && <ConfirmedNote completed={blockedByCompleted} />}
                       </div>
                     ) : (
                       <div

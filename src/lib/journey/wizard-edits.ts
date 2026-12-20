@@ -3,8 +3,9 @@ import type { CoursePlan } from './plan-state';
 import type { KeepEntry, PlanChange } from './plan-edits';
 
 // The plan edits behind the wizard's autofill (pick a pathway, swap one grade's course,
-// clear a department). Pure, so the rules can be tested without the UI. `keep` marks the
-// entries autofill must leave alone: Confirmed courses on a child's plan (spec A3).
+// clear a department, the Finance and Health & PE autofill). Pure, so the rules can be
+// tested without the UI. `keep` marks the entries autofill must leave alone: on a child's
+// plan, Confirmed courses (spec A3) and every course in a Completed year.
 
 const GRADES = [9, 10, 11, 12] as const;
 const keepNothing: KeepEntry = () => false;
@@ -75,4 +76,26 @@ export function gradeChoiceChanges(
   const inGrade = (plan[grade] ?? []).filter((id) => ids.has(id));
   if (inGrade.some((id) => keep(grade, id))) return null;
   return { removes: inGrade.map((id) => ({ grade, courseId: id })), adds: [{ grade, courseId }] };
+}
+
+/** Whether the mount-time autofill may write to a grade. Signed out: every grade. */
+export type GradeOpen = (grade: number) => boolean;
+export const everyGrade: GradeOpen = () => true;
+
+/** Finance, added on the Electives step when no financial-literacy course is planned. */
+export const FINANCE_ID = 'finance';
+
+/**
+ * The grade Finance is autofilled into: the first open grade it's offered in that doesn't
+ * already have it. Null when no open grade is left (a child with every year Completed).
+ */
+export function financeAutofillGrade(plan: CoursePlan, grades: readonly number[], open: GradeOpen = everyGrade): number | null {
+  return grades.find((g) => open(g) && !(plan[g] ?? []).includes(FINANCE_ID)) ?? null;
+}
+
+/** The Health & PE courses to autofill: one per open grade that lacks it. */
+export function healthAutofillAdds(plan: CoursePlan, courses: Record<number, string>, open: GradeOpen = everyGrade): PlanChange[] {
+  return Object.entries(courses)
+    .map(([g, courseId]) => ({ grade: Number(g), courseId }))
+    .filter(({ grade, courseId }) => open(grade) && !(plan[grade] ?? []).includes(courseId));
 }

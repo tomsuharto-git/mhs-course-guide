@@ -95,6 +95,20 @@ function withMeta(state: ChildPlanState, grade: number, key: string, patch: Part
 const keepConfirmed = (state: ChildPlanState): KeepEntry => (grade, key) =>
   state.meta[metaKey(grade, key)]?.confirmed === true;
 
+/** The wizard's batch edits also leave a Completed year's courses alone. */
+const keepConfirmedOrCompleted = (state: ChildPlanState, completedYear: (grade: number) => boolean): KeepEntry =>
+  (grade, key) => completedYear(grade) || keepConfirmed(state)(grade, key);
+
+const noCompletedYears = () => false;
+
+export interface UseChildPlanOptions {
+  /**
+   * True for a grade the child has finished. The wizard's batch edits (pathways, grade
+   * choices, clearing a department) never remove its courses. Keep it stable (useCallback).
+   */
+  completedYear?: (grade: number) => boolean;
+}
+
 /**
  * Keeps one child's plan in step with the server. Lives outside React so that pending
  * writes keep retrying after the page switches to another child (or unmounts).
@@ -449,7 +463,7 @@ export type NewCustomCourse = CustomCourseInput;
 const LEVELS: readonly CourseLevel[] = ['academic', 'honors', 'high-honors', 'ap', 'resource'];
 const TERMS: readonly Term[] = ['full-year', 's1', 's2', 'quarter'];
 
-export function useChildPlan(childId: string) {
+export function useChildPlan(childId: string, { completedYear = noCompletedYears }: UseChildPlanOptions = {}) {
   const sync = useMemo(() => syncFor(childId), [childId]);
   const snap = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
 
@@ -486,10 +500,13 @@ export function useChildPlan(childId: string) {
     sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepConfirmed(s))));
   }, [sync]);
 
-  /** False if refused for the enrollment limit (nothing in the batch is applied). */
+  /**
+   * The wizard's edits. False if refused for the enrollment limit (nothing in the batch is
+   * applied). Confirmed courses and a Completed year's courses are never removed here.
+   */
   const batchUpdate = useCallback((removes: PlanChange[], adds: PlanChange[]): boolean => {
-    return sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepConfirmed(s))));
-  }, [sync]);
+    return sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepConfirmedOrCompleted(s, completedYear))));
+  }, [sync, completedYear]);
 
   const setConfirmed = useCallback((grade: number, key: string, confirmed: boolean) => {
     sync.edit((s) => withMeta(s, grade, key, { confirmed }));

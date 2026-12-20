@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, type ReactNode } from 'react';
+import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { usePlan } from '@/lib/journey/use-plan';
 import { useSharedPlan } from '@/lib/journey/use-shared-plan';
 import { isPlanEmpty } from '@/lib/journey/share-link';
@@ -77,8 +77,15 @@ export function PlannerCore({
   saveSharedAsChild?: SaveSharedAsChild;
 }) {
   const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child } = source;
-  // Wizard autofill never removes or replaces a Confirmed course (spec A3).
-  const keep: KeepEntry = child?.isConfirmed ?? keepNothing;
+  // Wizard autofill never removes or replaces a Confirmed course (spec A3), nor any course
+  // in a Completed year: those are what the student actually took.
+  const keep: KeepEntry = useMemo(
+    () =>
+      child
+        ? (grade, key) => child.isConfirmed(grade, key) || child.yearState(grade) === 'completed'
+        : keepNothing,
+    [child]
+  );
   const loaded = source.loaded && device.loaded;
   const { replacePlan } = device;
   const { shared, sharedKey, dismiss } = useSharedPlan();
@@ -152,9 +159,11 @@ export function PlannerCore({
   const setGradeChoice = useCallback(
     (key: string, courseId: string, grade: number, department: string) => {
       const changes = gradeChoiceChanges(plan, grade, department, courseId, keep);
-      // A Confirmed course holds this grade: the choice changes nothing, and the card says why.
+      // A Confirmed course (or a Completed year) holds this grade: the choice changes
+      // nothing, and the card says why.
       if (!changes) {
-        setWizard((prev) => ({ ...prev, confirmedBlock: key }));
+        const completed = child?.yearState(grade) === 'completed';
+        setWizard((prev) => ({ ...prev, confirmedBlock: key, blockedByCompleted: completed }));
         return;
       }
       batchUpdate(changes.removes, changes.adds);
@@ -164,7 +173,7 @@ export function PlannerCore({
         confirmedBlock: undefined,
       }));
     },
-    [plan, batchUpdate, keep]
+    [plan, batchUpdate, keep, child]
   );
 
   const setMathEntry = useCallback((entryId: string) => {

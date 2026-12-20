@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { departmentClearChanges, gradeChoiceChanges, pathwayChanges } from './wizard-edits';
+import {
+  departmentClearChanges, financeAutofillGrade, gradeChoiceChanges, healthAutofillAdds, pathwayChanges,
+} from './wizard-edits';
+import { HEALTH_AUTO_COURSES } from '@/data/wizard/health-auto';
 import { batchApply, type KeepEntry } from './plan-edits';
 import type { CoursePlan } from './plan-state';
 
@@ -53,6 +56,24 @@ describe('departmentClearChanges', () => {
   it('spares Confirmed courses', () => {
     expect(departmentClearChanges(plan(), 'math', confirmed([11, 'precalc-h']))).toEqual([
       { grade: 9, courseId: 'geom-h' }, { grade: 10, courseId: 'alg-2-h' },
+    ]);
+  });
+});
+
+describe('autofill grades', () => {
+  const openFrom = (first: number) => (g: number) => g >= first;
+
+  it('Finance: the first open grade; null when none is open', () => {
+    const p: CoursePlan = { 9: [], 10: [], 11: [], 12: [] };
+    expect(financeAutofillGrade(p, [9, 10, 11, 12])).toBe(9);
+    expect(financeAutofillGrade(p, [9, 10, 11, 12], openFrom(11))).toBe(11);
+    expect(financeAutofillGrade(p, [9, 10, 11, 12], () => false)).toBeNull();
+  });
+
+  it('Health & PE: open grades lacking their course only', () => {
+    const p: CoursePlan = { 9: [], 10: ['drivers-ed-10'], 11: [], 12: [] };
+    expect(healthAutofillAdds(p, HEALTH_AUTO_COURSES, openFrom(10))).toEqual([
+      { grade: 11, courseId: 'health-11' }, { grade: 12, courseId: 'health-12' },
     ]);
   });
 });

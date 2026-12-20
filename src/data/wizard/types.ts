@@ -61,6 +61,8 @@ export interface WizardState {
   gradeChoices: Record<string, string>;  // "english-11" → courseId
   /** Child plans: the grade-choice key last refused because a Confirmed course holds that grade. */
   confirmedBlock?: string;
+  /** Why confirmedBlock was refused: a Confirmed course, or a Completed year. */
+  blockedByCompleted?: boolean;
 }
 
 export const INITIAL_WIZARD_STATE: WizardState = {

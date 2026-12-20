@@ -114,6 +114,7 @@ export function WizardContent({
             {...sharedProps}
             addCourse={addCourse}
             lookup={lookup}
+            child={child}
           />
           <CreditSummaryBar plan={plan} lookup={lookup} />
         </>

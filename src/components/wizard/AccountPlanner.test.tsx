@@ -22,7 +22,7 @@ vi.mock('@/lib/accounts/children', () => ({
 }));
 
 import AccountPlanner from './AccountPlanner';
-import { CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
+import { COMPLETED_NOTE, CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
 import { CoursesNotSavedError, deviceOfferKey } from '@/lib/accounts/import-plan';
 import { getCourseById } from '@/data/courses';
 
@@ -197,7 +197,8 @@ describe('AccountPlanner on a child plan', () => {
   });
 
   it('picking a math pathway keeps a Confirmed grade-10 course and skips that grade', () => {
-    signedIn([sam]);
+    // A freshman, so no year is Completed.
+    signedIn([{ ...sam, class_of: 2030 } as Child]);
     const batchUpdate = vi.fn(() => true);
     childPlanWith({
       plan: { 9: ['geom-h'], 10: ['alg-2-h'], 11: [], 12: [] },
@@ -211,6 +212,38 @@ describe('AccountPlanner on a child plan', () => {
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     expect(removes).toEqual([{ grade: 9, courseId: 'geom-h' }]);
     expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
+  });
+
+  it("picking a math pathway never touches a Completed year's courses", () => {
+    // A sophomore: 9th grade is Completed.
+    signedIn([sam]);
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({
+      plan: { 9: ['geom-h'], 10: ['alg-2-h'], 11: [], 12: [] },
+      meta: { ...meta(9, 'geom-h'), ...meta(10, 'alg-2-h') },
+      batchUpdate,
+    });
+    render(<AccountPlanner />);
+    goToStep('Math');
+    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
+    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
+    expect(removes).toEqual([{ grade: 10, courseId: 'alg-2-h' }]);
+    expect(adds.map((a) => a.grade)).toEqual([10, 11, 12]);
+  });
+
+  it('a grade choice in a Completed year changes nothing and says why', () => {
+    // A senior: 9th to 11th grade are Completed.
+    signedIn([{ ...sam, class_of: 2027 } as Child]);
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByText('Honors → AP'));
+    batchUpdate.mockClear();
+    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
+    expect(batchUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(COMPLETED_NOTE)).toBeTruthy();
+    expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
   });
 
   it('removing a Confirmed course on Review takes a second tap, then unconfirms and removes it', () => {
