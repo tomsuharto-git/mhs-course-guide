@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { CoursePlan, EMPTY_PLAN, loadPlan, savePlan, getShareUrl } from './plan-state';
+import { addToPlan, batchApply, clearAllOf, clearGradeOf, removeFromPlan, type PlanChange } from './plan-edits';
 
 export function usePlan() {
   const [plan, setPlan] = useState<CoursePlan>(EMPTY_PLAN);
@@ -31,42 +32,25 @@ export function usePlan() {
   }, []);
 
   const addCourse = useCallback((grade: number, courseId: string) => {
-    edit((prev) => {
-      if (prev[grade]?.includes(courseId)) return prev;
-      return { ...prev, [grade]: [...(prev[grade] ?? []), courseId] };
-    });
+    edit((prev) => addToPlan(prev, grade, courseId));
   }, [edit]);
 
   const removeCourse = useCallback((grade: number, courseId: string) => {
-    edit((prev) => ({
-      ...prev,
-      [grade]: (prev[grade] ?? []).filter((id) => id !== courseId),
-    }));
+    edit((prev) => removeFromPlan(prev, grade, courseId));
   }, [edit]);
 
   const clearGrade = useCallback((grade: number) => {
-    edit((prev) => ({ ...prev, [grade]: [] }));
+    edit((prev) => clearGradeOf(prev, grade));
   }, [edit]);
 
   const clearAll = useCallback(() => {
-    edit(() => ({ 9: [], 10: [], 11: [], 12: [] }));
+    edit((prev) => clearAllOf(prev));
   }, [edit]);
 
   // Atomic batch: remove courseIds from specified grades, then add new ones
   const batchUpdate = useCallback(
-    (removes: { grade: number; courseId: string }[], adds: { grade: number; courseId: string }[]) => {
-      edit((prev) => {
-        const next = { ...prev };
-        for (const { grade, courseId } of removes) {
-          next[grade] = (next[grade] ?? []).filter((id) => id !== courseId);
-        }
-        for (const { grade, courseId } of adds) {
-          if (!next[grade]?.includes(courseId)) {
-            next[grade] = [...(next[grade] ?? []), courseId];
-          }
-        }
-        return next;
-      });
+    (removes: PlanChange[], adds: PlanChange[]) => {
+      edit((prev) => batchApply(prev, removes, adds));
     },
     [edit]
   );

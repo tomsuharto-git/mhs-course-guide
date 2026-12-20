@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
+
+import {
+  diffChildPlan,
+  keyFor,
+  lookupFor,
+  termForDuration,
+  toChildPlanState,
+  type ChildPlanState,
+  type Enrollment,
+} from './enrollments';
+
+const CHILD = 'child-1';
+
+function row(over: Partial<Enrollment>): Enrollment {
+  return {
+    id: 'id',
+    child_id: CHILD,
+    grade_level: 9,
+    position: 0,
+    course_id: null,
+    name: 'Course',
+    credits: 5,
+    level: 'academic',
+    term: 'full-year',
+    confirmed: false,
+    level_override: null,
+    updated_by: 'u',
+    created_at: '2026-12-20T00:00:00Z',
+    updated_at: '2026-12-20T00:00:00Z',
+    ...over,
+  };
+}
+
+const base = toChildPlanState([
+  row({ id: 'a', course_id: 'geom-h', name: 'Geometry Honors', level: 'honors', position: 0 }),
+  row({ id: 'b', course_id: 'eng-9', name: 'English I', position: 1 }),
+  row({ id: 'c', course_id: null, name: 'Robotics Club', credits: 2.5, grade_level: 10, position: 0 }),
+]);
+
+function clone(s: ChildPlanState): ChildPlanState {
+  return structuredClone(s);
+}
+
+describe('keyFor', () => {
+  it('uses the catalog id, or custom:<id> for an unlisted course', () => {
+    expect(keyFor(row({ id: 'x', course_id: 'geom-h' }))).toBe('geom-h');
+    expect(keyFor(row({ id: 'x', course_id: null }))).toBe('custom:x');
+  });
+});
+
+describe('toChildPlanState', () => {
+  it('orders each grade by position, not by row order', () => {
+    const s = toChildPlanState([
+      row({ id: 'p2', course_id: 'c2', position: 2 }),
+      row({ id: 'p0', course_id: 'c0', position: 0 }),
+      row({ id: 'p1', course_id: 'c1', position: 1 }),
+      row({ id: 't0', course_id: 't', grade_level: 12, position: 0 }),
+    ]);
+    expect(s.plan).toEqual({ 9: ['c0', 'c1', 'c2'], 10: [], 11: [], 12: ['t'] });
+  });
+
+  it('keys meta by grade and plan key, with credits as a number', () => {
+    const s = toChildPlanState([row({ id: 'c', course_id: null, credits: '2.50' as unknown as number })]);
+    expect(s.meta['9:custom:c']).toMatchObject({ id: 'c', courseId: null, credits: 2.5 });
+  });
+});
+
+describe('diffChildPlan', () => {
+  it('nothing changed gives an empty diff', () => {
+    expect(diffChildPlan(base, clone(base), CHILD)).toEqual({ removes: [], upserts: [] });
+  });
+
+  it('an add is one upsert carrying the client id and copied fields', () => {
+    const after = clone(base);
+    after.plan[11] = ['chem-h'];
+    after.meta['11:chem-h'] = {
+      id: 'new-id', name: 'Chemistry Honors', credits: 5, level: 'honors', term: 'full-year',
+      confirmed: false, levelOverride: null, courseId: 'chem-h',
+    };
+    expect(diffChildPlan(base, after, CHILD)).toEqual({
+      removes: [],
+      upserts: [{
+        id: 'new-id', grade_level: 11, position: 0, course_id: 'chem-h', name: 'Chemistry Honors',
+        credits: 5, level: 'honors', term: 'full-year', confirmed: false, level_override: null,
+      }],
+    });
+  });
+
+  it('a remove sends the id and moves later entries up', () => {
+    const after = clone(base);
+    after.plan[9] = ['eng-9'];
+    delete after.meta['9:geom-h'];
+    const d = diffChildPlan(base, after, CHILD);
+    expect(d.removes).toEqual(['a']);
+    expect(d.upserts).toHaveLength(1);
+    expect(d.upserts[0]).toMatchObject({ id: 'b', position: 0 });
+  });
+
+  it('a reorder updates positions only for entries that moved', () => {
+    const after = clone(base);
+    after.plan[9] = ['eng-9', 'geom-h'];
+    const d = diffChildPlan(base, after, CHILD);
+    expect(d.removes).toEqual([]);
+    expect(d.upserts.map((u) => [u.id, u.position]).sort()).toEqual([['a', 1], ['b', 0]]);
+  });
+
+  it('a Confirmed flip is exactly one upsert', () => {
+    const after = clone(base);
+    after.meta['10:custom:c'].confirmed = true;
+    const d = diffChildPlan(base, after, CHILD);
+    expect(d.removes).toEqual([]);
+    expect(d.upserts).toEqual([expect.objectContaining({ id: 'c', confirmed: true, course_id: null })]);
+  });
+});
+
+describe('lookupFor', () => {
+  it('turns a retired catalog id into a Course from its stored copy', () => {
+    const s = toChildPlanState([
+      row({ id: 'r', course_id: 'retired-course', name: 'Old Course', credits: 2.5, level: 'honors', term: 's1' }),
+    ]);
+    const c = lookupFor(s).get('retired-course');
+    expect(c).toMatchObject({
+      id: 'retired-course', name: 'Old Course', credits: 2.5, level: 'honors',
+      department: 'custom', duration: 'semester', grades: [9],
+    });
+  });
+
+  it('turns a custom key into a Course and still finds catalog courses', () => {
+    const l = lookupFor(base);
+    expect(l.get('custom:c')).toMatchObject({ name: 'Robotics Club', credits: 2.5, department: 'custom' });
+    expect(l.get('geom-h')?.department).toBe('math');
+  });
+});
+
+describe('termForDuration', () => {
+  it('maps catalog durations to a starting term', () => {
+    expect(termForDuration('full-year')).toBe('full-year');
+    expect(termForDuration('semester')).toBe('s1');
+    expect(termForDuration('quarter')).toBe('quarter');
+  });
+});
