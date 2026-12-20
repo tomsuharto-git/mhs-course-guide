@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restore a backup made by backup-supabase.sh into a project that already has the repo
-# migrations applied (empty tables). Usage: restore-supabase.sh <backup-dir>
+# migrations applied (empty tables). Usage: restore-supabase.sh <backup-dir> --yes
 #
 # Needs in the environment:
 #   TARGET_DB_URL         postgres connection string of the TARGET project (session-mode pooler)
@@ -12,12 +12,16 @@
 # upload photos/ with upsert. Restore path is always: migrations, then this script.
 set -euo pipefail
 
+# Not needed here (and it can read the whole Automation vault): drop it from this process.
+unset OP_SERVICE_ACCOUNT_TOKEN
+
 export PATH="/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_common.sh
 . "$here/_common.sh"
 
-dir="${1:?usage: restore-supabase.sh <backup-dir>}"
+dir="${1:?usage: restore-supabase.sh <backup-dir> --yes}"
+[ "${2:-}" = "--yes" ] || { echo "usage: restore-supabase.sh <backup-dir> --yes (shows the targets, then writes to them)" >&2; exit 1; }
 : "${TARGET_DB_URL:?TARGET_DB_URL is not set}"
 : "${SUPABASE_URL:?SUPABASE_URL is not set}"
 : "${SUPABASE_SERVICE_KEY:?SUPABASE_SERVICE_KEY is not set}"
@@ -30,9 +34,11 @@ SUPABASE_URL="${SUPABASE_URL%/}"
 load_pg_env TARGET_DB_URL
 unset TARGET_DB_URL
 
-existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from auth.users)")"
+check_same_project
+
+existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from public.children) + (select count(*) from public.family_members) + (select count(*) from auth.users) + (select count(*) from storage.objects where bucket_id = '$BUCKET')")"
 if [ "$existing" -ne 0 ]; then
-  echo "refusing: target already has $existing families/users. Restore only into a fresh project." >&2
+  echo "refusing: target already has $existing rows/objects (families, children, members, users, photos). Restore only into a fresh project." >&2
   exit 1
 fi
 

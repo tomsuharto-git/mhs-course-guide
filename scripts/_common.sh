@@ -35,3 +35,24 @@ curl_auth() {
 
 # Percent-encode each segment of a/b/c.
 enc_path() { jq -rn --arg p "$1" '$p | split("/") | map(@uri) | join("/")'; }
+
+# check_same_project: the DB target (PG* vars, after load_pg_env) and SUPABASE_URL must be the same
+# project, so a restore can't load one project's database and upload photos to another.
+# Cloud: the project ref is the first label of SUPABASE_URL's host and appears in the DB user
+# (pooler: postgres.<ref>) or host (direct: db.<ref>.supabase.co). Local: both are 127.0.0.1/localhost.
+# Prints both targets (no secrets). Returns 1 on mismatch.
+check_same_project() {
+  local urlhost ref
+  urlhost="$(python3 -I -c 'import sys; from urllib.parse import urlsplit; print(urlsplit(sys.argv[1]).hostname or "")' "$SUPABASE_URL")"
+  echo "database target: host=$PGHOST port=$PGPORT user=$PGUSER db=$PGDATABASE"
+  echo "storage target:  host=$urlhost"
+  case "$urlhost" in
+    127.0.0.1|localhost)
+      case "$PGHOST" in 127.0.0.1|localhost) return 0 ;; esac ;;
+    *.supabase.co)
+      ref="${urlhost%%.*}"
+      if [ -n "$ref" ] && { [ "$PGUSER" = "postgres.$ref" ] || [ "$PGHOST" = "db.$ref.supabase.co" ]; }; then return 0; fi ;;
+  esac
+  echo "refusing: the database target and SUPABASE_URL are not the same project" >&2
+  return 1
+}

@@ -14,6 +14,9 @@
 # Requires libpq (`brew install libpq`), jq, curl.
 set -euo pipefail
 
+# Not needed here (and it can read the whole Automation vault): drop it from this process.
+unset OP_SERVICE_ACCOUNT_TOKEN
+
 export PATH="/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_common.sh
@@ -90,16 +93,30 @@ done < "$WORK/photo-list.txt"
 rm -f "$WORK/photo-list.txt"
 
 q() { psql -Atqc "select count(*) from $1"; }
-expected_photos="$(q "public.children where photo_path is not null")"
 members="$(q public.family_members)"
 users="$(q auth.users)"
-if [ "$photo_count" -ne "$expected_photos" ]; then
-  echo "FAILED: downloaded $photo_count photos but children rows reference $expected_photos" >&2
-  exit 1
-fi
 if [ "$users" -eq 0 ] && [ "$members" -gt 0 ]; then
   echo "FAILED: auth.users is empty but family_members has $members rows (wrong key or role?)" >&2
   exit 1
+fi
+
+# Every photo a child row points at must be in the backup. Extra bucket objects (orphans left
+# by deleted children) are kept and reported, not a failure.
+referenced="$WORK/.referenced.txt"
+psql -Atqc "select photo_path from public.children where photo_path is not null" | LC_ALL=C sort > "$referenced"
+expected_photos="$(wc -l < "$referenced" | tr -d ' ')"
+missing=0
+while IFS= read -r ref; do
+  [ -f "$WORK/photos/$ref" ] || missing=$((missing + 1))
+done < "$referenced"
+if [ "$missing" -gt 0 ]; then
+  echo "FAILED: $missing of $expected_photos photos referenced by children rows are missing from the bucket" >&2
+  exit 1
+fi
+orphans="$(find "$WORK/photos" -type f | sed "s|^$WORK/photos/||" | LC_ALL=C sort | LC_ALL=C comm -23 - "$referenced" | wc -l | tr -d ' ')"
+rm -f "$referenced"
+if [ "$orphans" -gt 0 ]; then
+  log "WARNING: $orphans bucket object(s) are not referenced by any child (kept in the backup)"
 fi
 
 photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} END {print s+0}')"
@@ -111,7 +128,8 @@ photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} 
   echo "rows.family_members: $members"
   echo "rows.auth.users: $users"
   echo "photos.count: $photo_count"
-  echo "photos.expected: $expected_photos"
+  echo "photos.referenced: $expected_photos"
+  echo "photos.orphans: $orphans"
   echo "photos.bytes: $photo_bytes"
   echo "schema.sql.bytes: $(stat -f %z "$WORK/schema.sql")"
   echo "data.sql.bytes: $(stat -f %z "$WORK/data.sql")"

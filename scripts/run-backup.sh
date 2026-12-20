@@ -6,7 +6,6 @@
 # Optional env: TIME_LIMIT_SECS (default 900), OP_BIN (default /opt/homebrew/bin/op).
 set -uo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OP_BIN="${OP_BIN:-/opt/homebrew/bin/op}"
 LIMIT="${TIME_LIMIT_SECS:-900}"
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -17,6 +16,10 @@ fail() {
   exit 1
 }
 
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || fail "cannot cd to the repo folder."
+
+# TODO(security): this token can read and write the whole Automation vault. Replace it with a
+# read-only service-account token scoped to the mhs-course-guide item (its own Keychain entry).
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
   OP_SERVICE_ACCOUNT_TOKEN="$(/usr/bin/security find-generic-password -s op-service-account-claude -w 2>/dev/null)" || true
   [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ] || fail "no 1Password token in the Keychain (is the login keychain unlocked?)."
