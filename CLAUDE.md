@@ -57,6 +57,14 @@ op run -- supabase start
 
 Code: `src/lib/accounts-enabled.ts` (the flag), `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts` (session refresh, account routes only so catalog pages stay static), `src/app/auth/callback` (code exchange, `ensure_family`, back to `next`), `src/components/account/AccountButton.tsx` (header; reads the cookie session only, so signed-out pages make no Supabase calls).
 
+## Backups and keep-alive
+
+The cloud project is on the free Supabase plan: it pauses after 7 days without activity and has no automatic backups.
+
+- **Keep-alive:** `vercel.json` schedules `GET /api/keepalive` daily (12:00 UTC). The route (`src/app/api/keepalive/route.ts`) does one head-only count on `families` with the publishable key and returns 204 (503 on error). With no Supabase env, as in production today, it returns 204 and does nothing. Plain `path` schedule, no new dependency; it reveals nothing, so it has no secret.
+- **Weekly backup (on the mini):** `scripts/backup-supabase.sh` writes `~/Backups/mhs-course-guide/<date>/` (`schema.sql`, `data.sql`, `photos/`, `manifest.txt`, folder is mode 700) and keeps the newest 8. It needs `libpq` (`brew install libpq`), `jq`, `curl`. Secrets come from 1Password at run time through `scripts/backup.env.tpl` (`SUPABASE_DB_URL`, `SUPABASE_SECRET_KEY` fields in the Automation item), and stay out of argv. Use the pooler connection string for `SUPABASE_DB_URL` (the direct host is IPv6-only). Manual run: `op run --env-file=scripts/backup.env.tpl -- scripts/backup-supabase.sh`. To test against the local stack, set `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` from `supabase status -o env` and `BACKUP_ROOT` to a scratch folder.
+- **Schedule it (once the cloud fields exist):** `cp scripts/com.tomsuharto.mhs-backup.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.tomsuharto.mhs-backup.plist`. Sundays 04:00, log at `~/Library/Logs/mhs-backup.log`. It must be a LaunchAgent in Tom's logged-in GUI session: `op` needs the unlocked keychain, which ssh sessions don't have, so don't install it over ssh. Check a restore works before relying on it.
+
 ## Pages
 
 | Route | What |
