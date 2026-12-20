@@ -53,9 +53,9 @@ MHS families plan four years of courses on this site, but the plan lives in one 
 
 **Tom picked A.** One service for login, data and private photo storage; database-enforced family-only access, which is the right protection for minors' grades and photos; Tom already runs Supabase elsewhere.
 
-**Where it runs:** a **new project** in Tom's personal Supabase organization ("Playbook", already on the Pro plan, so it never pauses). Not inside the Playbook project: children's data stays in its own database. Added cost is the second project's compute, roughly $10/month.
+**Where it runs:** a **new free project** in its own free Supabase organization ("MHS Course Guide"), not in the Pro "Playbook" organization. Tom's call (2026-12-20): the site isn't worth ~$10/month. Not inside the Playbook project either: children's data stays in its own database. Free-plan gaps and how they're covered: the project pauses after 7 days without activity, so a daily Vercel schedule makes one small database request; there are no automatic backups, so a weekly job on the mini dumps the database and the photo bucket to a private local folder. Free limits (500 MB database, 1 GB storage, 50,000 monthly active users) are far above what Montclair families need. Revisit Pro if real use grows or a backup ever matters more than $10/month.
 
-**Domain: deferred (Tom).** Development and testing use the default `<ref>.supabase.co` auth address, so Google's sign-in screen names that address. Before wide launch, revisit: own domain (~$15/yr) plus Supabase custom domain add-on (~$10/mo) so sign-in shows the site's name.
+**Domain: deferred (Tom).** Development and testing use the default `<ref>.supabase.co` auth address, so Google's sign-in screen names that address. Before wide launch, revisit: own domain (~$15/yr) plus Supabase custom domain add-on (~$10/mo, needs a paid plan) so sign-in shows the site's name.
 
 ## What Tom decided
 
@@ -69,7 +69,7 @@ MHS families plan four years of courses on this site, but the plan lives in one 
 - The site stays usable signed out (confirmed: "all correct so far").
 - Data is shaped for a future Genesis Chrome extension.
 - Students may sign in. A parent links a student to their child profile with an invite. Linked students see only their own profile and can edit its plan and grades.
-- New project in the personal Supabase organization (already Pro).
+- New free project in a separate free Supabase organization, kept awake by a daily request and backed up weekly from the mini.
 - Custom domain waits until before wide launch.
 
 ## How it works

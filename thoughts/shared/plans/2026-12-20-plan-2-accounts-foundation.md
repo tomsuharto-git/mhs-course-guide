@@ -169,17 +169,20 @@ expect(gradeForClassOf(2027, new Date('2027-06-30'))).toBe(12);
 - [ ] **Step 5: Run** `npm test`, `npm run test:db`, `npm run build` → all pass.
 - [ ] **Step 6: Commit and push** `feat(accounts): family page with children and private photos`. Flag is off in production, so the live site is unchanged.
 
-### Task 5: Cloud project (after Tom confirms the cost)
+### Task 5: Cloud project (free plan, Tom's call 2026-12-20)
 
 **Files:**
 - Modify: `.env.local.tpl` (add `op://Automation/env: mhs-course-guide (.env.local)/NEXT_PUBLIC_SUPABASE_URL` and `.../NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
+- Create: `src/app/api/keepalive/route.ts`, `vercel.ts` or `vercel.json` schedule entry, `scripts/backup-supabase.sh`, a launchd plist on the mini (outside the repo; documented in CLAUDE.md)
 
-- [ ] **Step 1:** Ask Tom to confirm the ~$10/month. Then create project `mhs-course-guide` in org `ntxejzjihqrtkbhcmnmd`, region `us-east-2`.
-- [ ] **Step 2:** `supabase link --project-ref <ref>`, `supabase db push`. Run the Task 2 tests' expectations once against nothing (they're local-only); instead check in the dashboard that RLS is on for all three tables and the bucket is private, and run `get_advisors` (security) → no RLS warnings.
-- [ ] **Step 3:** Tom enables the Google provider in the dashboard with the OAuth client, and adds the Vercel preview URL pattern and `http://localhost:3000/**` to the redirect allow-list.
-- [ ] **Step 4:** Save URL and publishable key into the 1Password item (template-file method from CLAUDE.md, never as arguments); add them plus `NEXT_PUBLIC_ACCOUNTS_ENABLED=true` to Vercel **Preview** env only.
-- [ ] **Step 5:** Open a preview deployment, sign in with Google, add a child with a photo. Confirm production (`mhs-course-guide.vercel.app`) shows no sign-in.
-- [ ] **Step 6: Commit and push** `chore(accounts): cloud project env refs`
+- [ ] **Step 1 (Tom):** create a free Supabase organization "MHS Course Guide". Then create project `mhs-course-guide` in it, region `us-east-2`, after `get_cost` confirms $0.
+- [ ] **Step 2:** `supabase link --project-ref <ref>`, `supabase db push` (Tom's go-ahead given with "Proceed with the free plan"). Check in the dashboard that RLS is on for all three tables and the bucket is private; run `get_advisors` (security) → no RLS warnings.
+- [ ] **Step 3 (Tom):** enable the Google provider in the dashboard with the OAuth client; redirect allow-list uses wildcard patterns because `redirectTo` carries `?next=`: `https://mhs-course-guide.vercel.app/auth/callback**`, the Vercel preview pattern `https://mhs-course-guide-*-<team>.vercel.app/auth/callback**`, `http://localhost:3000/**`, `http://localhost:3100/**`.
+- [ ] **Step 4:** save URL and publishable key into the 1Password item (template-file method, never as arguments); add them plus `NEXT_PUBLIC_ACCOUNTS_ENABLED=true` to Vercel **Preview** env only. Add the URL and key (not the flag) to Production too, so the keep-alive can run.
+- [ ] **Step 5: Keep-alive.** `GET /api/keepalive` makes one head-only count request on `families` with the publishable key (RLS returns 0 rows; the request still reaches the database) and returns 204; it works with the accounts flag off. Daily schedule (Vercel Schedules, Hobby allows daily). Unit-test the route with a mocked client. `// TODO(perf): drop this if the project moves to Pro`.
+- [ ] **Step 6: Weekly backup on the mini.** `scripts/backup-supabase.sh`: `supabase db dump --data-only` and `--schema-only` plus a download of every `child-photos` object, into `~/Backups/mhs-course-guide/<date>/` (chmod 700), keep the last 8. DB password and service key read from 1Password Automation at run time, never stored. launchd weekly; logs to `~/Library/Logs/mhs-backup.log`. Run it once by hand and check the files.
+- [ ] **Step 7:** open a preview deployment, sign in with Google, add a child with a photo. Confirm production shows no sign-in and `/api/keepalive` returns 204.
+- [ ] **Step 8: Commit and push** `chore(accounts): free cloud project, keep-alive and weekly backup`
 
 ---
 
