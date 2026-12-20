@@ -16,6 +16,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -52,10 +53,17 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
     };
   }, [open]);
 
+  // Local scope, as in the callback: it clears this browser's session without waiting
+  // on the server, so a failed revoke can't leave someone silently still signed in.
   const signOut = async () => {
     setBusy(true);
-    await supabase.auth.signOut();
+    setSignOutFailed(false);
+    const { error } = await supabase.auth.signOut({ scope: "local" });
     setBusy(false);
+    if (error) {
+      setSignOutFailed(true);
+      return;
+    }
     setOpen(false);
   };
 
@@ -131,6 +139,11 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
           >
             Sign out
           </button>
+          {signOutFailed && (
+            <p role="alert" className="px-2 pt-1 text-xs text-red-700">
+              Couldn&apos;t sign out. Please try again.
+            </p>
+          )}
         </div>
       )}
     </div>
