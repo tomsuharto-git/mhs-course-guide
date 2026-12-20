@@ -27,6 +27,8 @@ interface WizardContentProps {
   goBack: () => void;
   goToStep: (step: number) => void;
   completedSteps: Set<number>;
+  /** True while the wizard is hidden under a shared-plan view. */
+  suspended?: boolean;
 }
 
 export function WizardContent({
@@ -45,6 +47,7 @@ export function WizardContent({
   goBack,
   goToStep,
   completedSteps,
+  suspended = false,
 }: WizardContentProps) {
   const step = WIZARD_STEPS[wizard.currentStep];
 
@@ -129,6 +132,7 @@ export function WizardContent({
           shareUrl={shareUrl}
           goToStep={goToStep}
           completedSteps={completedSteps}
+          suspended={suspended}
         />
       );
 

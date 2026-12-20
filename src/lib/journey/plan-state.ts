@@ -24,9 +24,12 @@ export function loadPlan(): CoursePlan {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      // Validate shape
-      if (parsed && typeof parsed === 'object' && Array.isArray(parsed[9])) {
-        return { 9: parsed[9] ?? [], 10: parsed[10] ?? [], 11: parsed[11] ?? [], 12: parsed[12] ?? [] };
+      // Clean every grade in memory only: a grade that isn't an array becomes [],
+      // non-string entries are dropped. Storage is not rewritten here.
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const grade = (v: unknown): string[] =>
+          Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
+        return { 9: grade(parsed[9]), 10: grade(parsed[10]), 11: grade(parsed[11]), 12: grade(parsed[12]) };
       }
     }
   } catch {

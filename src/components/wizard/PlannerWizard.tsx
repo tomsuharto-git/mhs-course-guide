@@ -211,6 +211,7 @@ export function PlannerWizard() {
             goBack={goBack}
             goToStep={goToStep}
             completedSteps={completedSteps}
+            suspended={!!shared}
           />
         </WizardLayout>
       </div>

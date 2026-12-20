@@ -25,31 +25,36 @@ export function CoursePicker({
   plan,
   onAdd,
   onClose,
+  suspended = false,
 }: {
   initialGrade: number;
   plan: CoursePlan;
   onAdd: (grade: number, courseId: string) => void;
   onClose: () => void;
+  /** Hidden but kept open (e.g. under a shared-plan view): no scroll lock, no Escape. */
+  suspended?: boolean;
 }) {
   const [activeGrade, setActiveGrade] = useState(initialGrade);
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState<Department | null>(null);
   const [levelFilter, setLevelFilter] = useState<CourseLevel | null>(null);
 
-  // Lock body scroll while picker is open
+  // Lock body scroll while picker is open and visible
   useEffect(() => {
+    if (suspended) return;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
-  }, []);
+  }, [suspended]);
 
   // Close on Escape
   useEffect(() => {
+    if (suspended) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, suspended]);
 
   const available = useMemo(
     () => getAvailableCourses(plan, activeGrade, allCourses),

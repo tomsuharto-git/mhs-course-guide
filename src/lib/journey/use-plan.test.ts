@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
-import { hasSavedPlan, savePlan } from './plan-state';
+import { hasSavedPlan, loadPlan, savePlan } from './plan-state';
 import { usePlan } from './use-plan';
 
 const KEY = 'mhs-journey-plan';
@@ -92,6 +92,22 @@ describe('usePlan persistence', () => {
 });
 
 describe('plan-state helpers', () => {
+  it('loadPlan cleans every grade in memory and leaves storage alone', () => {
+    const bad = '{"9":["geom-h",7],"10":"geom-h","11":[null,"eng-10-h"]}';
+    storage.setItem(KEY, bad);
+    const spy = vi.spyOn(storage, 'setItem');
+    expect(loadPlan()).toEqual({ 9: ['geom-h'], 10: [], 11: ['eng-10-h'], 12: [] });
+    expect(spy).not.toHaveBeenCalled();
+    expect(storage.getItem(KEY)).toBe(bad);
+  });
+
+  it('loadPlan treats a non-object as no plan', () => {
+    for (const raw of ['[]', '"x"', 'null', '42']) {
+      storage.setItem(KEY, raw);
+      expect(loadPlan()).toEqual({ 9: [], 10: [], 11: [], 12: [] });
+    }
+  });
+
   it('savePlan reports whether the write worked', () => {
     expect(savePlan({ 9: [], 10: [], 11: [], 12: [] })).toBe(true);
     vi.spyOn(storage, 'setItem').mockImplementation(() => {

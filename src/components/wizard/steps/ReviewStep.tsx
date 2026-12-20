@@ -22,6 +22,8 @@ interface ReviewStepProps {
   shareUrl: () => string;
   goToStep: (step: number) => void;
   completedSteps: Set<number>;
+  /** True while the wizard is hidden under a shared-plan view. */
+  suspended?: boolean;
 }
 
 export function ReviewStep({
@@ -32,6 +34,7 @@ export function ReviewStep({
   shareUrl,
   goToStep,
   completedSteps,
+  suspended = false,
 }: ReviewStepProps) {
   const [pickerGrade, setPickerGrade] = useState<number | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
@@ -137,6 +140,7 @@ export function ReviewStep({
           plan={plan}
           onAdd={addCourse}
           onClose={() => setPickerGrade(null)}
+          suspended={suspended}
         />
       )}
     </div>

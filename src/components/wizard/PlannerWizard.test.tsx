@@ -123,6 +123,34 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(JSON.parse(storage.getItem(KEY)!)).toEqual(storedPlan);
   });
 
+  it('releases the Add Course scroll lock while a shared plan is open, without closing the picker', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    const { container } = render(<PlannerWizard />);
+    const dots = container.querySelectorAll('.lg\\:hidden button');
+    fireEvent.click(dots[dots.length - 1]); // Review step
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Add Course' })[0]);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    openLink(LINKS['s=']);
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    expect(document.body.style.overflow).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(document.body.style.overflow).toBe('hidden'); // picker still open, lock back
+  });
+
+  it('survives a stored plan with a malformed grade, without rewriting it', () => {
+    const bad = '{"9":[],"10":"geom-h","11":[42,"eng-10-h"],"12":null}';
+    storage.setItem(KEY, bad);
+    const setItem = vi.spyOn(storage, 'setItem');
+    location.hash = LINKS['s='];
+    render(<PlannerWizard />);
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(setItem).not.toHaveBeenCalled();
+    expect(storage.getItem(KEY)).toBe(bad);
+  });
+
   it('keeps the shared view open with an error when storage refuses the save', () => {
     vi.spyOn(storage, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
