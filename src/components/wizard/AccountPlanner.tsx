@@ -56,6 +56,7 @@ export default function AccountPlanner() {
   );
   const saveSharedAsChild: SaveSharedAsChild = (plan, { onDone, onCancel }) => (
     <NewChildFromPlan
+      userId={userId}
       plan={plan}
       title="Save as a new child"
       onCreated={async (child) => {

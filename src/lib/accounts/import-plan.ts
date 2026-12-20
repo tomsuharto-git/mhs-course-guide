@@ -20,7 +20,7 @@ export const COURSES_NOT_SAVED =
 export class CoursesNotSavedError extends Error {
   constructor(
     readonly child: Child,
-    private readonly diff: ChildPlanDiff,
+    readonly diff: ChildPlanDiff,
     readonly reason: unknown,
   ) {
     super(COURSES_NOT_SAVED);
@@ -92,4 +92,54 @@ function fnv1a(text: string): string {
 /** localStorage key that records "Not now" for this user and this exact plan. */
 export function deviceOfferKey(userId: string, plan: CoursePlan): string {
   return `${OFFER_PREFIX}${userId}:${fnv1a(planText(plan))}`;
+}
+
+// A plan whose child was created but whose courses didn't save. Remembered (per user and
+// exact plan) until the courses save, so closing the step and opening it again offers
+// "Try again" for that same child instead of creating a second one. The same save is
+// re-sent (same enrollment ids), so a save that landed but lost its reply can't duplicate.
+const PARTIAL_PREFIX = 'mhs-import-partial:';
+
+export function partialImportKey(userId: string, plan: CoursePlan): string {
+  return `${PARTIAL_PREFIX}${userId}:${fnv1a(planText(plan))}`;
+}
+
+// Fallback for when localStorage refuses: lasts as long as the page.
+const partialsInMemory = new Map<string, string>();
+
+export function rememberPartialImport(key: string, err: CoursesNotSavedError): void {
+  if (!err.diff) return;
+  const value = JSON.stringify({ child: err.child, diff: err.diff });
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Kept in memory for this page instead.
+    partialsInMemory.set(key, value);
+  }
+}
+
+export function partialImport(key: string): CoursesNotSavedError | null {
+  let value: string | null;
+  try {
+    value = localStorage.getItem(key);
+  } catch {
+    value = partialsInMemory.get(key) ?? null;
+  }
+  if (!value) return null;
+  try {
+    const { child, diff } = JSON.parse(value) as { child: Child; diff: ChildPlanDiff };
+    if (!child?.id || !diff) return null;
+    return new CoursesNotSavedError(child, { removes: diff.removes ?? [], upserts: diff.upserts ?? [], moves: diff.moves ?? [] }, null);
+  } catch {
+    return null;
+  }
+}
+
+export function forgetPartialImport(key: string): void {
+  partialsInMemory.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing stored.
+  }
 }

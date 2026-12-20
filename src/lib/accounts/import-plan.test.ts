@@ -13,8 +13,12 @@ import {
   CoursesNotSavedError,
   createChildFromPlan,
   deviceOfferKey,
+  forgetPartialImport,
   importCounts,
+  partialImport,
+  partialImportKey,
   PlanTooLargeError,
+  rememberPartialImport,
 } from './import-plan';
 import type { EnrollmentUpsert } from './enrollments';
 
@@ -103,4 +107,39 @@ describe('deviceOfferKey', () => {
     expect(deviceOfferKey('u1', { ...plan, 10: ['eng-10-h'] })).not.toBe(k);
     expect(deviceOfferKey('u1', { 9: [], 10: ['world-lit-h'], 11: [], 12: [] })).not.toBe(k);
   });
+});
+
+describe('a remembered partial import', () => {
+  const plan = { 9: ['geom-h'], 10: [], 11: [], 12: [] };
+  const diff = { removes: [], moves: [], upserts: [{ id: 'e1' } as unknown as EnrollmentUpsert] };
+
+  function storage(throws: boolean): Storage {
+    const data = new Map<string, string>();
+    const guard = () => { if (throws) throw new Error('SecurityError'); };
+    return {
+      get length() { return data.size; },
+      clear: () => data.clear(),
+      key: () => null,
+      getItem: (k) => (guard(), data.get(k) ?? null),
+      setItem: (k, v) => { guard(); data.set(k, v); },
+      removeItem: (k) => { guard(); data.delete(k); },
+    };
+  }
+
+  for (const throws of [false, true]) {
+    it(`comes back as the same child and save, then is forgotten (storage ${throws ? 'refused' : 'works'})`, () => {
+      vi.stubGlobal('localStorage', storage(throws));
+      const key = partialImportKey('u1', plan);
+      expect(key).not.toBe(partialImportKey('u2', plan));
+      expect(partialImport(key)).toBeNull();
+      rememberPartialImport(key, new CoursesNotSavedError(newChild, diff, new Error('x')));
+      const back = partialImport(key);
+      expect(back).toBeInstanceOf(CoursesNotSavedError);
+      expect(back?.child.id).toBe('kid-1');
+      expect(back?.diff).toEqual(diff);
+      forgetPartialImport(key);
+      expect(partialImport(key)).toBeNull();
+      vi.unstubAllGlobals();
+    });
+  }
 });

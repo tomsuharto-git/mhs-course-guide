@@ -6,9 +6,14 @@ import { childErrorMessage } from '@/lib/accounts/children';
 import {
   createChildFromPlan,
   CoursesNotSavedError,
+  forgetPartialImport,
   importCounts,
+  partialImport,
+  partialImportKey,
   PlanTooLargeError,
+  rememberPartialImport,
 } from '@/lib/accounts/import-plan';
+import { classifySaveError, SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 import type { CoursePlan } from '@/lib/journey/plan-state';
 import { ChildForm } from './ChildForm';
 
@@ -18,12 +23,17 @@ import { ChildForm } from './ChildForm';
 const errorMessage = (err: unknown) =>
   err instanceof PlanTooLargeError ? err.message : childErrorMessage(err);
 
+const STILL_OFFLINE = "Still couldn't save. Check your connection.";
+
 export function NewChildFromPlan({
+  userId,
   plan,
   onCreated,
   onCancel,
   title = 'Add as a new child',
 }: {
+  /** The signed-in parent: a half-finished import is remembered per user and plan. */
+  userId: string;
   plan: CoursePlan;
   /** The child and all its courses are saved. */
   onCreated: (child: Child) => void | Promise<void>;
@@ -32,16 +42,21 @@ export function NewChildFromPlan({
 }) {
   const today = useMemo(() => new Date(), []);
   const { courses, skipped } = useMemo(() => importCounts(plan), [plan]);
-  // The child exists but its courses didn't save.
-  const [partial, setPartial] = useState<CoursesNotSavedError | null>(null);
+  const partialKey = partialImportKey(userId, plan);
+  // The child exists but its courses didn't save: from this visit, or one closed earlier
+  // (so reopening offers Try again for that child rather than making a second one).
+  const [partial, setPartial] = useState<CoursesNotSavedError | null>(() => partialImport(partialKey));
   const [retrying, setRetrying] = useState(false);
-  const [retryFailed, setRetryFailed] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
 
   const create = async (input: { displayName: string; classOf: number }) => {
     try {
       return await createChildFromPlan({ ...input, plan });
     } catch (err) {
-      if (err instanceof CoursesNotSavedError) setPartial(err);
+      if (err instanceof CoursesNotSavedError) {
+        rememberPartialImport(partialKey, err);
+        setPartial(err);
+      }
       throw err;
     }
   };
@@ -49,14 +64,20 @@ export function NewChildFromPlan({
   const retry = async () => {
     if (!partial) return;
     setRetrying(true);
-    setRetryFailed(false);
+    setRetryError(null);
     try {
       await partial.retry();
-    } catch {
-      setRetryFailed(true);
+    } catch (err) {
+      const { permanent, message } = classifySaveError(err);
+      // The child is gone (or out of reach): no duplicate to guard against any more.
+      if (message === SAVE_MESSAGES.childGone || message === SAVE_MESSAGES.noAccess) {
+        forgetPartialImport(partialKey);
+      }
+      setRetryError(permanent ? message : STILL_OFFLINE);
       setRetrying(false);
       return;
     }
+    forgetPartialImport(partialKey);
     await onCreated(partial.child);
   };
 
@@ -64,7 +85,7 @@ export function NewChildFromPlan({
     return (
       <div role="alert" className="bg-white border border-border rounded-xl p-5 sm:p-6">
         <p className="text-sm text-red-700">{partial.message}</p>
-        {retryFailed && <p className="mt-2 text-sm text-red-700">Still couldn&apos;t save. Check your connection.</p>}
+        {retryError && <p className="mt-2 text-sm text-red-700">{retryError}</p>}
         <div className="mt-4 flex gap-2">
           <button
             type="button"

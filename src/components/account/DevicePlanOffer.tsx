@@ -62,6 +62,7 @@ export function DevicePlanOffer({
     return (
       <div className="mb-5">
         <NewChildFromPlan
+          userId={userId}
           plan={plan}
           title="Add the plan on this device as a child"
           onCreated={async (child) => {

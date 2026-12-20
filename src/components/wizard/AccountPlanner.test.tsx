@@ -4,11 +4,16 @@ import { render, screen, fireEvent, cleanup, act, within } from '@testing-librar
 import type { Child } from '@/lib/accounts/children';
 import { CATALOG_LOOKUP } from '@/lib/journey/course-lookup';
 
-const { activeChild, childPlan, showNewChild, createChildFromPlan } = vi.hoisted(() => ({
+const { activeChild, childPlan, showNewChild, createChildFromPlan, saveChildPlanDiff } = vi.hoisted(() => ({
   activeChild: { current: {} as Record<string, unknown> },
   childPlan: { current: {} as Record<string, unknown> },
   showNewChild: vi.fn(async (id: string) => { void id; }),
   createChildFromPlan: vi.fn(),
+  saveChildPlanDiff: vi.fn(async (...args: unknown[]) => { void args; }),
+}));
+vi.mock('@/lib/accounts/enrollments', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/accounts/enrollments')>()),
+  saveChildPlanDiff,
 }));
 vi.mock('@/lib/accounts/active-child', () => ({ useActiveChild: () => activeChild.current, showNewChild }));
 vi.mock('@/lib/accounts/import-plan', async (importOriginal) => ({
@@ -23,7 +28,8 @@ vi.mock('@/lib/accounts/children', () => ({
 
 import AccountPlanner from './AccountPlanner';
 import { COMPLETED_NOTE, CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
-import { CoursesNotSavedError, deviceOfferKey } from '@/lib/accounts/import-plan';
+import { CoursesNotSavedError, deviceOfferKey, partialImportKey } from '@/lib/accounts/import-plan';
+import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 import { getCourseById } from '@/data/courses';
 
 function memoryStorage(): Storage {
@@ -404,6 +410,70 @@ describe('Bringing a plan in as a new child', () => {
     expect(screen.getByText(/Still couldn.t save/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
     expect(retry).toHaveBeenCalledTimes(2);
+    expect(showNewChild).toHaveBeenCalledWith('c2');
+  });
+
+  // A real CoursesNotSavedError, as createChildFromPlan throws it.
+  const partialError = () =>
+    new CoursesNotSavedError(
+      kid2,
+      { removes: [], moves: [], upserts: [{ id: 'e1' } as never] },
+      new Error('offline'),
+    );
+
+  it('after a partial import, Close then "Add as a new child" offers Try again for the same child, never a second one', async () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn([sam]);
+    createChildFromPlan.mockReset();
+    createChildFromPlan.mockRejectedValue(partialError());
+    saveChildPlanDiff.mockReset();
+    const { unmount } = render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
+    await fillForm('Alex');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    // Even after a reload, the offer leads back to Try again, not the name form.
+    unmount();
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
+    expect(screen.queryByLabelText(/Name or nickname/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(createChildFromPlan).toHaveBeenCalledTimes(1);
+    expect(saveChildPlanDiff).toHaveBeenCalledWith('c2', { removes: [], moves: [], upserts: [{ id: 'e1' }] });
+    expect(showNewChild).toHaveBeenCalledWith('c2');
+    expect(localStorage.getItem(partialImportKey('u1', devicePlan))).toBeNull();
+  });
+
+  it('a Try again the server refuses says why, not "Check your connection"', async () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    signedIn([sam]);
+    createChildFromPlan.mockReset();
+    createChildFromPlan.mockRejectedValue(partialError());
+    saveChildPlanDiff.mockReset();
+    saveChildPlanDiff.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505', status: 409 }));
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new child' }));
+    await fillForm('Alex');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(screen.getByText(SAVE_MESSAGES.generic)).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+
+  it('a share link: after a partial import, Close then "Save as a new child" offers Try again for the same child', async () => {
+    signedIn([sam]);
+    createChildFromPlan.mockReset();
+    createChildFromPlan.mockRejectedValue(partialError());
+    saveChildPlanDiff.mockReset();
+    history.replaceState(null, '', '/planner#s=geom-h|||');
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a new child' }));
+    await fillForm('Alex');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a new child' }));
+    expect(screen.queryByLabelText(/Name or nickname/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(createChildFromPlan).toHaveBeenCalledTimes(1);
+    expect(saveChildPlanDiff).toHaveBeenCalledWith('c2', expect.anything());
     expect(showNewChild).toHaveBeenCalledWith('c2');
   });
 
