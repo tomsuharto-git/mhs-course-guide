@@ -23,8 +23,14 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${origin}${next}`);
       }
       console.error('ensure_family failed after sign-in', familyError.message);
-      // Don't leave them signed in without a family: clear the session cookies we just set.
-      await supabase.auth.signOut();
+      // Don't leave them signed in without a family. Local scope clears the cookies before
+      // any network call (global scope bails out on a failed revoke and keeps them), and
+      // nothing here may stop the redirect to the error page.
+      try {
+        await supabase.auth.signOut({ scope: 'local' });
+      } catch (signOutError) {
+        console.error('signOut after failed ensure_family threw', signOutError);
+      }
     } else {
       console.error('exchangeCodeForSession failed', error.message);
     }

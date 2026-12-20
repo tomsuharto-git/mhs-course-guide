@@ -55,6 +55,11 @@ describe('safeNextPath', () => {
     }
   });
 
+  it('rejects overly long input', () => {
+    expect(safeNextPath('/' + 'a'.repeat(2047))).toBe('/' + 'a'.repeat(2047));
+    expect(safeNextPath('/' + 'a'.repeat(2048))).toBe('/account');
+  });
+
   it('uses the given fallback', () => {
     expect(safeNextPath('//x', '/')).toBe('/');
     expect(safeNextPath('/.//evil.com', '/')).toBe('/');
