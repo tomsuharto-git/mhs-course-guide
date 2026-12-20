@@ -178,6 +178,56 @@ describe('enrollments: own family', () => {
     expect(await rowsFor(childA)).toHaveLength(0);
   });
 
+  it('a malformed p_upserts fails the save before any remove runs', async () => {
+    const e = enrollment();
+    expect((await save(A.client, childA, [e])).error).toBeNull();
+    const malformed: unknown[] = [{}, { 0: enrollment() }, 'x', 42, true, JSON.stringify([enrollment()])];
+    for (const bad of malformed) {
+      const res = await A.client.rpc('save_enrollments', {
+        p_child: childA,
+        p_removes: [e.id],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        p_upserts: bad as any,
+      });
+      expect(res.error?.code, JSON.stringify(bad)).toBe('22023');
+      expect((await rowsFor(childA)).map((r) => r.id), JSON.stringify(bad)).toEqual([e.id]);
+    }
+    // null and [] are still valid: a pure remove.
+    const res = await A.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [e.id],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      p_upserts: null as any,
+    });
+    expect(res.error).toBeNull();
+    expect(await rowsFor(childA)).toHaveLength(0);
+  });
+
+  it('an existing id cannot switch to a different course', async () => {
+    const catalog = enrollment({ course_id: 'eng-1', name: 'English I' });
+    const custom = enrollment({ course_id: null, name: 'Robotics club' });
+    expect((await save(A.client, childA, [catalog, custom])).error).toBeNull();
+
+    const swaps: Upsert[] = [
+      { ...catalog, course_id: 'eng-2', name: 'English II' },
+      { ...catalog, course_id: null, name: 'English II' },
+      { ...custom, course_id: 'eng-2', name: 'English II' },
+    ];
+    for (const swap of swaps) {
+      const res = await save(A.client, childA, [swap]);
+      expect(res.error?.code, JSON.stringify(swap)).toBe('22023');
+      expect(res.error?.message).toContain('cannot change course');
+    }
+    const rows = await rowsFor(childA);
+    expect(rows.find((r) => r.id === catalog.id)).toMatchObject({ course_id: 'eng-1', name: 'English I' });
+    expect(rows.find((r) => r.id === custom.id)).toMatchObject({ course_id: null, name: 'Robotics club' });
+
+    // Removing the id in the same call and re-adding it as a new course is allowed.
+    const reAdd = await save(A.client, childA, [{ ...catalog, course_id: 'eng-2', name: 'English II' }], [catalog.id]);
+    expect(reAdd.error).toBeNull();
+    expect((await rowsFor(childA)).find((r) => r.id === catalog.id)).toMatchObject({ course_id: 'eng-2' });
+  });
+
   it('retrying the same save is idempotent', async () => {
     const batch = [enrollment({ course_id: 'a' }), enrollment({ course_id: 'b' }), enrollment()];
     expect((await save(A.client, childA, batch)).error).toBeNull();
@@ -345,6 +395,13 @@ describe('enrollments: limits and cascade', () => {
     const direct = await A.client.from('enrollments').insert({ ...enrollment(), child_id: childA });
     expect(direct.error?.code).toBe('P0001');
     expect(await rowsFor(childA)).toHaveLength(60);
+  });
+
+  it('one save of 61 new rows is refused as a whole', async () => {
+    const sixtyOne = Array.from({ length: 61 }, (_, i) => enrollment({ position: i }));
+    const res = await save(A.client, childA, sixtyOne);
+    expect(res.error?.code).toBe('P0001');
+    expect(await rowsFor(childA)).toHaveLength(0);
   });
 
   it('the 60 cap holds when saves race', async () => {

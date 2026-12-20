@@ -20,7 +20,7 @@ grant usage on schema private to authenticated, service_role;
 -- Moving a function keeps its OID, so every policy that calls it (families,
 -- family_members, children, and the four child-photos storage policies) now calls
 -- private.* without being recreated: policies store the function by OID, not by name.
--- The DO block at the end of this file proves it. Function *bodies* look names up at run
+-- The DO block at the end of this file checks it. Function *bodies* look names up at run
 -- time, so children_enforce_limit is redefined below.
 alter function public.is_family_parent(uuid) set schema private;
 alter function public.can_access_child(uuid) set schema private;
@@ -72,6 +72,7 @@ create table public.enrollments (
   confirmed boolean not null default false,
   level_override text null
     check (level_override in ('academic', 'honors', 'high-honors', 'ap', 'resource')),
+  -- Set by the trigger from auth.uid(). Service-role inserts (no auth.uid()) must supply it.
   updated_by uuid not null default auth.uid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -171,14 +172,37 @@ begin
     raise exception 'save_enrollments: no access to this child' using errcode = '42501';
   end if;
 
+  -- Validate before deleting anything: a malformed payload (an object, a scalar, a
+  -- double-encoded string) must fail the whole save, not turn a remove-plus-upsert into a
+  -- silent loss of the row.
+  if p_upserts is not null and jsonb_typeof(p_upserts) <> 'array' then
+    raise exception 'save_enrollments: p_upserts must be a JSON array or null'
+      using errcode = '22023';
+  end if;
+
   delete from public.enrollments
   where child_id = p_child
     and id = any(coalesce(p_removes, '{}'::uuid[]));
 
-  if p_upserts is null or jsonb_typeof(p_upserts) <> 'array' or jsonb_array_length(p_upserts) = 0 then
+  if p_upserts is null or jsonb_array_length(p_upserts) = 0 then
     return;
   end if;
   wanted := jsonb_array_length(p_upserts);
+
+  -- An existing id must keep its catalog course (course_id is not updatable). A different
+  -- course is a new enrollment with a new id; refuse the swap rather than store the new
+  -- course's name/credits/level under the old course_id. Runs after the delete, so an id
+  -- removed in this same call may come back as a fresh row.
+  if exists (
+    select 1
+    from jsonb_to_recordset(p_upserts) as x(id uuid, course_id text)
+    join public.enrollments e on e.id = x.id
+    where e.child_id = p_child
+      and e.course_id is distinct from x.course_id
+  ) then
+    raise exception 'save_enrollments: an existing enrollment cannot change course; use a new id'
+      using errcode = '22023';
+  end if;
 
   insert into public.enrollments as e
     (id, child_id, grade_level, position, course_id, name, credits, level, term, confirmed, level_override)
@@ -199,8 +223,11 @@ begin
         confirmed = excluded.confirmed,
         level_override = excluded.level_override
     -- child_id and course_id are never updated. An id that already belongs to another
-    -- child is skipped here and caught by the row count below, so it can't be claimed or moved.
-    where e.child_id = p_child;
+    -- child (invisible to the caller under RLS, so the pre-check above can't see it) is
+    -- skipped here and caught by the row count below, so it can't be claimed or moved. The
+    -- course_id condition backs up the pre-check against a concurrent writer.
+    where e.child_id = p_child
+      and e.course_id is not distinct from excluded.course_id;
 
   get diagnostics done = row_count;
   if done <> wanted then
@@ -263,11 +290,16 @@ do $$
 declare
   stale text;
 begin
+  -- pg_policies deparses calls relative to this migration's search_path (which has public,
+  -- not private). So a helper still in public would print unqualified, and one in private
+  -- prints as private.<name>. Any mention not preceded by "private." is stale.
   select string_agg(schemaname || '.' || tablename || ': ' || policyname, ', ') into stale
   from pg_policies
-  where coalesce(qual, '') || coalesce(with_check, '') ~ 'public\.(is_family_parent|can_access_child)';
+  where regexp_replace(coalesce(qual, '') || ' ' || coalesce(with_check, ''),
+                       'private\.(is_family_parent|can_access_child)', '', 'g')
+        ~ '(is_family_parent|can_access_child)';
   if stale is not null then
-    raise exception 'policies still call public helpers: %', stale;
+    raise exception 'policies still call helpers outside private: %', stale;
   end if;
 
   select string_agg(p.oid::regprocedure::text, ', ') into stale
