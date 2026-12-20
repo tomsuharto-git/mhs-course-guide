@@ -105,7 +105,8 @@ const noCompletedYears = () => false;
 export interface UseChildPlanOptions {
   /**
    * True for a grade the child has finished. The wizard's batch edits (pathways, grade
-   * choices, clearing a department) never remove its courses. Keep it stable (useCallback).
+   * choices, clearing a department) and Start over never remove its courses. Keep it
+   * stable (useCallback).
    */
   completedYear?: (grade: number) => boolean;
 }
@@ -510,9 +511,10 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     sync.edit((s) => withPlan(s, clearGradeOf(s.plan, grade, keepConfirmed(s))));
   }, [sync]);
 
+  /** Start over / Clear all: Confirmed courses and a Completed year's courses stay. */
   const clearAll = useCallback(() => {
-    sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepConfirmed(s))));
-  }, [sync]);
+    sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepConfirmedOrCompleted(s, completedYear))));
+  }, [sync, completedYear]);
 
   /**
    * The wizard's edits. False if refused for the enrollment limit (nothing in the batch is

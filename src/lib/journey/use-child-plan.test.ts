@@ -208,6 +208,20 @@ describe('useChildPlan Confirmed entries', () => {
     expect(result.current.plan[9]).toEqual([]);
   });
 
+  it("Start over (clearAll) keeps a Completed year's courses and Confirmed ones", async () => {
+    const child = newChild();
+    db.rows.set(child, [
+      row(child, { grade_level: 9, course_id: 'geom-h', position: 0 }),
+      row(child, { grade_level: 10, course_id: 'alg-2-h', position: 0 }),
+      row(child, { grade_level: 11, course_id: 'precalc-h', position: 0, confirmed: true }),
+    ]);
+    const completedYear = (g: number) => g === 9;
+    const { result } = renderHook(() => useChildPlan(child, { completedYear }));
+    await settle();
+    act(() => result.current.clearAll());
+    expect(result.current.plan).toEqual({ 9: ['geom-h'], 10: [], 11: ['precalc-h'], 12: [] });
+  });
+
   it('setConfirmed sends one upsert; a custom course gets a custom: key and a lookup entry', async () => {
     const child = newChild();
     const r = row(child, { course_id: 'geom-h' });
