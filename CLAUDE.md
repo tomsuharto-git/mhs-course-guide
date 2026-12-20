@@ -98,10 +98,19 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 
 ## How the planner stores data
 
-- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`.
-- Only the plan is saved. The wizard's choices (which pathway was picked) are not, so a return visit reopens at step 1.
-- Share links put the plan in the URL hash as course **codes**: `/planner#p=CODE,CODE|…|…|…` (grades 9–12, `|`-separated). Legacy `#plan=<base64>` still parses. Because links use codes, every course code must be unique (`1108` is currently shared by Journalism I and Philosophy & Composition).
-- Opening a share link currently replaces the visitor's saved plan. See the spec below.
+Signed out (and always in production today):
+
+- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan is saved; the wizard's pathway picks are not, so a return visit reopens at step 1.
+- Share links carry course **ids**: `/planner#s=id,id|…|…|…` (grades 9–12). Older `#p=CODE…` and `#plan=<base64>` links still open; code `1108` (Journalism I and Philosophy & Composition share it in the PDF) asks which course was meant.
+- Opening a link saves nothing. It shows the shared plan read-only with Discard / Save to this device (which asks before replacing a plan) and clears the hash.
+
+Signed in (Plan 3), each child's plan lives in the database, not the browser:
+
+- Table `enrollments` (migration `20261221000001`): one row per course per child, with a snapshot of name, credits, level, term, department and `fulfills`, so a finished year's credits and GPA don't change when the catalog does. Custom courses have no `course_id` (key `custom:<uuid>`). Max 60 per child.
+- Writes go only through `save_enrollments(p_child_id, p_upserts, p_deletes, p_moves)`. Client-made ids make retries safe; `p_moves` changes position only, so a stale tab can't undo another parent's edit. Access helpers live in schema `private` (not exposed by the API).
+- Client: `src/lib/accounts/enrollments.ts` (load, diff, save, error wording), `src/lib/journey/use-child-plan.ts` (`useChildPlan`: optimistic edits, retry, "Saved / Not saved — retrying / failed" status, leave-page warning), `src/lib/accounts/active-child.ts` (active child per user, localStorage `mhs-active-child:<userId>`). The signed-in planner is `AccountPlanner` → `ChildPlanner` → `PlannerCore`, loaded with `next/dynamic`.
+- Year states come from the child's Class of: Completed / In progress / Planning, rolling over July 1 (New Jersey time). Autofill, pathway swaps, Clear all and Start over never remove Confirmed courses or anything in a Completed year.
+- A device plan or a shared link can be brought in as a **new** child; neither ever replaces an existing child's plan or touches `mhs-journey-plan`.
 
 Credit rules in code: 35 cr = a full year (7 periods × 5 cr). Year warnings: below 35 (grades 9–11) or 30 (grade 12), heavy above 32.5, overloaded above 37.5.
 
