@@ -22,11 +22,17 @@ function readEnv(): Env {
   if (!url || !anonKey || !serviceKey) {
     throw new Error('Local Supabase stack not running. Start it with `supabase start`.');
   }
-  if (!/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url)) {
+  if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) {
     throw new Error(`Refusing to run access tests against a non-local URL: ${url}`);
   }
   cached = { url, anonKey, serviceKey };
   return cached;
+}
+
+/** A client with only the anon key and no session. */
+export function anonClient(): TestClient {
+  const { url, anonKey } = readEnv();
+  return createClient<Database>(url, anonKey, opts);
 }
 
 export type TestClient = SupabaseClient<Database>;

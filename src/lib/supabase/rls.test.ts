@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   JPEG,
+  anonClient,
   cleanupFamilies,
   cleanupTestUsers,
   createTestUser,
@@ -54,25 +55,26 @@ afterAll(async () => {
 
 describe('ensure_family', () => {
   it('creates one family per user, even in parallel', async () => {
-    const { client, userId } = await createTestUser(uniqueEmail('par'));
-    const [r1, r2] = await Promise.all([client.rpc('ensure_family'), client.rpc('ensure_family')]);
-    expect(r1.error).toBeNull();
-    expect(r2.error).toBeNull();
-    expect(r1.data).toBeTruthy();
-    expect(r1.data).toBe(r2.data);
-    families.push(r1.data as string);
-    const { data } = await serviceClient().from('family_members').select('family_id').eq('user_id', userId);
-    expect(data).toHaveLength(1);
-    const fams = await client.from('families').select('id');
-    expect(fams.data).toHaveLength(1);
+    for (let round = 0; round < 4; round++) {
+      const { client, userId } = await createTestUser(uniqueEmail('par'));
+      const results = await Promise.all([client.rpc('ensure_family'), client.rpc('ensure_family')]);
+      for (const r of results) if (r.data) families.push(r.data);
+      expect(results[0].error).toBeNull();
+      expect(results[1].error).toBeNull();
+      expect(results[0].data).toBeTruthy();
+      expect(results[0].data).toBe(results[1].data);
+      const { data } = await serviceClient().from('family_members').select('family_id').eq('user_id', userId);
+      expect(data).toHaveLength(1);
+      const fams = await client.from('families').select('id');
+      expect(fams.data).toHaveLength(1);
+    }
   });
 
-  it('is refused for anonymous callers', async () => {
-    const { createClient } = await import('@supabase/supabase-js');
-    const url = (serviceClient() as unknown as { supabaseUrl: string }).supabaseUrl;
-    const anon = createClient(url, 'invalid-anon-key');
-    const { error } = await anon.rpc('ensure_family');
+  it('is refused by the database for a caller with no session', async () => {
+    // Real anon key, no sign-in: the gateway lets it through, so the refusal comes from the function.
+    const { error } = await anonClient().rpc('ensure_family');
     expect(error).not.toBeNull();
+    expect(error?.code).toBe('42501');
   });
 });
 
@@ -110,13 +112,16 @@ describe('children access', () => {
 
   it('rejects out-of-range class_of and bad names', async () => {
     const bad1 = await A.client.from('children').insert({ family_id: A.familyId, display_name: 'X', class_of: 2025 });
-    expect(bad1.error).not.toBeNull();
+    expect(bad1.error?.code).toBe('23514');
+    expect(bad1.error?.message).toMatch(/class_of/);
     const bad2 = await A.client.from('children').insert({ family_id: A.familyId, display_name: '', class_of: 2030 });
-    expect(bad2.error).not.toBeNull();
+    expect(bad2.error?.code).toBe('23514');
+    expect(bad2.error?.message).toMatch(/display_name/);
     const bad3 = await A.client
       .from('children')
       .insert({ family_id: A.familyId, display_name: 'x'.repeat(41), class_of: 2030 });
-    expect(bad3.error).not.toBeNull();
+    expect(bad3.error?.code).toBe('23514');
+    expect(bad3.error?.message).toMatch(/display_name/);
   });
 
   it('parent cannot write into another family', async () => {
@@ -124,7 +129,9 @@ describe('children access', () => {
     const ins = await B.client
       .from('children')
       .insert({ family_id: A.familyId, display_name: 'Intruder', class_of: 2030 });
-    expect(ins.error).not.toBeNull();
+    expect(ins.error?.code).toBe('42501');
+    const planted = await serviceClient().from('children').select('id').eq('display_name', 'Intruder');
+    expect(planted.data).toHaveLength(0);
 
     const upd = await B.client.from('children').update({ display_name: 'Hacked' }).eq('id', child.id).select();
     expect(upd.data ?? []).toHaveLength(0);
@@ -168,9 +175,13 @@ describe('children access', () => {
     const child = await addChild(A.client, A.familyId, 'Mover');
     const { error } = await A.client.from('children').update({ family_id: B.familyId } as never).eq('id', child.id);
     expect(error).not.toBeNull();
+    const after = await serviceClient().from('children').select('family_id').eq('id', child.id).single();
+    expect(after.data?.family_id).toBe(A.familyId);
     // Even the service role can't move it (trigger).
     const svc = await serviceClient().from('children').update({ family_id: B.familyId }).eq('id', child.id);
     expect(svc.error).not.toBeNull();
+    const row = await serviceClient().from('children').select('family_id').eq('id', child.id).single();
+    expect(row.data?.family_id).toBe(A.familyId);
   });
 
   it('photo_path must match {family_id}/{child_id}.jpg', async () => {
@@ -223,7 +234,7 @@ describe('student access', () => {
     const ins = await student
       .from('children')
       .insert({ family_id: A.familyId, display_name: 'Student made', class_of: 2030 });
-    expect(ins.error).not.toBeNull();
+    expect(ins.error?.code).toBe('42501');
 
     const mems = await student.from('family_members').select('user_id,role,child_id');
     expect(mems.data).toHaveLength(1);
@@ -235,56 +246,81 @@ describe('student access', () => {
 
   it('cannot be linked to a child in a different family', async () => {
     const childOfB = await addChild(B.client, B.familyId, 'B kid');
-    await expect(seedStudent(A.familyId, childOfB.id)).rejects.toThrow();
+    await expect(seedStudent(A.familyId, childOfB.id)).rejects.toThrow(/family_members_child_same_family_fkey/);
   });
 
   it('cannot call ensure_family to escape into a second family', async () => {
     const x = await addChild(A.client, A.familyId, 'Escape');
     const student = await seedStudent(A.familyId, x.id);
+    const before = await serviceClient().from('families').select('*', { count: 'exact', head: true });
     const { data, error } = await student.rpc('ensure_family');
     expect(error).toBeNull();
     expect(data).toBe(A.familyId);
+    const svc = serviceClient();
+    const members = await svc.from('family_members').select('family_id,role').eq('user_id', (await student.auth.getUser()).data.user!.id);
+    expect(members.data).toEqual([{ family_id: A.familyId, role: 'student' }]);
+    const after = await svc.from('families').select('*', { count: 'exact', head: true });
+    expect(after.count).toBe(before.count);
   });
 });
 
 describe('photos', () => {
   const path = (f: string, c: string) => `${f}/${c}.jpg`;
 
-  it('are family-only', async () => {
-    const x = await addChild(A.client, A.familyId, 'Photo');
+  async function photoFixture(label: string) {
+    const x = await addChild(A.client, A.familyId, label);
     const p = path(A.familyId, x.id);
-
     const up = await A.client.storage.from(BUCKET).upload(p, JPEG, { contentType: 'image/jpeg' });
     expect(up.error).toBeNull();
+    return { x, p };
+  }
 
-    const bRead = await B.client.storage.from(BUCKET).download(p);
-    expect(bRead.error).not.toBeNull();
+  it('the owning parent can read their photo', async () => {
+    const { p } = await photoFixture('Photo read');
+    expect((await A.client.storage.from(BUCKET).download(p)).error).toBeNull();
+  });
+
+  it('another family cannot read the photo', async () => {
+    const { p } = await photoFixture('Photo B read');
+    expect((await B.client.storage.from(BUCKET).download(p)).error).not.toBeNull();
+  });
+
+  it('another family cannot upload, overwrite or delete it', async () => {
+    const { p } = await photoFixture('Photo B write');
     const bWrite = await B.client.storage.from(BUCKET).upload(p, JPEG, { contentType: 'image/jpeg', upsert: true });
     expect(bWrite.error).not.toBeNull();
-    const bOverwrite = await B.client.storage.from(BUCKET).update(p, JPEG, { contentType: 'image/jpeg' });
-    expect(bOverwrite.error).not.toBeNull();
-    const bDelete = await B.client.storage.from(BUCKET).remove([p]);
-    expect(bDelete.data ?? []).toHaveLength(0);
+    expect(String((bWrite.error as { statusCode?: string }).statusCode)).toMatch(/^(400|403)$/);
+    expect((await B.client.storage.from(BUCKET).update(p, JPEG, { contentType: 'image/jpeg' })).error).not.toBeNull();
+    const del = await B.client.storage.from(BUCKET).remove([p]);
+    expect(del.data ?? []).toHaveLength(0);
+    expect((await A.client.storage.from(BUCKET).download(p)).error).toBeNull(); // still there
+  });
 
-    const aRead = await A.client.storage.from(BUCKET).download(p);
-    expect(aRead.error).toBeNull();
-
-    const strayId = randomUUID();
-    const stray = await A.client.storage
+  it('a parent cannot upload under a child id that does not exist', async () => {
+    const { error } = await A.client.storage
       .from(BUCKET)
-      .upload(path(A.familyId, strayId), JPEG, { contentType: 'image/jpeg' });
-    expect(stray.error).not.toBeNull();
+      .upload(path(A.familyId, randomUUID()), JPEG, { contentType: 'image/jpeg' });
+    expect(error).not.toBeNull();
+  });
 
+  it('a linked student can read their own photo but not write, overwrite or delete it', async () => {
+    const { x, p } = await photoFixture('Student photo');
     const student = await seedStudent(A.familyId, x.id);
-    const sRead = await student.storage.from(BUCKET).download(p);
-    expect(sRead.error).toBeNull();
-    const sWrite = await student.storage.from(BUCKET).upload(p, JPEG, { contentType: 'image/jpeg', upsert: true });
-    expect(sWrite.error).not.toBeNull();
+    expect((await student.storage.from(BUCKET).download(p)).error).toBeNull();
+    expect((await student.storage.from(BUCKET).upload(p, JPEG, { contentType: 'image/jpeg', upsert: true })).error).not.toBeNull();
+    expect((await student.storage.from(BUCKET).update(p, JPEG, { contentType: 'image/jpeg' })).error).not.toBeNull();
+    const del = await student.storage.from(BUCKET).remove([p]);
+    expect(del.data ?? []).toHaveLength(0);
+    expect((await A.client.storage.from(BUCKET).download(p)).error).toBeNull(); // still there
+  });
 
-    const sibling = await addChild(A.client, A.familyId, 'Sibling photo');
-    await A.client.storage.from(BUCKET).upload(path(A.familyId, sibling.id), JPEG, { contentType: 'image/jpeg' });
-    const sSib = await student.storage.from(BUCKET).download(path(A.familyId, sibling.id));
-    expect(sSib.error).not.toBeNull();
+  it('a linked student cannot read a sibling\'s photo', async () => {
+    const { x } = await photoFixture('Student own');
+    const sibling = await photoFixture('Sibling');
+    // Prove the sibling photo exists and is readable by the parent before testing the student.
+    expect((await A.client.storage.from(BUCKET).download(sibling.p)).error).toBeNull();
+    const student = await seedStudent(A.familyId, x.id);
+    expect((await student.storage.from(BUCKET).download(sibling.p)).error).not.toBeNull();
   });
 
   it('parent can replace and delete their own photo through the API', async () => {
