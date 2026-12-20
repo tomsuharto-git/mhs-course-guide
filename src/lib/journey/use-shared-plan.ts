@@ -7,6 +7,7 @@ import { decodeShareHash, type SharedPlan } from './share-link';
  * Reads a share link from the URL hash (on mount and on hashchange) and holds it
  * in memory. It never touches localStorage: the visitor decides what to do with it.
  */
+// TODO(ui): A share hash that fails to decode is ignored silently; tell the visitor the link looks incomplete.
 export function useSharedPlan(): { shared: SharedPlan | null; sharedKey: number; dismiss: () => void } {
   const [shared, setShared] = useState<SharedPlan | null>(null);
   const [sharedKey, setSharedKey] = useState(0);

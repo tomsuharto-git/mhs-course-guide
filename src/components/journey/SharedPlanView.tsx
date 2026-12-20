@@ -64,6 +64,9 @@ function AmbiguousPicker({
   );
 }
 
+// TODO(ui): Move focus into the replace confirm when it opens, and add aria-describedby.
+// TODO(ui): Label each ambiguous-course picker as a group for screen readers.
+// TODO(ui): Say why "Save to this device" is disabled (pick a course, or nothing to save).
 export function SharedPlanView({
   shared,
   devicePlanIsEmpty,
