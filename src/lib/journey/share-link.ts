@@ -21,10 +21,16 @@ export function encodeShareHash(plan: CoursePlan): string {
   return '#s=' + GRADES.map((g) => (plan[g] ?? []).filter((id) => knownIds.has(id)).join(',')).join('|');
 }
 
-function splitGrades(body: string): string[][] | null {
+function splitGrades(rawBody: string): string[][] | null {
+  let body = rawBody;
+  try {
+    body = decodeURIComponent(rawBody);
+  } catch {
+    // keep the raw body
+  }
   const parts = body.split('|');
   if (parts.length !== 4) return null;
-  return parts.map((p) => p.split(',').filter(Boolean));
+  return parts.map((p) => [...new Set(p.split(',').filter(Boolean))]);
 }
 
 export function decodeShareHash(hash: string): SharedPlan | null {
@@ -71,8 +77,9 @@ export function decodeShareHash(hash: string): SharedPlan | null {
       for (const g of GRADES) {
         const ids: unknown[] = Array.isArray(parsed[g]) ? parsed[g] : [];
         for (const id of ids) {
-          if (typeof id === 'string' && knownIds.has(id)) plan[g].push(id);
-          else unknownCount++;
+          if (typeof id === 'string' && knownIds.has(id)) {
+            if (!plan[g].includes(id)) plan[g].push(id);
+          } else unknownCount++;
         }
       }
       return { plan, ambiguous: [], unknownCount };
@@ -117,4 +124,9 @@ export function joinWithOr(names: string[]): string {
 
 export function isPlanEmpty(plan: CoursePlan): boolean {
   return GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
+}
+
+/** Save needs every ambiguous course picked and at least one course to save. */
+export function canSaveShared(shared: SharedPlan, choices: Record<string, string>): boolean {
+  return allAmbiguousResolved(shared, choices) && !isPlanEmpty(resolveAmbiguous(shared, choices));
 }

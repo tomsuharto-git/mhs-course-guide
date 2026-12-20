@@ -58,6 +58,18 @@ describe('useSharedPlan', () => {
     expect(result.current.shared?.plan[9]).toEqual(['geom-h']);
   });
 
+  it('gives each opened link a new key', () => {
+    const { result } = renderHook(() => useSharedPlan());
+    const open = (hash: string) => act(() => {
+      location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    open('#s=geom-h|||');
+    const first = result.current.sharedKey;
+    open('#s=eng-10-h|||');
+    expect(result.current.sharedKey).not.toBe(first);
+  });
+
   it('dismiss clears shared', () => {
     location.hash = '#s=eng-10-h|||';
     const { result } = renderHook(() => useSharedPlan());

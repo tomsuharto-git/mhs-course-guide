@@ -14,7 +14,7 @@ import { WizardContent } from './WizardContent';
 
 export function PlannerWizard() {
   const { plan, loaded, addCourse, removeCourse, clearAll, batchUpdate, replacePlan, shareUrl } = usePlan();
-  const { shared, dismiss } = useSharedPlan();
+  const { shared, sharedKey, dismiss } = useSharedPlan();
   const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD_STATE);
 
   const goToStep = useCallback((step: number) => {
@@ -132,6 +132,7 @@ export function PlannerWizard() {
   const handleSaveShared = useCallback(
     (next: CoursePlan) => {
       replacePlan(next);
+      setWizard(INITIAL_WIZARD_STATE);
       dismiss();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -170,6 +171,7 @@ export function PlannerWizard() {
   if (shared) {
     return (
       <SharedPlanView
+        key={sharedKey}
         shared={shared}
         devicePlanIsEmpty={isPlanEmpty(plan)}
         onDiscard={dismiss}

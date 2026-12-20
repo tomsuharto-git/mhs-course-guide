@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allAmbiguousResolved,
+  canSaveShared,
   decodeShareHash,
   encodeShareHash,
   isPlanEmpty,
@@ -38,6 +39,27 @@ describe('share-link codec', () => {
     expect(resolveAmbiguous(s, { '10:1108': 'journalism-1' })[10]).toEqual(['journalism-1']);
   });
 
+  it('dedupes repeated ids per grade in every format', () => {
+    expect(decodeShareHash('#s=geom-h,geom-h|||')!.plan[9]).toEqual(['geom-h']);
+    expect(decodeShareHash('#p=1001H,1001H|||')!.plan[9]).toEqual(['world-lit-h']);
+    const legacy = '#plan=' + btoa(JSON.stringify({ 9: ['geom-h', 'geom-h'], 10: [], 11: [], 12: [] }));
+    expect(decodeShareHash(legacy)!.plan[9]).toEqual(['geom-h']);
+  });
+
+  it('dedupes repeated ambiguous codes per grade', () => {
+    expect(decodeShareHash('#p=|1108,1108||')!.ambiguous).toHaveLength(1);
+  });
+
+  it('opens links whose separators were percent-encoded', () => {
+    const s = decodeShareHash('#s=geom-h%7Ceng-10-h%7C%7C')!;
+    expect(s.plan[9]).toEqual(['geom-h']);
+    expect(s.plan[10]).toEqual(['eng-10-h']);
+  });
+
+  it('falls back to the raw body on malformed percent-encoding', () => {
+    expect(decodeShareHash('#s=geom-h|%E0%A4%A||')!.plan[9]).toEqual(['geom-h']);
+  });
+
   it('reads legacy #plan= base64', () => {
     const b64 = btoa(JSON.stringify(plan));
     expect(decodeShareHash('#plan=' + b64)!.plan).toEqual(plan);
@@ -68,6 +90,14 @@ describe('shared-plan save gating', () => {
 
   it('allows save straight away when nothing is ambiguous', () => {
     expect(allAmbiguousResolved(decodeShareHash('#s=geom-h|||')!, {})).toBe(true);
+  });
+
+  it('blocks save when the resolved plan is empty', () => {
+    const onlyUnknown = decodeShareHash('#s=nope-1|||')!;
+    expect(canSaveShared(onlyUnknown, {})).toBe(false);
+    const leftOut = decodeShareHash('#p=|1108||')!;
+    expect(canSaveShared(leftOut, { '10:1108': LEAVE_OUT })).toBe(false);
+    expect(canSaveShared(decodeShareHash('#s=geom-h|||')!, {})).toBe(true);
   });
 
   it('joins names with "or"', () => {

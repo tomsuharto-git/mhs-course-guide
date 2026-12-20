@@ -7,8 +7,9 @@ import { decodeShareHash, type SharedPlan } from './share-link';
  * Reads a share link from the URL hash (on mount and on hashchange) and holds it
  * in memory. It never touches localStorage: the visitor decides what to do with it.
  */
-export function useSharedPlan(): { shared: SharedPlan | null; dismiss: () => void } {
+export function useSharedPlan(): { shared: SharedPlan | null; sharedKey: number; dismiss: () => void } {
   const [shared, setShared] = useState<SharedPlan | null>(null);
+  const [sharedKey, setSharedKey] = useState(0);
 
   useEffect(() => {
     const read = () => {
@@ -17,6 +18,7 @@ export function useSharedPlan(): { shared: SharedPlan | null; dismiss: () => voi
       const decoded = decodeShareHash(hash);
       if (decoded) {
         setShared(decoded);
+        setSharedKey((k) => k + 1);
         history.replaceState(null, '', window.location.pathname);
       }
     };
@@ -27,5 +29,5 @@ export function useSharedPlan(): { shared: SharedPlan | null; dismiss: () => voi
 
   const dismiss = useCallback(() => setShared(null), []);
 
-  return { shared, dismiss };
+  return { shared, sharedKey, dismiss };
 }

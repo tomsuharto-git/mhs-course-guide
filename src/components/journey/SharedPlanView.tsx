@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { getCourseById } from '@/data/courses';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import {
-  allAmbiguousResolved,
+  canSaveShared,
   ambiguousKey,
   joinWithOr,
   LEAVE_OUT,
@@ -80,7 +80,7 @@ export function SharedPlanView({
 
   // Show picks in the columns as they're made, so the parent sees what will be saved
   const preview = resolveAmbiguous(shared, choices);
-  const canSave = allAmbiguousResolved(shared, choices);
+  const canSave = canSaveShared(shared, choices);
 
   const handleSave = () => {
     if (!canSave) return;
