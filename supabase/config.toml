@@ -165,7 +165,7 @@ site_url = "http://localhost:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://127.0.0.1:3000/auth/callback"]
+additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://127.0.0.1:3000/auth/callback", "http://localhost:3100/auth/callback", "http://127.0.0.1:3100/auth/callback"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -330,13 +330,15 @@ max_frequency = "5s"
 # Use an external OAuth provider. The full list of providers are: `apple`, `azure`, `bitbucket`,
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
-# Google sign-in (Plan 2, later task). Disabled locally for now; email/password above is what
-# local dev and tests use. Never commit the secret: it is read from the environment.
-# [auth.external.google]
-# enabled = false
-# client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
-# secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
-# skip_nonce_check = true
+# Google sign-in. Never commit the secret: both values are read from the environment.
+# They live in 1Password (Automation vault, item "env: mhs-course-guide (.env.local)");
+# start the stack with them injected, see CLAUDE.md "Accounts, locally". Email/password
+# above stays on for tests and dev sign-in (local only, never cloud).
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = false
 
 [auth.external.apple]
 enabled = false

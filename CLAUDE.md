@@ -36,6 +36,27 @@ op run --env-file=.env.local.tpl -- npm run dev
 
 A plaintext `.env.local` may exist locally (gitignored). Don't rely on it and never commit it.
 
+### Accounts, locally
+
+Sign-in is behind `NEXT_PUBLIC_ACCOUNTS_ENABLED` (must be exactly `true`). Unset, as in production, there is no sign-in UI and `/auth/*` and `/account` return 404. To run with accounts against the local stack, export the local URL and publishable key from `supabase status` (local defaults, never commit them), then start as usual:
+
+```sh
+eval "$(supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY)=')"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" NEXT_PUBLIC_ACCOUNTS_ENABLED=true
+op run --env-file=.env.local.tpl -- npm run dev
+```
+
+Google sign-in needs the OAuth client in the stack's environment when it starts (`supabase/config.toml` reads `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `..._SECRET`; with them empty the stack still boots but Google sign-in fails). The values live as fields of the same 1Password item. Config changes need a restart; `supabase stop` keeps the data, `db reset` does not:
+
+```sh
+supabase stop
+SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID="op://Automation/env: mhs-course-guide (.env.local)/SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID" \
+SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET="op://Automation/env: mhs-course-guide (.env.local)/SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET" \
+op run -- supabase start
+```
+
+Code: `src/lib/accounts-enabled.ts` (the flag), `src/lib/supabase/{client,server,proxy}.ts`, `src/proxy.ts` (session refresh, account routes only so catalog pages stay static), `src/app/auth/callback` (code exchange, `ensure_family`, back to `next`), `src/components/account/AccountButton.tsx` (header; reads the cookie session only, so signed-out pages make no Supabase calls).
+
 ## Pages
 
 | Route | What |

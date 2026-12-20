@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { AccountButton } from "@/components/account/AccountButton";
 
 const NAV_ITEMS = [
   { href: "/tracks", label: "Tracks" },
@@ -61,6 +62,7 @@ export function Header() {
                 </Link>
               );
             })}
+            <AccountButton />
           </nav>
 
           {/* Mobile hamburger */}
@@ -96,6 +98,7 @@ export function Header() {
                 {item.label}
               </Link>
             ))}
+            <AccountButton variant="mobile" />
           </nav>
         )}
       </div>
