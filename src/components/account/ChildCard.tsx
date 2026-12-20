@@ -12,7 +12,9 @@ type Props = {
 };
 
 export function ChildCard({ child, today, onEdit, onDeleted }: Props) {
-  const [photo, setPhoto] = useState<{ key: string; url: string | null } | null>(null);
+  // `resigned`: this URL is already a second signing, so another load failure means
+  // the photo really can't be shown and the initial takes its place.
+  const [photo, setPhoto] = useState<{ key: string; url: string | null; resigned?: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,19 @@ export function ChildCard({ child, today, onEdit, onDeleted }: Props) {
     };
   }, [child, photoKey]);
   const photoUrl = photoKey && photo?.key === photoKey ? photo.url : null;
+
+  // Signed URLs expire after an hour, so a tab left open shows a broken image. Sign
+  // once more on a load error; if that fails too, fall back to the initial.
+  const onPhotoError = () => {
+    const key = photoKey;
+    if (!key || photo?.key !== key) return;
+    const retry = !photo.resigned;
+    setPhoto({ key, url: null, resigned: true });
+    if (!retry) return;
+    childPhotoUrl(child).then((url) => {
+      setPhoto((current) => (current?.key === key ? { key, url, resigned: true } : current));
+    });
+  };
 
   // Focus into the confirm when it opens; back to Delete when it's cancelled.
   useEffect(() => {
@@ -64,7 +79,7 @@ export function ChildCard({ child, today, onEdit, onDeleted }: Props) {
           {photoUrl ? (
             // Short-lived signed URL from a private bucket; next/image can't cache it usefully.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl} alt="" className="w-full h-full object-cover" />
+            <img src={photoUrl} alt="" onError={onPhotoError} className="w-full h-full object-cover" />
           ) : (
             <span aria-hidden className="text-2xl font-[family-name:var(--font-heading)] text-mountie-blue">
               {initial}
