@@ -9,6 +9,7 @@ type Fake = {
   deleteRows: unknown[];
   updateRows: number;
   signOptions: unknown;
+  exists: boolean;
 };
 const fake: Fake = {
   calls: [],
@@ -17,6 +18,7 @@ const fake: Fake = {
   deleteRows: [],
   updateRows: 1,
   signOptions: undefined,
+  exists: true,
 };
 
 function table(name: string) {
@@ -56,6 +58,10 @@ vi.mock('@/lib/supabase/client', () => ({
         remove: (paths: string[]) => {
           fake.calls.push(`storage.remove ${paths.join(',')}`);
           return Promise.resolve(fake.removeResult);
+        },
+        exists: (path: string) => {
+          fake.calls.push(`storage.exists ${path}`);
+          return Promise.resolve({ data: fake.exists, error: null });
         },
         upload: (path: string) => {
           fake.calls.push(`storage.upload ${path}`);
@@ -97,6 +103,7 @@ beforeEach(() => {
   fake.deleteRows = [{ id: 'c1' }];
   fake.updateRows = 1;
   fake.signOptions = undefined;
+  fake.exists = true;
 });
 
 describe('childPhotoPath', () => {
@@ -125,10 +132,25 @@ describe('deleteChild', () => {
     expect(fake.calls).not.toContain('children.delete');
   });
 
-  it('does not delete the row when an expected photo was not removed (RLS refusal)', async () => {
+  it('does not delete the row when an expected photo was not removed and is still there (RLS refusal)', async () => {
     fake.removeResult = { data: [], error: null };
+    fake.exists = true;
     await expect(deleteChild('c1')).rejects.toThrow();
+    expect(fake.calls).toContain('storage.exists f1/c1.jpg');
     expect(fake.calls).not.toContain('children.delete');
+  });
+
+  it('deletes the row when the expected photo is already gone', async () => {
+    // An interrupted earlier delete, or the file removed in Studio: same empty list.
+    fake.removeResult = { data: [], error: null };
+    fake.exists = false;
+    await deleteChild('c1');
+    expect(fake.calls).toEqual([
+      'children.select',
+      'storage.remove f1/c1.jpg',
+      'storage.exists f1/c1.jpg',
+      'children.delete',
+    ]);
   });
 
   it('fails when the row is already gone', async () => {
@@ -146,8 +168,17 @@ describe('deleteChild', () => {
 describe('removeChildPhoto', () => {
   it('fails without clearing photo_path when the removal was refused', async () => {
     fake.removeResult = { data: [], error: null };
+    fake.exists = true;
     await expect(removeChildPhoto(base)).rejects.toThrow();
     expect(fake.calls).not.toContain('children.update');
+  });
+
+  it('clears photo_path when the photo is already gone', async () => {
+    fake.removeResult = { data: [], error: null };
+    fake.exists = false;
+    const child = await removeChildPhoto(base);
+    expect(fake.calls).toEqual(['storage.remove f1/c1.jpg', 'storage.exists f1/c1.jpg', 'children.update']);
+    expect(child.photo_path).toBeNull();
   });
 
   it('removes the object, then clears photo_path', async () => {

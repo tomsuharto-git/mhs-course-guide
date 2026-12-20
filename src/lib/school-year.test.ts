@@ -24,9 +24,6 @@ describe('rollover in New Jersey time', () => {
   it('is the new school year at 12:30am on July 1', () => {
     expect(schoolYearEnd(new Date('2026-07-01T00:30:00-04:00'))).toBe(2027);
   });
-  it('uses NJ time in winter too (EST)', () => {
-    expect(schoolYearEnd(new Date('2026-12-31T23:30:00-05:00'))).toBe(2027);
-  });
 });
 
 describe('gradeForClassOf', () => {

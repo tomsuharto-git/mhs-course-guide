@@ -44,16 +44,23 @@ export function childPhotoPath(child: Pick<Child, 'family_id' | 'id'>): string {
 }
 
 // Removes the child's photo object. Called even when photo_path is null: a photo can be
-// uploaded and then the row update fail, leaving a file the row doesn't mention. Storage
-// answers a refused removal with no error and an empty list, so when a photo is expected
-// an empty list is a failure.
+// uploaded and then the row update fail, leaving a file the row doesn't mention.
+// Storage answers both "refused" and "already gone" with no error and an empty list. When a
+// photo was expected, check which: already gone (an interrupted earlier delete, or removed
+// in Studio) is fine; still there means the removal was refused, so stop.
 async function removePhotoObject(
   supabase: ReturnType<typeof createClient>,
   child: Pick<Child, 'family_id' | 'id' | 'photo_path'>,
 ): Promise<void> {
-  const { data, error } = await supabase.storage.from(BUCKET).remove([childPhotoPath(child)]);
+  const path = childPhotoPath(child);
+  const bucket = supabase.storage.from(BUCKET);
+  const { data, error } = await bucket.remove([path]);
   if (error) throw error;
-  if (child.photo_path && (!data || data.length === 0)) throw new PhotoNotRemovedError();
+  if (!child.photo_path || (data && data.length > 0)) return;
+  // exists() reads with the select policy, which a parent passes while the child row is
+  // alive, so a file they can't see isn't mistaken for a missing one. Unexpected errors throw.
+  const { data: stillThere } = await bucket.exists(path);
+  if (stillThere) throw new PhotoNotRemovedError();
 }
 
 // The caller's family. ensure_family returns the existing one (it ran at sign-in) and
