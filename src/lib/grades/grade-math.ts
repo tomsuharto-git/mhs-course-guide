@@ -8,7 +8,7 @@ export const PERIODS: readonly Period[] = ['MP1', 'MP2', 'MP3', 'MP4'];
 
 export type Letter = 'A' | 'B' | 'C' | 'D' | 'F';
 
-// Only the A cutoff (90) is confirmed from the school's grade view. B, C and D are the usual scale.
+// Assumption: B 80, C 70 and D 60 are the usual scale, not confirmed. Only A at 90 is confirmed (Genesis 90.20 = A).
 export const LETTER_CUTOFFS: readonly { letter: Exclude<Letter, 'F'>; min: number }[] = [
   { letter: 'A', min: 90 },
   { letter: 'B', min: 80 },
@@ -63,6 +63,8 @@ export function finalGrade(args: {
   finalOverride: number | null;
 }): { percent: number; letter: Letter; fromGenesis: boolean } | null {
   const { grades, term, quarterPeriod, finalOverride } = args;
+  // Assumption: final = average of the whole-number MP grades, rounded half up. Inferred from
+  // Genesis examples (Art I H 97.10 / 87.50 -> 93).
   if (finalOverride !== null) {
     return { percent: finalOverride, letter: letterFor(finalOverride), fromGenesis: true };
   }
@@ -104,6 +106,7 @@ export interface GpaCourse {
 type GpaResult = { gpa: number; credits: number };
 
 export function gpaOf(courses: GpaCourse[]): GpaResult | null {
+  // Assumption: the Program of Studies doesn't say; each course counts in proportion to its credits.
   let points = 0;
   let credits = 0;
   for (const c of courses) {
