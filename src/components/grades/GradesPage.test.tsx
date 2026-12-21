@@ -5,7 +5,8 @@ import type { Child } from '@/lib/accounts/children';
 import type { ChildGrades } from '@/lib/accounts/grades';
 import { GPA_HOW, GPA_NOTE } from '@/lib/grades/grade-math';
 
-const { activeChild, childPlan, childGrades, membership, members } = vi.hoisted(() => ({
+const { membersFail, activeChild, childPlan, childGrades, membership, members } = vi.hoisted(() => ({
+  membersFail: { current: false },
   membership: { current: { userId: 'u1', familyId: 'f1', role: 'parent', childId: null } as Record<string, unknown> | null },
   members: { current: [] as Record<string, unknown>[] },
   activeChild: { current: {} as Record<string, unknown> },
@@ -20,7 +21,10 @@ vi.mock('@/lib/accounts/use-membership', () => ({
 }));
 vi.mock('@/lib/accounts/family', async (orig) => ({
   ...(await orig<typeof import('@/lib/accounts/family')>()),
-  listMembers: vi.fn(async () => members.current),
+  listMembers: vi.fn(async () => {
+    if (membersFail.current) throw new Error('down');
+    return members.current;
+  }),
 }));
 vi.mock('@/lib/accounts/children', () => ({ childPhotoUrl: vi.fn(async () => null) }));
 
@@ -67,6 +71,7 @@ afterEach(() => {
 beforeEach(() => {
   membership.current = { userId: 'u1', familyId: 'f1', role: 'parent', childId: null };
   members.current = [];
+  membersFail.current = false;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-20T12:00:00-05:00'));
   planWith(
@@ -189,5 +194,18 @@ describe('GradesPage', () => {
     });
     render(<GradesPage />);
     expect(screen.getByText('Last changed just now by you')).toBeTruthy();
+  });
+
+  it("a student whose member list failed to load still sees a parent's change as \"by a parent\"", async () => {
+    signedIn(child(2029));
+    membership.current = { userId: 'u1', familyId: 'f1', role: 'student', childId: 'c1' };
+    membersFail.current = true;
+    gradesWith({
+      grades: new Map([['e-a', { MP1: 90 }]]),
+      updatedAt: new Map([['e-a:MP1', '2026-12-20T11:59:30-05:00']]),
+      updatedBy: new Map([['e-a:MP1', 'u2']]),
+    });
+    render(<GradesPage />);
+    expect(screen.getByText('Last changed just now by a parent')).toBeTruthy();
   });
 });

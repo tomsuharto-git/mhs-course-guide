@@ -217,6 +217,11 @@ describe('changedByLabel', () => {
     expect(f.changedByLabel('u9', 'u1', [me])).toBe('by a parent');
   });
 
+  it('uses the given role when the caller is not in the list', () => {
+    expect(f.changedByLabel('u9', 'u1', [], 'student')).toBe('by a parent');
+    expect(f.changedByLabel('u9', 'u1', [], 'parent')).toBeNull();
+  });
+
   it('has no label for an unknown editor when the caller is a parent', () => {
     expect(f.changedByLabel('u9', 'u1', [member({ userId: 'u1' })])).toBeNull();
     expect(f.changedByLabel('u9', 'u1', [])).toBeNull();

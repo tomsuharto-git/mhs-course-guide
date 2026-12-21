@@ -71,9 +71,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   // Names for "Last changed … by X". If the list can't load, rows just show no names.
   const { membership } = useMembership();
   const [members, setMembers] = useState<Member[]>([]);
-  const loaded = membership !== null;
   useEffect(() => {
-    if (!loaded) return;
     let alive = true;
     listMembers().then(
       (list) => alive && setMembers(list),
@@ -82,7 +80,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     return () => {
       alive = false;
     };
-  }, [loaded]);
+  }, []);
 
   // Inputs are off while a reload the parent started runs: an edit typed then would be
   // dropped when the server's copy lands.
@@ -215,6 +213,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
           courses={y.courses}
           data={g.data!}
           me={me}
+          role={membership?.role}
           members={members}
           disabled={reloading}
           setGrade={g.setGrade}

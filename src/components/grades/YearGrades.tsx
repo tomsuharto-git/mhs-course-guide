@@ -1,6 +1,6 @@
 "use client";
 
-import { changedByLabel, type Member } from '@/lib/accounts/family';
+import { changedByLabel, type Member, type Role } from '@/lib/accounts/family';
 import type { ChildGrades, GradingFields } from '@/lib/accounts/grades';
 import { PERIODS, type Period } from '@/lib/grades/grade-math';
 import { YEAR_STATE_LABELS, type YearState } from '@/lib/journey/year-state';
@@ -34,6 +34,7 @@ export function YearGrades({
   courses,
   data,
   me,
+  role,
   members,
   disabled,
   setGrade,
@@ -45,6 +46,7 @@ export function YearGrades({
   data: ChildGrades;
   /** The signed-in user's id, and the family list (empty if it didn't load). */
   me: string;
+  role?: Role;
   members: Member[];
   disabled: boolean;
   setGrade(enrollmentId: string, period: Period, percent: number | null): void;
@@ -85,7 +87,7 @@ export function YearGrades({
                   grades={data.grades.get(c.id) ?? {}}
                   grading={data.grading.get(c.id) ?? DEFAULT_GRADING}
                   lastChanged={last?.at ?? null}
-                  changedBy={last ? changedByLabel(last.by ?? me, me, members) : null}
+                  changedBy={last ? changedByLabel(last.by ?? me, me, members, role) : null}
                   inProgress={state === 'in-progress'}
                   disabled={disabled || !known}
                   setGrade={setGrade}
