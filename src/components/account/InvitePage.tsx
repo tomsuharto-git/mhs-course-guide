@@ -123,7 +123,7 @@ function Invite({ token }: { token: string }) {
       .then((p) => {
         if (!active) return;
         // A dead link is of no further use: forget it.
-        if (REFUSED_FINAL.includes(p.status)) sessionStorage.removeItem(INVITE_TOKEN_KEY);
+        if (REFUSED_FINAL.includes(p.status) || p.status === "already_member") sessionStorage.removeItem(INVITE_TOKEN_KEY);
         setPreview(p);
       })
       .catch((err) => {
@@ -216,14 +216,16 @@ function Invite({ token }: { token: string }) {
     <div className="max-w-md">
       <h1 className={HEADING}>
         {student
-          ? `Link your login to ${preview.childName ?? "this"}'s profile`
+          ? preview.childName
+            ? `Link your login to ${preview.childName}'s profile`
+            : "Link your login to your profile"
           : preview.inviterName
             ? `Join ${preview.inviterName}'s family`
             : "Join this family"}
       </h1>
       <p className="mt-3 text-text-muted">
         {student
-          ? `You'll see your own plan, grades and GPA, and can edit them. ${preview.inviterName ?? "A parent"} and other parents in the family will see your changes.`
+          ? `You'll see your own plan, grades and GPA, and can edit them. ${preview.inviterName ? `${preview.inviterName} and other parents` : "Parents"} in the family will see your changes.`
           : "You'll see and edit the same children's plans and grades."}
       </p>
       {n > 0 ? (

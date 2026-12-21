@@ -104,6 +104,18 @@ describe('InvitePage', () => {
     expect(screen.getByRole('button', { name: 'Link my login' })).toBeTruthy();
   });
 
+  it('a student invite with no child name says "your profile"', async () => {
+    previewInvite.mockResolvedValue({ ...ok, role: 'student', childName: null });
+    await renderPage();
+    expect(screen.getByRole('heading', { name: 'Link your login to your profile' })).toBeTruthy();
+  });
+
+  it('a student invite with no inviter name says "Parents in the family"', async () => {
+    previewInvite.mockResolvedValue({ ...ok, role: 'student', childName: 'Sam', inviterName: null });
+    await renderPage();
+    expect(screen.getByText(/can edit them\. Parents in the family will see your changes\.$/)).toBeTruthy();
+  });
+
   it('says how many profiles will move when movesChildren > 0', async () => {
     previewInvite.mockResolvedValue({ ...ok, movesChildren: 2 });
     await renderPage();
@@ -151,6 +163,7 @@ describe('InvitePage', () => {
     expect(screen.getByRole('heading', { name: "You're already in this family" })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go to your family' }).getAttribute('href')).toBe('/account');
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    expect(sessionStorage.getItem(INVITE_TOKEN_KEY)).toBeNull();
   });
 
   it('Join calls acceptInvite once, clears the token and navigates by role', async () => {
