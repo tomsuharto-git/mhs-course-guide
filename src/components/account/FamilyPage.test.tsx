@@ -192,4 +192,16 @@ describe('FamilyPage your data', () => {
     await renderPage();
     expect(screen.getByRole('button', { name: 'Download my data' })).toBeTruthy();
   });
+
+  it('offers Delete my account under Your data, to parents and students', async () => {
+    listChildren.mockResolvedValue([child]);
+    for (const m of [parent, student]) {
+      asMember(m);
+      await renderPage();
+      const section = screen.getByRole('heading', { name: 'Your data' }).closest('section')!;
+      const button = screen.getByRole('button', { name: 'Delete my account' });
+      expect(section.contains(button)).toBe(true);
+      cleanup();
+    }
+  });
 });

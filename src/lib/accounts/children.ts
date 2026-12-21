@@ -48,7 +48,7 @@ export function childPhotoPath(child: Pick<Child, 'family_id' | 'id'>): string {
 // Storage answers both "refused" and "already gone" with no error and an empty list. When a
 // photo was expected, check which: already gone (an interrupted earlier delete, or removed
 // in Studio) is fine; still there means the removal was refused, so stop.
-async function removePhotoObject(
+export async function removePhotoObject(
   supabase: ReturnType<typeof createClient>,
   child: Pick<Child, 'family_id' | 'id' | 'photo_path'>,
 ): Promise<void> {

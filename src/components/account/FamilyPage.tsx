@@ -12,6 +12,7 @@ import { forgetChildGrades } from "@/lib/grades/use-child-grades";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
 import { Confirm } from "./Confirm";
+import { DeleteAccount } from "./DeleteAccount";
 import { DownloadData } from "./DownloadData";
 import { FamilyMembers } from "./FamilyMembers";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -247,6 +248,7 @@ function Family({ userId }: { userId: string }) {
             <div className="mt-3">
               <DownloadData />
             </div>
+            <DeleteAccount role={membership.role} />
           </section>
         </>
       )}
