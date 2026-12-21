@@ -98,7 +98,9 @@ describe('privacy policy', () => {
 
   test('accounts on: it names the sign-in log and keeps it no longer than the code does', () => {
     const t = text(render(PrivacyPage, 'true'));
-    expect(t).toContain('Also a log of sign-ins and sign-outs, with IP addresses, kept until your account is deleted.');
+    expect(t).toContain(
+      'Also a log of account activity, with IP addresses: when you signed up, signed in or out, and each time your session renewed while you used the site. It is kept until your account is deleted.',
+    );
   });
 
   test('accounts on: both pages show the shared accounts date', () => {

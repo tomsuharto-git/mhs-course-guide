@@ -95,8 +95,10 @@ export function PrivacyWithAccounts() {
             <li>
               <strong>Technical:</strong> when you signed in, the date you last
               used the site, and the IP address and browser of each active
-              session. Also a log of sign-ins and sign-outs, with IP addresses,
-              kept until your account is deleted.
+              session. Also a log of account activity, with IP addresses: when
+              you signed up, signed in or out, and each time your session
+              renewed while you used the site. It is kept until your account is
+              deleted.
             </li>
           </ul>
         </div>
