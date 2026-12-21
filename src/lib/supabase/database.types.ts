@@ -306,6 +306,22 @@ export type Database = {
           },
         ];
       };
+      user_activity: {
+        Row: {
+          last_active_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          last_active_at: string;
+          user_id: string;
+        };
+        Update: {
+          last_active_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

@@ -126,9 +126,9 @@ begin
   where payload ->> 'actor_id' = p_user::text
      or payload -> 'traits' ->> 'user_id' = p_user::text;
 
-  -- Cascades to sessions, identities and the invites they created. A sign-in token stays valid
-  -- for up to an hour after this, but every function and policy needs a membership, and
-  -- ensure_family can't make one for a user that doesn't exist (foreign key).
+  -- Cascades to sessions, identities, recorded activity and the invites they created. A sign-in
+  -- token stays valid for up to an hour after this, but every function and policy needs a
+  -- membership, and ensure_family can't make one for a user that doesn't exist (foreign key).
   delete from auth.users where id = p_user;
 end;
 $$;
@@ -195,8 +195,22 @@ $$;
 -- Accounts unused for four years
 -- ---------------------------------------------------------------------------
 
--- last_sign_in_at doesn't move while a session stays open, so session refreshes count too.
--- refreshed_at is a timestamp without time zone, written in UTC. Null for an unknown user.
+-- When each account was last used, recorded by the daily job. Signing out deletes the session
+-- row, and session refreshes with it, so without this someone who stayed signed in for years and
+-- then signed out would look unused. In public, not private, so that the weekly backup includes
+-- it. Clients have no access at all.
+create table public.user_activity (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  last_active_at timestamptz not null
+);
+
+alter table public.user_activity enable row level security;
+revoke all on public.user_activity from anon, authenticated, public;
+grant all on public.user_activity to service_role;
+
+-- The latest of the recorded date, sign-in, creation and session refreshes (last_sign_in_at
+-- doesn't move while a session stays open). refreshed_at is a timestamp without time zone,
+-- written in UTC. Null for an unknown user.
 create function private.last_active(p_user uuid) returns timestamptz
 language sql
 stable
@@ -204,6 +218,7 @@ security definer
 set search_path = ''
 as $$
   select greatest(u.last_sign_in_at, u.created_at,
+                  (select a.last_active_at from public.user_activity a where a.user_id = u.id),
                   (select max(greatest(s.updated_at, s.refreshed_at at time zone 'UTC'))
                    from auth.sessions s where s.user_id = u.id))
   from auth.users u
@@ -225,7 +240,8 @@ as $$
      );
 $$;
 
--- Deletes up to 100 unused accounts, the longest unused first, and returns how many went.
+-- The daily job. Records when every account was last used, then deletes up to 100 unused
+-- accounts, the longest unused first, and returns how many went.
 create function private.purge_inactive_accounts() returns int
 language plpgsql
 volatile
@@ -254,6 +270,20 @@ begin
     select user_id from public.family_members where family_id = any(fams) and role = 'student'
   ));
   perform private.lock_families(fams);
+
+  -- Record activity before deleting anything. If this fails, nothing is deleted. It comes after
+  -- the locks above because it holds every user's row until the run commits, and user locks come
+  -- before auth rows. SKIP LOCKED passes over a user who is being deleted right now, rather than
+  -- waiting and then failing on the foreign key. A stored date only ever moves forward.
+  insert into public.user_activity as a (user_id, last_active_at)
+  select seen.id, seen.at
+  from (
+    select au.id, private.last_active(au.id) as at from auth.users au for key share skip locked
+  ) as seen
+  where seen.at is not null
+  on conflict (user_id) do update
+    set last_active_at = excluded.last_active_at
+    where a.last_active_at < excluded.last_active_at;
 
   foreach u in array candidates loop
     begin
@@ -295,12 +325,14 @@ grant execute on function public.delete_account_preview() to authenticated;
 grant execute on function public.delete_account(uuid[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Check: the RPCs are open to signed-in users only, and the private functions to no client.
+-- Check: the RPCs are open to signed-in users only, and the private functions and
+-- user_activity to no client.
 -- ---------------------------------------------------------------------------
 
 do $$
 declare
   fn text;
+  client text;
 begin
   foreach fn in array array['public.delete_account_preview()', 'public.delete_account(uuid[])'] loop
     if has_function_privilege('anon', fn, 'EXECUTE') then
@@ -320,5 +352,15 @@ begin
       raise exception 'clients can execute %', fn;
     end if;
   end loop;
+
+  foreach client in array array['anon', 'authenticated'] loop
+    if has_table_privilege(client, 'public.user_activity', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+       or has_any_column_privilege(client, 'public.user_activity', 'SELECT, INSERT, UPDATE, REFERENCES') then
+      raise exception '% has access to user_activity', client;
+    end if;
+  end loop;
+  if not (select relrowsecurity from pg_class where oid = 'public.user_activity'::regclass) then
+    raise exception 'RLS is not enabled on public.user_activity';
+  end if;
 end;
 $$;

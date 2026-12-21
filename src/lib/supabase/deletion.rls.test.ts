@@ -1,5 +1,6 @@
 // Tries to break 20261224000001_account_deletion.sql: deleting an account (and the family, when
-// its last parent goes), and the daily purge of accounts unused for four years.
+// its last parent goes), and the daily job that records activity and purges accounts unused for
+// four years.
 // Needs the local stack: run `supabase start`, then `npm run test:db`.
 import { afterAll, describe, expect, test } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
@@ -50,13 +51,14 @@ function psql(sql: string): string {
   return r.stdout.trim();
 }
 
-/** Makes an account look last used `ago` (a Postgres interval): sign-in, creation and sessions. */
+/** Makes an account look last used `ago` (a Postgres interval): sign-in, creation, sessions, stored value. */
 function age(userId: string, ago: string) {
   psql(`
     update auth.users set created_at = now() - interval '${ago}', last_sign_in_at = now() - interval '${ago}'
       where id = '${userId}';
     update auth.sessions set created_at = now() - interval '${ago}', updated_at = now() - interval '${ago}',
-      refreshed_at = (now() - interval '${ago}') at time zone 'UTC' where user_id = '${userId}';`);
+      refreshed_at = (now() - interval '${ago}') at time zone 'UTC' where user_id = '${userId}';
+    update public.user_activity set last_active_at = now() - interval '${ago}' where user_id = '${userId}';`);
 }
 
 /**
@@ -80,6 +82,8 @@ async function raceOnFamilyLock<T>(familyId: string, calls: (() => PromiseLike<T
 }
 
 const purge = () => Number(psql('select private.purge_inactive_accounts()'));
+/** The stored activity date, or '' when there is none. */
+const stored = (id: string) => psql(`select last_active_at from public.user_activity where user_id = '${id}'`);
 const userExists = (id: string) => psql(`select count(*) from auth.users where id = '${id}'`) === '1';
 
 // ---------------------------------------------------------------------------
@@ -474,8 +478,9 @@ describe('purge_inactive_accounts', () => {
     expect(purge()).toBe(0);
     expect(userExists(A.userId)).toBe(true);
 
-    // refreshed_at alone is enough.
-    psql(`update auth.sessions set updated_at = now() - interval '5 years' where user_id = '${A.userId}'`);
+    // refreshed_at alone is enough (without the date that run stored).
+    psql(`delete from public.user_activity where user_id = '${A.userId}';
+          update auth.sessions set updated_at = now() - interval '5 years' where user_id = '${A.userId}'`);
     expect(purge()).toBe(0);
     expect(userExists(A.userId)).toBe(true);
   });
@@ -530,9 +535,91 @@ describe('purge_inactive_accounts', () => {
       psql(`drop trigger test_refuse_delete on public.families; drop function private.test_refuse_delete();`);
     }
     expect(userExists(next.userId)).toBe(false);
-    // The failed one is untouched, not half deleted.
+    // Everyone's activity was still recorded, and the failed one is untouched, not half deleted.
+    expect(stored(stuck.userId)).not.toBe('');
     expect(userExists(stuck.userId)).toBe(true);
     expect((await membership(stuck.userId))?.family_id).toBe(stuck.familyId);
+    // The next run tries it again.
+    expect(purge()).toBe(1);
+    expect(userExists(stuck.userId)).toBe(false);
+  });
+
+  test('activity recorded by one run survives signing out, until the stored date is four years old', async () => {
+    const A = await newParent('ac-out');
+    age(A.userId, '5 years');
+    expect((await A.client.auth.refreshSession()).error).toBeNull();
+    expect(purge()).toBe(0);
+    expect((await A.client.auth.signOut()).error).toBeNull();
+    // Nothing live shows the refresh any more.
+    expect(psql(`select count(*) from auth.sessions where user_id = '${A.userId}'`)).toBe('0');
+    expect(psql(`select greatest(last_sign_in_at, created_at) < now() - interval '4 years'
+      from auth.users where id = '${A.userId}'`)).toBe('t');
+
+    expect(purge()).toBe(0);
+    expect(userExists(A.userId)).toBe(true);
+
+    psql(`update public.user_activity set last_active_at = now() - interval '4 years 1 day' where user_id = '${A.userId}'`);
+    expect(purge()).toBe(1);
+    expect(userExists(A.userId)).toBe(false);
+  });
+
+  test('a run never lowers a stored value, and raises an older one', async () => {
+    const low = await newParent('ac-low');
+    const high = await newParent('ac-high');
+    purge();
+    age(low.userId, '5 years');
+    psql(`update public.user_activity set last_active_at = now() - interval '1 year' where user_id = '${low.userId}'`);
+    psql(`update public.user_activity set last_active_at = now() - interval '1 year' where user_id = '${high.userId}'`);
+    const before = stored(low.userId);
+
+    expect(purge()).toBe(0);
+    expect(stored(low.userId)).toBe(before);
+    expect(psql(`select last_active_at > now() - interval '1 hour' from public.user_activity
+      where user_id = '${high.userId}'`)).toBe('t');
+  });
+
+  test('a user being deleted during a run neither blocks nor fails it', async () => {
+    const A = await newParent('ac-race');
+    const other = await newParent('ac-race-o');
+    const key = `hashtext('test:${A.userId}')`;
+    const holder = spawn('psql', psqlArgs(`begin; delete from auth.users where id = '${A.userId}';
+      select pg_advisory_xact_lock(${key}); select pg_sleep(2); commit;`), psqlOpts);
+    const closed = new Promise<number | null>((resolve) => holder.on('close', resolve));
+    const deleting = () => psql(`select count(*) from pg_locks where locktype = 'advisory'
+      and objid::bigint = (${key}::bigint & 4294967295) and granted`);
+    await expect.poll(deleting, { timeout: 1500 }).toBe('1');
+
+    expect(purge()).toBe(0);
+    expect(deleting()).toBe('1'); // the run finished while the delete was still open
+    expect(stored(other.userId)).not.toBe('');
+    expect(await closed).toBe(0);
+    expect(stored(A.userId)).toBe('');
+  });
+
+  test('anon and authenticated cannot read or write user_activity', async () => {
+    const A = await newParent('ac-rls');
+    purge();
+    const before = stored(A.userId);
+    const row = { user_id: A.userId, last_active_at: new Date().toISOString() };
+    for (const client of [anonClient(), A.client]) {
+      const t = () => client.from('user_activity');
+      expect((await t().select('user_id')).error?.code).toBe('42501');
+      expect((await t().insert(row)).error?.code).toBe('42501');
+      expect((await t().update(row).eq('user_id', A.userId)).error?.code).toBe('42501');
+      expect((await t().delete().eq('user_id', A.userId)).error?.code).toBe('42501');
+    }
+    expect(before).not.toBe('');
+    expect(stored(A.userId)).toBe(before);
+  });
+
+  test('deleting an account removes its stored activity', async () => {
+    const A = await newParent('ac-del');
+    const B = await newParent('ac-del-b');
+    purge();
+    expect(stored(A.userId)).not.toBe('');
+    await mustDelete(A.client);
+    expect(stored(A.userId)).toBe('');
+    expect(stored(B.userId)).not.toBe('');
   });
 
   test('the purge job is scheduled once a day', () => {

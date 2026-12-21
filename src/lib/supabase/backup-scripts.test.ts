@@ -124,7 +124,7 @@ describe('backup and restore scripts', () => {
 
   it('a full restore succeeds with a stale grade and keeps its timestamps', async () => {
     const env = localEnv();
-    const { client } = await createTestUser(uniqueEmail('restore'));
+    const { client, userId } = await createTestUser(uniqueEmail('restore'));
     const { data: familyId } = await client.rpc('ensure_family');
     families.push(familyId!);
     const { data: child } = await client
@@ -152,6 +152,9 @@ describe('backup and restore scripts', () => {
     const stamp = `select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || ' ' || updated_by || ' ' || percent
                    from public.grades where enrollment_id = '${id}' and period = 'MP2'`;
     const before = psql(env.DB_URL, stamp);
+    // Sessions aren't backed up, so the stored date is what keeps a restored account from the purge.
+    const activity = `select last_active_at at time zone 'utc' from public.user_activity where user_id = '${userId}'`;
+    psql(env.DB_URL, `insert into public.user_activity values ('${userId}', '2026-05-04 03:02:01+00')`);
     expect(before).not.toBe('');
 
     const base = { NODE_ENV: 'test' as const, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', PGSSLMODE: 'prefer' };
@@ -196,6 +199,7 @@ describe('backup and restore scripts', () => {
     });
     expect(restore.status, restore.stderr).toBe(0);
     expect(psql(target, stamp)).toBe(before);
+    expect(psql(target, activity)).toBe('2026-05-04 03:02:01');
     expect(psql(target, `select quarter_period from public.enrollments where id = '${id}'`)).toBe('MP3');
   });
 });
