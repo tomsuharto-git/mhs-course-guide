@@ -82,10 +82,10 @@ describe('inviteUrl', () => {
 });
 
 describe('createInvite', () => {
-  it('returns a fragment URL and the expiry', async () => {
+  it('returns the invite id, a fragment URL and the expiry', async () => {
     fake.rpcs.create_invite = { data: { id: 'i1', token: 'tok', expires_at: '2026-12-30T00:00:00Z' }, error: null };
     const r = await f.createInvite('student', 'c1');
-    expect(r).toEqual({ url: `${window.location.origin}/invite#tok`, expiresAt: '2026-12-30T00:00:00Z' });
+    expect(r).toEqual({ id: 'i1', url: `${window.location.origin}/invite#tok`, expiresAt: '2026-12-30T00:00:00Z' });
     expect(fake.calls[0]).toBe('rpc create_invite {"p_role":"student","p_child_id":"c1"}');
   });
 });

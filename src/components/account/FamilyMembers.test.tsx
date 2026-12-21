@@ -81,7 +81,7 @@ describe('FamilyMembers', () => {
 
   it('Invite a parent shows a copyable fragment link once', async () => {
     const url = 'http://localhost/invite#abc123';
-    fam.createInvite.mockResolvedValue({ url, expiresAt: '2026-12-28T12:00:00Z' });
+    fam.createInvite.mockResolvedValue({ id: 'i1', url, expiresAt: '2026-12-28T12:00:00Z' });
     const writeText = vi.fn(async (text: string) => { void text; });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await renderMembers();
@@ -114,12 +114,15 @@ describe('FamilyMembers', () => {
   });
 
   it('a failed copy selects the link and keeps saying Copy link', async () => {
-    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
+    fam.createInvite.mockResolvedValue({ id: 'i9', url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: vi.fn(async () => { throw new Error('denied'); }) },
       configurable: true,
     });
     await renderMembers();
+    fam.listOpenInvites.mockResolvedValue([
+      { id: 'i9', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+    ] satisfies OpenInvite[]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
     const field = screen.getByLabelText('Invite link') as HTMLInputElement;
     const select = vi.spyOn(field, 'select');
@@ -129,7 +132,7 @@ describe('FamilyMembers', () => {
   });
 
   it('Link a student login sends the chosen child', async () => {
-    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
+    fam.createInvite.mockResolvedValue({ id: 'i9', url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
     await renderMembers();
     fireEvent.change(screen.getByLabelText("Student's profile"), { target: { value: 'c2' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link a student login' })); });
@@ -199,7 +202,7 @@ describe('FamilyMembers', () => {
     const old: OpenInvite = { id: 'i0', role: 'parent', childId: null, createdAt: '2026-12-20T12:00:00Z', expiresAt: '2026-12-27T12:00:00Z' };
     const fresh: OpenInvite = { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' };
     fam.listOpenInvites.mockResolvedValue([old]);
-    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
+    fam.createInvite.mockResolvedValue({ id: fresh.id, url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
     await renderMembers();
     fam.listOpenInvites.mockResolvedValue([fresh, old]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
@@ -226,7 +229,7 @@ describe('FamilyMembers', () => {
   it('a reload without the shown invite clears its link', async () => {
     const fresh: OpenInvite = { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' };
     const other: OpenInvite = { id: 'i2', role: 'student', childId: 'c1', createdAt: '2026-12-21T13:00:00Z', expiresAt: '2026-12-28T13:00:00Z' };
-    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
+    fam.createInvite.mockResolvedValue({ id: fresh.id, url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
     await renderMembers();
     fam.listOpenInvites.mockResolvedValue([fresh, other]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
@@ -238,5 +241,20 @@ describe('FamilyMembers', () => {
       fireEvent.click(within(row('Student invite · Sam')).getByRole('button', { name: 'Cancel invite' }));
     });
     expect(screen.queryByLabelText('Invite link')).toBeNull();
+  });
+
+  it('tracks the shown link by its own id, not the newest invite', async () => {
+    const mine: OpenInvite = { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' };
+    // A co-parent's invite, made a moment later, sorts first.
+    const theirs: OpenInvite = { id: 'i2', role: 'student', childId: 'c1', createdAt: '2026-12-21T12:00:05Z', expiresAt: '2026-12-28T12:00:05Z' };
+    fam.createInvite.mockResolvedValue({ id: 'i1', url: 'http://localhost/invite#t', expiresAt: mine.expiresAt });
+    await renderMembers();
+    fam.listOpenInvites.mockResolvedValue([theirs, mine]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    fam.listOpenInvites.mockResolvedValue([mine]);
+    await act(async () => {
+      fireEvent.click(within(row('Student invite · Sam')).getByRole('button', { name: 'Cancel invite' }));
+    });
+    expect(screen.getByLabelText('Invite link')).toBeTruthy();
   });
 });

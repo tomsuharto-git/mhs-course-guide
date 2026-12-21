@@ -39,21 +39,11 @@ function memberName(m: Member): string {
 type Props = { membership: Membership; kids: Child[] };
 
 /**
- * The link just created, shown once. createInvite doesn't return the invite's id, so the id
- * is learned from the next list load: the newest row that wasn't there before. Once known,
- * a load without that row (cancelled here or elsewhere) clears the link.
+ * The link just created, shown once, with its invite's id. `since` is the first list load
+ * started after it was made: a load from before can't know about it, so only a later load
+ * without that id (cancelled here or elsewhere) clears the link.
  */
-type Shown = { url: string; id: string | null; before: Set<string> };
-
-function followShown(shown: Shown | null, rows: OpenInvite[]): Shown | null {
-  if (!shown) return null;
-  if (shown.id === null) {
-    // Rows come newest first.
-    const added = rows.find((r) => !shown.before.has(r.id));
-    return added ? { ...shown, id: added.id } : shown;
-  }
-  return rows.some((r) => r.id === shown.id) ? shown : null;
-}
+type Shown = { id: string; url: string; since: number };
 
 // Members, invites and leaving, on /account. Parents only: a student never renders this
 // (and row-level security would show a student only their own row anyway).
@@ -63,6 +53,7 @@ export function FamilyMembers({ membership, kids }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const alive = useRef(true);
+  const loads = useRef(0);
 
   const childName = useCallback(
     (id: string | null) => kids.find((c) => c.id === id)?.display_name ?? null,
@@ -83,11 +74,14 @@ export function FamilyMembers({ membership, kids }: Props) {
   }, []);
 
   const loadInvites = useCallback(() => {
+    const n = ++loads.current;
     listOpenInvites().then(
       (rows) => {
         if (!alive.current) return;
         setInvites(rows);
-        setShown((current) => followShown(current, rows));
+        setShown((current) =>
+          current && n >= current.since && !rows.some((r) => r.id === current.id) ? null : current,
+        );
       },
       () => {
         // The list is a convenience: a failed load keeps what it had.
@@ -141,8 +135,8 @@ export function FamilyMembers({ membership, kids }: Props) {
         kids={kids}
         link={shown?.url ?? null}
         onCreating={() => setShown(null)}
-        onCreated={(url) => {
-          setShown({ url, id: null, before: new Set(invites.map((i) => i.id)) });
+        onCreated={(id, url) => {
+          setShown({ id, url, since: loads.current + 1 });
           loadInvites();
         }}
       />
@@ -243,7 +237,7 @@ function InviteSection({
   kids: Child[];
   link: string | null;
   onCreating: () => void;
-  onCreated: (url: string) => void;
+  onCreated: (id: string, url: string) => void;
 }) {
   const [childId, setChildId] = useState(kids[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -257,8 +251,8 @@ function InviteSection({
     setError(null);
     onCreating();
     try {
-      const { url } = await (forChild ? createInvite(role, forChild) : createInvite(role));
-      onCreated(url);
+      const { id, url } = await (forChild ? createInvite(role, forChild) : createInvite(role));
+      onCreated(id, url);
     } catch (err) {
       setError(familyErrorMessage(err));
     } finally {

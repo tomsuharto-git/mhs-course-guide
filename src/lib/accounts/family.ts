@@ -121,14 +121,17 @@ export async function listOpenInvites(): Promise<OpenInvite[]> {
   }));
 }
 
-export async function createInvite(role: Role, childId?: string): Promise<{ url: string; expiresAt: string }> {
+export async function createInvite(
+  role: Role,
+  childId?: string,
+): Promise<{ id: string; url: string; expiresAt: string }> {
   const { data, error } = await createClient().rpc('create_invite', {
     p_role: role,
     ...(childId ? { p_child_id: childId } : {}),
   });
   if (error) throw error;
-  const r = data as { token: string; expires_at: string };
-  return { url: inviteUrl(window.location.origin, r.token), expiresAt: r.expires_at };
+  const r = data as { id: string; token: string; expires_at: string };
+  return { id: r.id, url: inviteUrl(window.location.origin, r.token), expiresAt: r.expires_at };
 }
 
 export async function revokeInvite(id: string): Promise<void> {
