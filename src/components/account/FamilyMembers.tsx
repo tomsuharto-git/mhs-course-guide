@@ -407,6 +407,7 @@ function LeaveFamily() {
     setError(null);
     try {
       await leaveFamily();
+      // TODO(ui): if the leave-page prompt is cancelled, the join/leave already happened but the button stays busy; recover the UI.
       nav.go("/account");
     } catch (err) {
       setError(familyErrorMessage(err));

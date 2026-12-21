@@ -188,15 +188,19 @@ function Invite({ token }: { token: string }) {
     setError(null);
     try {
       // Never retried: the link is single-use.
+      // TODO(ui): if accept_invite succeeded but the response was lost, a retry says "already in this family" and photos are not re-uploaded.
       const result = await acceptInvite(token);
+      // TODO(ui): tell the receiving parents when a student's own profiles moved in.
       sessionStorage.removeItem(INVITE_TOKEN_KEY);
-      if (result.photosLost > 0) {
+      // A student can't re-add photos from Your family, so they get no notice.
+      if (result.photosLost > 0 && !student) {
         const count = result.photosLost;
         sessionStorage.setItem(
           JOIN_NOTICE_KEY,
           `${count} ${count === 1 ? "photo" : "photos"} couldn't be moved. Add them again from Your family.`,
         );
       }
+      // TODO(ui): if the leave-page prompt is cancelled, the join/leave already happened but the button stays busy; recover the UI.
       nav.go(result.role === "student" ? "/planner" : "/account");
     } catch (err) {
       setError(familyErrorMessage(err));
@@ -228,7 +232,11 @@ function Invite({ token }: { token: string }) {
       </p>
       {n > 0 ? (
         <p className="mt-3 text-text-muted">
-          {`The ${n} ${n === 1 ? "profile" : "profiles"} you made will move into this family, with ${n === 1 ? "its" : "their"} plans and grades. Nothing is deleted.`}
+          {student
+            ? n === 1
+              ? "The profile you made moves to this family for the parents to keep or delete. You won't see it after you link your login, and its photo won't carry over."
+              : `The ${n} profiles you made move to this family for the parents to keep or delete. You won't see them after you link your login, and their photos won't carry over.`
+            : `The ${n} ${n === 1 ? "profile" : "profiles"} you made will move into this family, with ${n === 1 ? "its" : "their"} plans and grades. Nothing is deleted.`}
         </p>
       ) : null}
       {error ? (

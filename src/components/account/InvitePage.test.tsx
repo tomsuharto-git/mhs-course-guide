@@ -116,17 +116,35 @@ describe('InvitePage', () => {
     expect(screen.getByText(/can edit them\. Parents in the family will see your changes\.$/)).toBeTruthy();
   });
 
-  it('says how many profiles will move when movesChildren > 0', async () => {
-    previewInvite.mockResolvedValue({ ...ok, movesChildren: 2 });
+  it('parent: says how many profiles will move when movesChildren > 0', async () => {
+    previewInvite.mockResolvedValue({ ...ok, role: 'parent', movesChildren: 2 });
     await renderPage();
     expect(
       screen.getByText('The 2 profiles you made will move into this family, with their plans and grades. Nothing is deleted.'),
     ).toBeTruthy();
     cleanup();
-    previewInvite.mockResolvedValue({ ...ok, movesChildren: 1 });
+    previewInvite.mockResolvedValue({ ...ok, role: 'parent', movesChildren: 1 });
     await renderPage();
     expect(
       screen.getByText('The 1 profile you made will move into this family, with its plans and grades. Nothing is deleted.'),
+    ).toBeTruthy();
+  });
+
+  it('student: says the profiles move away and photos do not carry over', async () => {
+    previewInvite.mockResolvedValue({ ...ok, role: 'student', movesChildren: 1 });
+    await renderPage();
+    expect(
+      screen.getByText(
+        "The profile you made moves to this family for the parents to keep or delete. You won't see it after you link your login, and its photo won't carry over.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    previewInvite.mockResolvedValue({ ...ok, role: 'student', movesChildren: 2 });
+    await renderPage();
+    expect(
+      screen.getByText(
+        "The 2 profiles you made move to this family for the parents to keep or delete. You won't see them after you link your login, and their photos won't carry over.",
+      ),
     ).toBeTruthy();
   });
 
@@ -199,6 +217,15 @@ describe('InvitePage', () => {
     await renderPage();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Join' })); });
     expect(sessionStorage.getItem('mhs-join-notice')).toBe("1 photo couldn't be moved. Add them again from Your family.");
+  });
+
+  it('a student join with lost photos leaves no notice', async () => {
+    previewInvite.mockResolvedValue({ ...ok, role: 'student', movesChildren: 1 });
+    acceptInvite.mockResolvedValue({ familyId: 'f', role: 'student', childId: 'c', photosLost: 1 });
+    await renderPage();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link my login' })); });
+    expect(sessionStorage.getItem('mhs-join-notice')).toBeNull();
+    expect(go).toHaveBeenCalledWith('/planner');
   });
 
   it('a failed accept shows the message, keeps the buttons and the token', async () => {
