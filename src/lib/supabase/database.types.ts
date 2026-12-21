@@ -66,17 +66,23 @@ export type Database = {
         Row: {
           child_id: string;
           confirmed: boolean;
+          counts_in_gpa: boolean;
           course_id: string | null;
           created_at: string;
           credits: number;
           department: string;
+          final_override: number | null;
+          finished: boolean;
           fulfills: string[];
+          genesis_code: string | null;
+          genesis_name: string | null;
           grade_level: number;
           id: string;
           level: string;
           level_override: string | null;
           name: string;
           position: number;
+          quarter_period: string | null;
           term: string;
           updated_at: string;
           updated_by: string;
@@ -85,17 +91,23 @@ export type Database = {
         Insert: {
           child_id: string;
           confirmed?: boolean;
+          counts_in_gpa?: boolean;
           course_id?: string | null;
           created_at?: string;
           credits: number;
           department: string;
+          final_override?: number | null;
+          finished?: boolean;
           fulfills?: string[];
+          genesis_code?: string | null;
+          genesis_name?: string | null;
           grade_level: number;
           id: string;
           level: string;
           level_override?: string | null;
           name: string;
           position: number;
+          quarter_period?: string | null;
           term?: string;
           updated_at?: string;
           updated_by?: string;
@@ -103,17 +115,23 @@ export type Database = {
         Update: {
           child_id?: string;
           confirmed?: boolean;
+          counts_in_gpa?: boolean;
           course_id?: string | null;
           created_at?: string;
           credits?: number;
           department?: string;
+          final_override?: number | null;
+          finished?: boolean;
           fulfills?: string[];
+          genesis_code?: string | null;
+          genesis_name?: string | null;
           grade_level?: number;
           id?: string;
           level?: string;
           level_override?: string | null;
           name?: string;
           position?: number;
+          quarter_period?: string | null;
           term?: string;
           updated_at?: string;
           updated_by?: string;
@@ -187,6 +205,42 @@ export type Database = {
             columns: ["family_id"];
             isOneToOne: false;
             referencedRelation: "families";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      grades: {
+        Row: {
+          enrollment_id: string;
+          percent: number;
+          period: string;
+          source: string;
+          updated_at: string;
+          updated_by: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          enrollment_id: string;
+          percent: number;
+          period: string;
+          source?: string;
+          updated_at?: string;
+          updated_by?: string;
+        };
+        Update: {
+          enrollment_id?: string;
+          percent?: number;
+          period?: string;
+          source?: string;
+          updated_at?: string;
+          updated_by?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "grades_enrollment_id_fkey";
+            columns: ["enrollment_id"];
+            isOneToOne: false;
+            referencedRelation: "enrollments";
             referencedColumns: ["id"];
           },
         ];

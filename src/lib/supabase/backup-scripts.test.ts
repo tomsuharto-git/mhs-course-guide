@@ -1,5 +1,5 @@
 // Runs scripts/backup-supabase.sh and scripts/restore-supabase.sh against the LOCAL stack
-// and checks they account for enrollments. Needs `supabase start` and libpq (pg_dump).
+// and checks they account for enrollments and grades. Needs `supabase start` and libpq (pg_dump).
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 describe('backup and restore scripts', () => {
-  it('the backup reports enrollments, and restore counts them when refusing a non-empty target', async () => {
+  it('the backup reports enrollments and grades, and restore counts them when refusing a non-empty target', async () => {
     const env = localEnv();
     const { client } = await createTestUser(uniqueEmail('backup'));
     const { data: familyId } = await client.rpc('ensure_family');
@@ -53,6 +53,10 @@ describe('backup and restore scripts', () => {
       }],
     });
     expect(saved.error).toBeNull();
+    const graded = await client
+      .from('grades')
+      .upsert({ enrollment_id: id, period: 'MP1', percent: 92.5, source: 'manual' }, { onConflict: 'enrollment_id,period' });
+    expect(graded.error).toBeNull();
 
     const base = { NODE_ENV: 'test' as const, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', PGSSLMODE: 'prefer' };
     const backup = spawnSync('bash', [path.join(root, 'scripts/backup-supabase.sh')], {
@@ -70,10 +74,14 @@ describe('backup and restore scripts', () => {
     const manifest = readFileSync(path.join(dir, 'manifest.txt'), 'utf8');
     const count = Number(manifest.match(/^rows\.enrollments: (\d+)$/m)?.[1]);
     expect(count).toBeGreaterThanOrEqual(1);
-    expect(readFileSync(path.join(dir, 'data.sql'), 'utf8')).toContain(id);
+    const grades = Number(manifest.match(/^rows\.grades: (\d+)$/m)?.[1]);
+    expect(grades).toBeGreaterThanOrEqual(1);
+    const data = readFileSync(path.join(dir, 'data.sql'), 'utf8');
+    expect(data).toContain(id);
+    expect(data).toMatch(/^COPY public\.grades /m);
 
     // The local stack has rows (this test just added some), so restore refuses before it
-    // writes anything, and says enrollments are among what it counted.
+    // writes anything, and says enrollments and grades are among what it counted.
     const restore = spawnSync('bash', [path.join(root, 'scripts/restore-supabase.sh'), dir, '--yes'], {
       encoding: 'utf8',
       env: {
@@ -84,6 +92,6 @@ describe('backup and restore scripts', () => {
       },
     });
     expect(restore.status).not.toBe(0);
-    expect(restore.stderr).toMatch(/refusing: target already has \d+ rows\/objects \(.*enrollments.*\)/);
+    expect(restore.stderr).toMatch(/refusing: target already has \d+ rows\/objects \(.*enrollments, grades.*\)/);
   });
 });

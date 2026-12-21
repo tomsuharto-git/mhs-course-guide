@@ -36,9 +36,9 @@ unset TARGET_DB_URL
 
 check_same_project
 
-existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from public.children) + (select count(*) from public.family_members) + (select count(*) from public.enrollments) + (select count(*) from auth.users) + (select count(*) from storage.objects where bucket_id = '$BUCKET')")"
+existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from public.children) + (select count(*) from public.family_members) + (select count(*) from public.enrollments) + (select count(*) from public.grades) + (select count(*) from auth.users) + (select count(*) from storage.objects where bucket_id = '$BUCKET')")"
 if [ "$existing" -ne 0 ]; then
-  echo "refusing: target already has $existing rows/objects (families, children, members, enrollments, users, photos). Restore only into a fresh project." >&2
+  echo "refusing: target already has $existing rows/objects (families, children, members, enrollments, grades, users, photos). Restore only into a fresh project." >&2
   exit 1
 fi
 
