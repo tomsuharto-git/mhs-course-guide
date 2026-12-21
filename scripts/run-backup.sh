@@ -29,6 +29,15 @@ if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
 fi
 export OP_BIOMETRIC_UNLOCK_ENABLED=false
 
+# stop_group PID: TERM the process group, give it up to 60 seconds to clean up (the scripts delete
+# their plaintext on the way out), then KILL whatever is left.
+stop_group() {
+  local i=0
+  kill -TERM -- "-$1" 2>/dev/null || return 0
+  while kill -0 -- "-$1" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done
+  kill -KILL -- "-$1" 2>/dev/null || true
+}
+
 # run_step NAME SCRIPT: run a script with the 1Password secrets injected; alert and stop on failure.
 run_step() {
   local name="$1" pid watchdog code
@@ -38,12 +47,15 @@ run_step() {
   "$OP_BIN" run --env-file=scripts/backup.env.tpl -- "$2" &
   pid=$!
   set +m
-  ( sleep "$LIMIT"; kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null ) &
+  ( sleep "$LIMIT"; stop_group "$pid" ) &
   watchdog=$!
 
   wait "$pid"
   code=$?
   pkill -P "$watchdog" 2>/dev/null; kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null
+  # op can exit before the script under it has finished (a stop, or op failing). Don't leave that
+  # script running, or cut off its cleanup: stop it here the same way.
+  [ "$code" -eq 0 ] || stop_group "$pid"
 
   if [ "$code" -ge 128 ]; then
     fail "the $name was stopped after ${LIMIT}s (time limit) or killed (exit $code)."

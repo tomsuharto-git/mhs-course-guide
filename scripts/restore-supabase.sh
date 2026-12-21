@@ -62,7 +62,7 @@ dir="$source"
 if [ -f "$source" ]; then
   log "decrypting"
   dir="$(mktemp -d "${TMPDIR:-/tmp}/mhs-restore.XXXXXX")"
-  trap 'rm -rf "$dir"' EXIT
+  remove_on_exit "$dir"
   # printf is a shell builtin and <( ) is a pipe. A here-string would write the key to a temp file.
   if ! age -d -i <(printf '%s\n' "$age_key") "$source" | tar -xf - -C "$dir"; then
     echo "could not decrypt and unpack $source (wrong key, or a damaged file). Nothing was restored." >&2

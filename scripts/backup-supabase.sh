@@ -35,7 +35,7 @@ need_tools pg_dump psql jq curl python3 tar age
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/Backups/mhs-course-guide}"
 KEEP="${KEEP:-8}"
 [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || { echo "KEEP must be a positive integer" >&2; exit 1; }
-# The privacy policy says deleted data leaves the backups within 8 weeks.
+# Each backup is kept for up to 8 weeks (the privacy policy says so).
 MAX_AGE_DAYS=56
 BACKUP_RECIPIENT_FILE="${BACKUP_RECIPIENT_FILE:-$here/backup-recipient.txt}"
 [ -s "$BACKUP_RECIPIENT_FILE" ] || { echo "the recipient file (age public key) is missing or empty: $BACKUP_RECIPIENT_FILE" >&2; exit 1; }
@@ -56,7 +56,7 @@ DATE="$(date +%Y-%m-%d)"
 # Build in a hidden temp dir and rename at the end, so a failed run never leaves a
 # half-written file that looks like a good backup, and never leaves plaintext.
 PARTIAL="$(mktemp -d "$BACKUP_ROOT/.partial-$DATE.XXXXXX")"
-trap 'rm -rf "$PARTIAL"' EXIT
+remove_on_exit "$PARTIAL"
 WORK="$PARTIAL/contents"
 mkdir -p "$WORK/photos"
 
@@ -112,25 +112,35 @@ if [ "$orphans" -gt 0 ]; then
   log "WARNING: $orphans bucket object(s) are not referenced by any child (kept in the backup)"
 fi
 
+# Every value goes into a variable first: a failure inside `echo "$(...)"` wouldn't stop the script.
 photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} END {print s+0}')"
-{
-  echo "backup_date: $DATE"
-  echo "created_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "rows.families: $(q public.families)"
-  echo "rows.children: $(q public.children)"
-  echo "rows.family_members: $members"
-  echo "rows.enrollments: $(q public.enrollments)"
-  echo "rows.grades: $(q public.grades)"
-  echo "rows.family_invites: $(q public.family_invites)"
-  echo "rows.user_activity: $(q public.user_activity)"
-  echo "rows.auth.users: $users"
-  echo "photos.count: $photo_count"
-  echo "photos.referenced: $expected_photos"
-  echo "photos.orphans: $orphans"
-  echo "photos.bytes: $photo_bytes"
-  echo "schema.sql.bytes: $(stat -f %z "$WORK/schema.sql")"
-  echo "data.sql.bytes: $(stat -f %z "$WORK/data.sql")"
-} > "$WORK/manifest.txt"
+created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+families="$(q public.families)"
+children="$(q public.children)"
+enrollments="$(q public.enrollments)"
+grades="$(q public.grades)"
+invites="$(q public.family_invites)"
+activity="$(q public.user_activity)"
+schema_bytes="$(stat -f %z "$WORK/schema.sql")"
+data_bytes="$(stat -f %z "$WORK/data.sql")"
+cat > "$WORK/manifest.txt" <<EOF
+backup_date: $DATE
+created_at: $created_at
+rows.families: $families
+rows.children: $children
+rows.family_members: $members
+rows.enrollments: $enrollments
+rows.grades: $grades
+rows.family_invites: $invites
+rows.user_activity: $activity
+rows.auth.users: $users
+photos.count: $photo_count
+photos.referenced: $expected_photos
+photos.orphans: $orphans
+photos.bytes: $photo_bytes
+schema.sql.bytes: $schema_bytes
+data.sql.bytes: $data_bytes
+EOF
 
 log "encrypting"
 # COPYFILE_DISABLE and the two flags keep macOS "._" files and extended attributes out.

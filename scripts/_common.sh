@@ -12,6 +12,18 @@ need_tools() {
   done
 }
 
+# remove_on_exit DIR: delete DIR however the script ends. A plain EXIT trap isn't enough: a second
+# TERM (the watchdog's, then op passing its own on) would end bash, or the rm under it, halfway
+# through, leaving plaintext. So TERM, INT and HUP are turned into a normal exit, and ignored
+# while the cleanup runs. rm inherits the ignore.
+remove_on_exit() {
+  CLEANUP_DIR="$1"
+  trap 'trap "" TERM INT HUP; rm -rf "$CLEANUP_DIR"' EXIT
+  trap 'trap "" TERM INT HUP; exit 143' TERM
+  trap 'trap "" TERM INT HUP; exit 130' INT
+  trap 'trap "" TERM INT HUP; exit 129' HUP
+}
+
 # load_pg_env VARNAME: split the postgres URL held in $VARNAME into PG* variables.
 # libpq does not read a URI from PGDATABASE, and passing the URL as an argument would
 # put the password in `ps`. python3 reads it from the environment instead. Errors never

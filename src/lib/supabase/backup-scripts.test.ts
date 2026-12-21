@@ -120,6 +120,44 @@ function scratchDb(url: string): string {
   return withDb(url, db);
 }
 
+/** A scratch database with the stack's schema (auth, storage, public, private) and no rows. */
+function emptyCopy(url: string): string {
+  const target = scratchDb(url);
+  const schemaFile = path.join(newRoot('schema'), 'schema-all.sql');
+  const pgEnv = { ...process.env, PATH: LIBPQ_PATH, PGSSLMODE: 'prefer' };
+  const dump = spawnSync('pg_dump', [url, '--schema-only', '--no-owner', '--no-privileges', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
+  expect(dump.status, dump.stderr).toBe(0);
+  // Not ON_ERROR_STOP: a few Supabase-internal statements (setting log_min_messages) need a
+  // superuser and fail harmlessly.
+  spawnSync('psql', [target, '-q', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
+  return target;
+}
+
+/**
+ * A stand-in storage server in its own process (the scripts run synchronously). `answer` is the
+ * body of a function of (method, prefix) that returns the JSON to send, or undefined to never answer.
+ */
+async function withServer(answer: string, run: (url: string, methods: () => string[]) => void | Promise<void>) {
+  const seen = path.join(newRoot('server'), 'methods.txt');
+  const server = spawn(process.execPath, ['-e', `
+    const fs = require('fs');
+    const answer = new Function('method', 'prefix', ${JSON.stringify(answer)});
+    require('http').createServer((q, s) => {
+      let body = '';
+      q.on('data', (d) => { body += d; }).on('end', () => {
+        fs.appendFileSync(${JSON.stringify(seen)}, q.method + '\\n');
+        const out = answer(q.method, JSON.parse(body || '{}').prefix);
+        if (out !== undefined) s.end(JSON.stringify(out));
+      });
+    }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`]);
+  try {
+    const port = await new Promise<string>((ok) => server.stdout.once('data', (d) => ok(String(d).trim())));
+    await run(`http://127.0.0.1:${port}`, () => readFileSync(seen, 'utf8').trim().split('\n'));
+  } finally {
+    server.kill();
+  }
+}
+
 /** Uploads a photo, optionally making it look `hoursOld` hours old. */
 async function putPhoto(name: string, hoursOld = 0): Promise<void> {
   const { error } = await serviceClient().storage.from(BUCKET).upload(name, JPEG, { contentType: 'image/jpeg' });
@@ -258,17 +296,8 @@ describe('backup and restore scripts', () => {
     await serviceClient().storage.from(BUCKET).remove([photo]);
     expect(photoExists(photo)).toBe(false);
 
-    // A fresh, empty target: a scratch database on the local server with the stack's schema
-    // (auth, storage, public, private) and no rows. Restore refuses a non-empty target, and
-    // other test files are using the stack's own database.
-    const target = scratchDb(env.DB_URL);
-    const schemaFile = path.join(root2, 'schema-all.sql');
-    const pgEnv = { ...process.env, PATH: LIBPQ_PATH, PGSSLMODE: 'prefer' };
-    const dump = spawnSync('pg_dump', [env.DB_URL, '--schema-only', '--no-owner', '--no-privileges', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
-    expect(dump.status, dump.stderr).toBe(0);
-    // Not ON_ERROR_STOP: a few Supabase-internal statements (setting log_min_messages) need a
-    // superuser and fail harmlessly.
-    spawnSync('psql', [target, '-q', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
+    // Restore refuses a non-empty target, and other test files use the stack's own database.
+    const target = emptyCopy(env.DB_URL);
     expect(psql(target, 'select count(*) from public.grades')).toBe('0');
 
     const tmp = newRoot('tmp');
@@ -281,7 +310,16 @@ describe('backup and restore scripts', () => {
     const wrongKey = restoreWith({ BACKUP_AGE_KEY: age('age-keygen', []).stdout.toString() });
     expect(wrongKey.status).not.toBe(0);
     expect(wrongKey.stderr).toMatch(/could not decrypt/);
-    expect(psql(target, 'select count(*) from public.children')).toBe('0');
+    const cut = path.join(newRoot('cut'), 'cut.tar.age');
+    const whole = readFileSync(archive);
+    writeFileSync(cut, whole.subarray(0, whole.length - 100));
+    const truncated = runScript('restore-supabase.sh', [cut, '--yes'], {
+      ...stackVars(), TARGET_DB_URL: target, TMPDIR: tmp, BACKUP_AGE_KEY: ageKey,
+    });
+    expect(truncated.status).not.toBe(0);
+    expect(truncated.stderr).toMatch(/could not decrypt.*Nothing was restored/);
+    expect(psql(target, 'select (select count(*) from public.children) + (select count(*) from auth.users)')).toBe('0');
+    expect(photoExists(photo)).toBe(false);
     expect(readdirSync(tmp)).toEqual([]);
 
     const restore = restoreWith({ BACKUP_AGE_KEY: ageKey });
@@ -393,6 +431,14 @@ describe('backup and restore scripts', () => {
     expect(existsSync(live)).toBe(true);
   });
 
+  it('a count that fails stops the backup', () => {
+    const db = emptyCopy(localEnv().DB_URL);
+    psql(db, 'drop table public.user_activity cascade');
+    const dir = newRoot('count');
+    expect(runBackup(dir, { SUPABASE_DB_URL: db }).status).not.toBe(0);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('a missing tool is named', () => {
     const r = spawnSync('/bin/bash', ['-c', '. "$1"; need_tools jq no-such-tool', 'sh', path.join(root, 'scripts/_common.sh')], { encoding: 'utf8' });
     expect(r.status).not.toBe(0);
@@ -400,7 +446,9 @@ describe('backup and restore scripts', () => {
   });
 });
 
-describe('orphan photo sweep', () => {
+// The sweep lists the bucket one folder per request, which takes a while on a busy machine.
+describe('orphan photo sweep', { timeout: 120000 }, () => {
+
   it('the sweep deletes a photo with no child row and keeps the others', async () => {
     const { photo } = await newChild('sweep');
     await putPhoto(photo, 48); // photo_path is still null, as when the row update failed
@@ -417,6 +465,7 @@ describe('orphan photo sweep', () => {
   });
 
   it('the sweep keeps an orphan younger than 24 hours', async () => {
+    await newChild('young'); // with no child rows at all the sweep refuses
     const [fresh, young, old] = [orphanPath(), orphanPath(), orphanPath()];
     await putPhoto(fresh);
     await putPhoto(young, 23);
@@ -458,26 +507,77 @@ describe('orphan photo sweep', () => {
   });
 
   it('a listing that is not a list deletes nothing', async () => {
-    const seen = path.join(newRoot('server'), 'methods.txt');
-    const server = spawn(process.execPath, ['-e', `
-      const fs = require('fs');
-      require('http').createServer((q, s) => {
-        fs.appendFileSync(${JSON.stringify(seen)}, q.method + '\\n');
-        s.setHeader('content-type', 'application/json');
-        s.end('{"message":"busy"}');
-      }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`]);
-    try {
-      const port = await new Promise<string>((ok) => server.stdout.once('data', (d) => ok(String(d).trim())));
-      const r = runSweep({ SUPABASE_URL: `http://127.0.0.1:${port}` });
+    await withServer(`return { message: 'busy' }`, (url, methods) => {
+      const r = runSweep({ SUPABASE_URL: url });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toMatch(/listing failed/);
-      expect(readFileSync(seen, 'utf8')).toBe('POST\n');
-    } finally {
-      server.kill();
+      expect(methods()).toEqual(['POST']);
+    });
+  });
+
+  it('a photo listed twice is not an orphan', async () => {
+    const [fid, id] = [randomUUID(), randomUUID()];
+    const db = scratchDb(localEnv().DB_URL);
+    psql(db, `create table public.children (id uuid, family_id uuid); insert into public.children values ('${id}', '${fid}')`);
+    const photo = `{ name: '${id}.jpg', id: 'x', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' }`;
+    await withServer(
+      `if (method === 'DELETE') return [{}];
+       return prefix ? [${photo}, ${photo}] : [{ name: '${fid}', id: null }];`,
+      (url, methods) => {
+        const r = runSweep({ SUPABASE_DB_URL: db, SUPABASE_URL: url });
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.stdout).toMatch(/nothing to delete \(0 orphaned/);
+        expect(r.stdout).not.toMatch(/WARNING/);
+        expect(methods()).toEqual(['POST', 'POST']);
+      },
+    );
+  });
+
+  it('no child rows at all is refused, unless ALLOW_EMPTY_CHILDREN=1', async () => {
+    const orphan = orphanPath();
+    await putPhoto(orphan, 48);
+    const db = scratchDb(localEnv().DB_URL);
+    psql(db, 'create table public.children (id uuid, family_id uuid)');
+    for (const vars of [{}, { ALLOW_EMPTY_CHILDREN: '0' }] as Vars[]) {
+      const r = runSweep({ SUPABASE_DB_URL: db, ...vars });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toMatch(/no child rows.*ALLOW_EMPTY_CHILDREN=1/);
+      expect(photoExists(orphan)).toBe(true);
     }
+
+    // The override lifts this check only.
+    const limited = runSweep({ SUPABASE_DB_URL: db, ALLOW_EMPTY_CHILDREN: '1', MAX_ORPHANS: '0' });
+    expect(limited.status).not.toBe(0);
+    expect(limited.stderr).toMatch(/more than the limit of 0/);
+    const young = orphanPath();
+    await putPhoto(young);
+    const r = runSweep({ SUPABASE_DB_URL: db, ALLOW_EMPTY_CHILDREN: '1' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(photoExists(orphan)).toBe(false);
+    expect(photoExists(young)).toBe(true);
+
+    // With no photos there is nothing to lose, so an empty table is fine.
+    await withServer('return []', (url) => {
+      const none = runSweep({ SUPABASE_DB_URL: db, SUPABASE_URL: url });
+      expect(none.status, none.stderr).toBe(0);
+    });
+  });
+
+  it('child rows that vanish before the delete are refused', async () => {
+    const orphan = orphanPath();
+    await putPhoto(orphan, 48);
+    const db = scratchDb(localEnv().DB_URL);
+    psql(db, `create sequence public.reads;
+      create view public.children as select gen_random_uuid() as id, gen_random_uuid() as family_id where nextval('public.reads') = 1`);
+    const r = runSweep({ SUPABASE_DB_URL: db });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/no child rows/);
+    expect(psql(db, 'select last_value from public.reads')).toBe('2');
+    expect(photoExists(orphan)).toBe(true);
   });
 
   it('more than 25 orphans is refused', async () => {
+    await newChild('limit');
     // 101 folders, so the listing also needs a second page.
     const orphans = Array.from({ length: 101 }, orphanPath);
     await Promise.all(orphans.map((o) => putPhoto(o)));
@@ -491,23 +591,24 @@ describe('orphan photo sweep', () => {
     // An empty children table looks the same, and is refused the same way.
     const db = scratchDb(localEnv().DB_URL);
     psql(db, 'create table public.children (id uuid, family_id uuid)');
-    expect(runSweep({ SUPABASE_DB_URL: db }).status).not.toBe(0);
+    expect(runSweep({ SUPABASE_DB_URL: db, ALLOW_EMPTY_CHILDREN: '1' }).status).not.toBe(0);
     expect(left()).toBe('101');
 
     // A person who has looked can raise the limit.
     const raised = runSweep({ MAX_ORPHANS: '1000' });
     expect(raised.status, raised.stderr).toBe(0);
     expect(left()).toBe('0');
-  }, 60000);
+  }, 180000);
 
   it('the child rows are checked again just before deleting', async () => {
     const photo = orphanPath();
     await putPhoto(photo, 48);
     const [fid, id] = photo.replace('.jpg', '').split('/');
-    // A children view that is empty the first time it is read and has the row after that.
+    // A children view that lacks this photo's row the first time it is read and has it after that.
     const db = scratchDb(localEnv().DB_URL);
     psql(db, `create sequence public.reads;
-      create view public.children as select '${id}'::uuid as id, '${fid}'::uuid as family_id where nextval('public.reads') > 1`);
+      create view public.children as select gen_random_uuid() as id, gen_random_uuid() as family_id
+      union all select '${id}'::uuid as id, '${fid}'::uuid as family_id where nextval('public.reads') > 1`);
     const r = runSweep({ SUPABASE_DB_URL: db });
     expect(r.status, r.stderr).toBe(0);
     expect(psql(db, 'select last_value from public.reads')).toBe('2');
@@ -518,6 +619,10 @@ describe('orphan photo sweep', () => {
 describe('run-backup.sh', () => {
   /** Runs the launchd entry point with stand-ins for op and the notification. */
   function runJob(failing: string) {
+    return runWithOp((calls) => `for last; do :; done; echo "$last" >> '${calls}'; [ "$last" != '${failing}' ]`);
+  }
+
+  function runWithOp(op: (calls: string) => string, vars: Vars = {}) {
     const dir = newRoot('job');
     const calls = path.join(dir, 'calls.txt');
     const script = (name: string, body: string) => {
@@ -528,8 +633,9 @@ describe('run-backup.sh', () => {
     };
     const r = runScript('run-backup.sh', [], {
       OP_SERVICE_ACCOUNT_TOKEN: 'not-a-token',
-      OP_BIN: script('op', `for last; do :; done; echo "$last" >> '${calls}'; [ "$last" != '${failing}' ]`),
+      OP_BIN: script('op', op(calls)),
       OSASCRIPT_BIN: script('osascript', `echo "notify: $*" >> '${calls}'`),
+      ...vars,
     });
     return { status: r.status, out: r.stdout, calls: readFileSync(calls, 'utf8').trim().split('\n') };
   }
@@ -552,5 +658,33 @@ describe('run-backup.sh', () => {
     expect(job.status).not.toBe(0);
     expect(job.out).toMatch(/BACKUP FAILED: the photo sweep/);
     expect(job.calls[2]).toMatch(/^notify: .*the photo sweep/);
+  });
+  it('a timed-out backup leaves no plaintext when op forwards the signal too', async () => {
+    // Storage never answers, so the backup hangs with the database dump already on disk.
+    await withServer('return undefined', (url) => {
+      const dir = newRoot('timeout');
+      // The stand-in adds many files, so deleting takes a while, and passes TERM on again and again.
+      const job = runWithOp((calls) => `
+        for last; do :; done
+        "$last" & child=$!
+        # Each repeat reaches the whole group, so it also hits whatever the script is running then.
+        trap 'trap "" TERM; for i in 1 2 3 4 5 6 7 8; do kill -TERM 0; perl -e "select(undef,undef,undef,0.03)"; done; wait $child; exit 143' TERM
+        until [ -s "$(echo '${dir}'/.partial-*/contents/data.sql)" ]; do sleep 0.05; done
+        cd '${dir}'/.partial-*/contents/photos && touch $(seq 1 5000) && echo filled >> '${calls}'
+        wait $child`, { ...stackVars(), SUPABASE_URL: url, BACKUP_ROOT: dir, BACKUP_RECIPIENT_FILE: recipientFile, TIME_LIMIT_SECS: '4' });
+      expect(job.status).not.toBe(0);
+      expect(job.out).toMatch(/the backup was stopped/);
+      expect(job.calls).toEqual(['filled', expect.stringMatching(/^notify: /)]);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
+  it('a stopped script gets time to clean up, even when op is already gone', () => {
+    // op dies on the first signal; the script under it needs 6 seconds to clean up.
+    const job = runWithOp((calls) => `
+      ( trap 'sleep 6; echo cleaned >> "${calls}"; exit 143' TERM; while :; do sleep 0.1; done ) &
+      wait`, { TIME_LIMIT_SECS: '1' });
+    expect(job.status).not.toBe(0);
+    expect(job.calls).toEqual(['cleaned', expect.stringMatching(/^notify: /)]);
   });
 });
