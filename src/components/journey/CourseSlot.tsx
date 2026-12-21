@@ -13,6 +13,7 @@ export const CONFIRMED_REMOVE_WINDOW_MS = 4000;
 /** Asked before removing a course that has grades: removing it deletes them. */
 export const GRADED_REMOVE_QUESTION = "This course has grades. Remove it and its grades?";
 
+// TODO(ui): show who changed a course in the planner (design: "every grade and course change records who made it").
 export function CourseSlot({
   course,
   onRemove,

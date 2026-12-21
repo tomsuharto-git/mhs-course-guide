@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, within } from '@testing-library/react';
+import { render, screen, cleanup, within, waitFor } from '@testing-library/react';
 import type { Child } from '@/lib/accounts/children';
 import type { ChildGrades } from '@/lib/accounts/grades';
 import { GPA_HOW, GPA_NOTE } from '@/lib/grades/grade-math';
 
-const { activeChild, childPlan, childGrades } = vi.hoisted(() => ({
+const { activeChild, childPlan, childGrades, membership, members } = vi.hoisted(() => ({
+  membership: { current: { userId: 'u1', familyId: 'f1', role: 'parent', childId: null } as Record<string, unknown> | null },
+  members: { current: [] as Record<string, unknown>[] },
   activeChild: { current: {} as Record<string, unknown> },
   childPlan: { current: {} as Record<string, unknown> },
   childGrades: { current: {} as Record<string, unknown> },
@@ -13,6 +15,13 @@ const { activeChild, childPlan, childGrades } = vi.hoisted(() => ({
 vi.mock('@/lib/accounts/active-child', () => ({ useActiveChild: () => activeChild.current }));
 vi.mock('@/lib/journey/use-child-plan', () => ({ useChildPlan: () => childPlan.current }));
 vi.mock('@/lib/grades/use-child-grades', () => ({ useChildGrades: () => childGrades.current }));
+vi.mock('@/lib/accounts/use-membership', () => ({
+  useMembership: () => ({ membership: membership.current, loading: false, error: false, reload: vi.fn() }),
+}));
+vi.mock('@/lib/accounts/family', async (orig) => ({
+  ...(await orig<typeof import('@/lib/accounts/family')>()),
+  listMembers: vi.fn(async () => members.current),
+}));
 vi.mock('@/lib/accounts/children', () => ({ childPhotoUrl: vi.fn(async () => null) }));
 
 import { GradesPage } from './GradesPage';
@@ -45,7 +54,7 @@ function planWith(plan: Record<number, string[]>, meta: Record<string, unknown>)
 
 function gradesWith(data: Partial<ChildGrades> = {}) {
   childGrades.current = {
-    data: { grades: new Map(), grading: new Map(), updatedAt: new Map(), ...data },
+    data: { grades: new Map(), grading: new Map(), updatedAt: new Map(), updatedBy: new Map(), ...data },
     status: 'saved', error: null, hasUnsaved: false, loadFailed: false,
     setGrade: vi.fn(), setGrading: vi.fn(), reload: vi.fn(async () => {}),
   };
@@ -56,6 +65,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 beforeEach(() => {
+  membership.current = { userId: 'u1', familyId: 'f1', role: 'parent', childId: null };
+  members.current = [];
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-20T12:00:00-05:00'));
   planWith(
@@ -145,5 +156,38 @@ describe('GradesPage', () => {
     childGrades.current = { ...childGrades.current, status: 'retrying', hasUnsaved: true };
     render(<GradesPage />);
     expect(screen.getByRole('status').textContent).toBe('Not saved — retrying');
+  });
+
+  it('names who changed the newest grade, from the family list', async () => {
+    signedIn(child(2029));
+    members.current = [{ userId: 'u2', role: 'parent', childId: null, name: 'Jane Doe', email: null, joinedAt: 't' }];
+    gradesWith({
+      grades: new Map([['e-a', { MP1: 90 }]]),
+      updatedAt: new Map([['e-a:MP1', '2026-12-20T11:59:30-05:00']]),
+      updatedBy: new Map([['e-a:MP1', 'u2']]),
+    });
+    render(<GradesPage />);
+    await waitFor(() => expect(screen.getByText('Last changed just now by Jane')).toBeTruthy());
+  });
+
+  it('with no member list, a grade by someone else shows no name', async () => {
+    signedIn(child(2029));
+    gradesWith({
+      grades: new Map([['e-a', { MP1: 90 }]]),
+      updatedAt: new Map([['e-a:MP1', '2026-12-20T11:59:30-05:00']]),
+      updatedBy: new Map([['e-a:MP1', 'u2']]),
+    });
+    render(<GradesPage />);
+    expect(screen.getByText('Last changed just now')).toBeTruthy();
+  });
+
+  it("a grade with no recorded editor yet (just saved here) reads as the signed-in user's", () => {
+    signedIn(child(2029));
+    gradesWith({
+      grades: new Map([['e-a', { MP1: 90 }]]),
+      updatedAt: new Map([['e-a:MP1', '2026-12-20T11:59:30-05:00']]),
+    });
+    render(<GradesPage />);
+    expect(screen.getByText('Last changed just now by you')).toBeTruthy();
   });
 });

@@ -103,6 +103,21 @@ export async function listMembers(): Promise<Member[]> {
   }));
 }
 
+/**
+ * Who made a change, for "Last changed … by X". The caller's own role comes from their row
+ * in `members` (a student's list holds only their own row, so an unknown editor there is a
+ * parent). Returns null when there is nothing honest to say.
+ */
+export function changedByLabel(updatedBy: string | null, me: string, members: Member[]): string | null {
+  if (!updatedBy) return null;
+  if (updatedBy === me) return 'by you';
+  const who = members.find((m) => m.userId === updatedBy);
+  const first = who?.name?.trim().split(/\s+/)[0];
+  if (first) return `by ${first}`;
+  if (who?.email) return `by ${who.email}`;
+  return members.find((m) => m.userId === me)?.role === 'student' ? 'by a parent' : null;
+}
+
 export async function listOpenInvites(): Promise<OpenInvite[]> {
   const { data, error } = await createClient()
     .from('family_invites')

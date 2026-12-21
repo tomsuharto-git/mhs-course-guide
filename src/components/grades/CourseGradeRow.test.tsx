@@ -14,6 +14,8 @@ function setup(over: {
   grades?: GradeMap;
   grading?: Partial<GradingFields>;
   inProgress?: boolean;
+  lastChanged?: string | null;
+  changedBy?: string | null;
 } = {}) {
   const setGrade = vi.fn();
   const setGrading = vi.fn();
@@ -26,7 +28,8 @@ function setup(over: {
       course={course}
       grades={over.grades ?? {}}
       grading={{ ...DEFAULT, ...over.grading }}
-      lastChanged={null}
+      lastChanged={over.lastChanged ?? null}
+      changedBy={over.changedBy ?? null}
       inProgress={over.inProgress ?? true}
       disabled={false}
       setGrade={setGrade}
@@ -194,5 +197,15 @@ describe('CourseGradeRow', () => {
     setup({ inProgress: false });
     fireEvent.click(screen.getByRole('button', { name: /More/ }));
     expect(screen.queryByRole('checkbox', { name: 'Mark finished: Spanish II' })).toBeNull();
+  });
+
+  it('shows who made the latest change after "Last changed"', () => {
+    setup({ lastChanged: new Date().toISOString(), changedBy: 'by Jane' });
+    expect(screen.getByText('Last changed just now by Jane')).toBeTruthy();
+  });
+
+  it('shows just the time when nobody is recorded', () => {
+    setup({ lastChanged: new Date().toISOString(), changedBy: null });
+    expect(screen.getByText('Last changed just now')).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { changedByLabel, type Member } from '@/lib/accounts/family';
 import type { ChildGrades, GradingFields } from '@/lib/accounts/grades';
 import { PERIODS, type Period } from '@/lib/grades/grade-math';
 import { YEAR_STATE_LABELS, type YearState } from '@/lib/journey/year-state';
@@ -16,11 +17,13 @@ export const DEFAULT_GRADING: GradingFields = {
   quarterPeriod: null,
 };
 
-function newest(data: ChildGrades, enrollmentId: string): string | null {
-  let best: string | null = null;
+/** The newest grade change for a course: when, and who (undefined: saved in this session). */
+function newest(data: ChildGrades, enrollmentId: string): { at: string; by: string | undefined } | null {
+  let best: { at: string; by: string | undefined } | null = null;
   for (const p of PERIODS) {
-    const at = data.updatedAt.get(`${enrollmentId}:${p}`);
-    if (at && (!best || at > best)) best = at;
+    const key = `${enrollmentId}:${p}`;
+    const at = data.updatedAt.get(key);
+    if (at && (!best || at > best.at)) best = { at, by: data.updatedBy.get(key) };
   }
   return best;
 }
@@ -30,6 +33,8 @@ export function YearGrades({
   state,
   courses,
   data,
+  me,
+  members,
   disabled,
   setGrade,
   setGrading,
@@ -38,6 +43,9 @@ export function YearGrades({
   state: Exclude<YearState, 'planning'>;
   courses: GradeRowCourse[];
   data: ChildGrades;
+  /** The signed-in user's id, and the family list (empty if it didn't load). */
+  me: string;
+  members: Member[];
   disabled: boolean;
   setGrade(enrollmentId: string, period: Period, percent: number | null): void;
   setGrading(enrollmentId: string, patch: Partial<GradingFields>): void;
@@ -69,13 +77,15 @@ export function YearGrades({
               // A course added in the planner after the grades loaded has no row here yet.
               // TODO(ui): pick up new courses without a visit away (reload grades after a planner save).
               const known = data.grading.has(c.id);
+              const last = newest(data, c.id);
               return (
                 <CourseGradeRow
                   key={c.id}
                   course={c}
                   grades={data.grades.get(c.id) ?? {}}
                   grading={data.grading.get(c.id) ?? DEFAULT_GRADING}
-                  lastChanged={newest(data, c.id)}
+                  lastChanged={last?.at ?? null}
+                  changedBy={last ? changedByLabel(last.by ?? me, me, members) : null}
                   inProgress={state === 'in-progress'}
                   disabled={disabled || !known}
                   setGrade={setGrade}

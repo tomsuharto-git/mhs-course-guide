@@ -114,7 +114,7 @@ describe('loadChildGrades', () => {
     db.results.push({
       data: [
         { enrollment_id: 'e1', period: 'MP1', percent: '91.25', updated_at: 't1', enrollments: { child_id: 'c' } },
-        { enrollment_id: 'e1', period: 'MP2', percent: 85, updated_at: 't2', enrollments: { child_id: 'c' } },
+        { enrollment_id: 'e1', period: 'MP2', percent: 85, updated_at: 't2', updated_by: 'u2', enrollments: { child_id: 'c' } },
         { enrollment_id: 'e2', period: 'MP3', percent: 70, updated_at: 't3', enrollments: { child_id: 'c' } },
       ],
       error: null,
@@ -130,6 +130,8 @@ describe('loadChildGrades', () => {
     expect(g.grading.get('e2')).toEqual({ countsInGpa: false, finalOverride: 88.5, finished: true, quarterPeriod: 'MP3' });
     expect(g.grading.get('e1')).toEqual({ countsInGpa: true, finalOverride: null, finished: false, quarterPeriod: null });
     expect(g.updatedAt.get('e1:MP2')).toBe('t2');
+    expect(g.updatedBy.get('e1:MP2')).toBe('u2');
+    expect(g.updatedBy.has('e1:MP1')).toBe(false);
   });
 
   it('throws when either read fails', async () => {

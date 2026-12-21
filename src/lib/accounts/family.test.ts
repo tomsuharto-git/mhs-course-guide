@@ -194,3 +194,35 @@ describe('acceptInvite', () => {
     expect(fake.calls.filter((c) => c.startsWith('rpc accept_invite'))).toHaveLength(1);
   });
 });
+
+describe('changedByLabel', () => {
+  const member = (over: Partial<import('./family').Member>): import('./family').Member => ({
+    userId: 'u2', role: 'parent', childId: null, name: null, email: null, joinedAt: '2026-12-01T00:00:00Z', ...over,
+  });
+
+  it('is "by you" for the caller', () => {
+    expect(f.changedByLabel('u1', 'u1', [])).toBe('by you');
+  });
+
+  it('uses the first word of a named member', () => {
+    expect(f.changedByLabel('u2', 'u1', [member({ name: ' Jane  Doe ' })])).toBe('by Jane');
+  });
+
+  it('falls back to the email when there is no name', () => {
+    expect(f.changedByLabel('u3', 'u1', [member({ userId: 'u3', email: 'p@x.test' })])).toBe('by p@x.test');
+  });
+
+  it('says "by a parent" for an unknown editor when the caller is a student', () => {
+    const me = member({ userId: 'u1', role: 'student' });
+    expect(f.changedByLabel('u9', 'u1', [me])).toBe('by a parent');
+  });
+
+  it('has no label for an unknown editor when the caller is a parent', () => {
+    expect(f.changedByLabel('u9', 'u1', [member({ userId: 'u1' })])).toBeNull();
+    expect(f.changedByLabel('u9', 'u1', [])).toBeNull();
+  });
+
+  it('has no label when nobody is recorded', () => {
+    expect(f.changedByLabel(null, 'u1', [])).toBeNull();
+  });
+});

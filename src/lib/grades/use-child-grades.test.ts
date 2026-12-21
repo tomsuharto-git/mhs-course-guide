@@ -35,6 +35,7 @@ function fresh(): ChildGrades {
       ['e1', { countsInGpa: true, finalOverride: null, finished: false, quarterPeriod: null }],
     ]),
     updatedAt: new Map([['e1:MP2', '2026-12-01T00:00:00Z']]),
+    updatedBy: new Map(),
   };
 }
 

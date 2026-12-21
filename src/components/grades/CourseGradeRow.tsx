@@ -44,6 +44,7 @@ export function CourseGradeRow({
   grades,
   grading,
   lastChanged,
+  changedBy,
   inProgress,
   disabled,
   setGrade,
@@ -54,6 +55,8 @@ export function CourseGradeRow({
   grading: GradingFields;
   /** ISO time of the newest grade change for this course, if any. */
   lastChanged: string | null;
+  /** "by you", "by Jane" and so on (changedByLabel), or null to show only the time. */
+  changedBy: string | null;
   /** In progress years offer "Mark finished"; Completed years count as finished anyway. */
   inProgress: boolean;
   disabled: boolean;
@@ -204,8 +207,9 @@ export function CourseGradeRow({
           </label>
         )}
         {/* TODO(ui): "Last changed" counts grade rows only, not changes to the switches or the Genesis final. */}
-        {/* TODO(auth): show who made the change ("by Mom") once Plan 5 gives members display names. */}
-        {lastChanged && <span>Last changed {relativeTime(lastChanged, new Date())}</span>}
+        {lastChanged && (
+          <span>Last changed {relativeTime(lastChanged, new Date())}{changedBy ? ` ${changedBy}` : ''}</span>
+        )}
       </div>
     </li>
   );

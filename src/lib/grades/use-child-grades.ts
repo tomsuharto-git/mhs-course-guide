@@ -65,9 +65,12 @@ function apply(state: ChildGrades, op: Op): ChildGrades {
 
 function withUpdatedAt(state: ChildGrades, key: string, at: string | null): ChildGrades {
   const updatedAt = new Map(state.updatedAt);
+  // Saved here, so the editor is the signed-in user: no entry reads as "you".
+  const updatedBy = new Map(state.updatedBy);
+  updatedBy.delete(key);
   if (at === null) updatedAt.delete(key);
   else updatedAt.set(key, at);
-  return { ...state, updatedAt };
+  return { ...state, updatedAt, updatedBy };
 }
 
 /**

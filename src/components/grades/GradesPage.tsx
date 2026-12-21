@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
+import { listMembers, type Member } from '@/lib/accounts/family';
+import { useMembership } from '@/lib/accounts/use-membership';
 import { metaKey } from '@/lib/accounts/enrollments';
 import { finalGrade, gpaSummary, type GpaCourse } from '@/lib/grades/grade-math';
 import { useChildGrades } from '@/lib/grades/use-child-grades';
@@ -53,18 +55,34 @@ export function GradesPage() {
       </p>
     );
   }
-  return <ChildGradesView key={active.id} child={active} />;
+  return <ChildGradesView key={active.id} child={active} me={userId} />;
 }
 
 type ShownYear = { grade: 9 | 10 | 11 | 12; state: 'completed' | 'in-progress'; courses: GradeRowCourse[] };
 
-function ChildGradesView({ child }: { child: Child }) {
+function ChildGradesView({ child, me }: { child: Child; me: string }) {
   const classOf = child.class_of;
   const [today] = useState(() => new Date());
   const completedYear = useCallback((grade: number) => yearState(grade, classOf, today) === 'completed', [classOf, today]);
   const cp = useChildPlan(child.id, { completedYear });
   const g = useChildGrades(child.id);
   const [reloading, setReloading] = useState(false);
+
+  // Names for "Last changed … by X". If the list can't load, rows just show no names.
+  const { membership } = useMembership();
+  const [members, setMembers] = useState<Member[]>([]);
+  const loaded = membership !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    let alive = true;
+    listMembers().then(
+      (list) => alive && setMembers(list),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [loaded]);
 
   // Inputs are off while a reload the parent started runs: an edit typed then would be
   // dropped when the server's copy lands.
@@ -196,6 +214,8 @@ function ChildGradesView({ child }: { child: Child }) {
           state={y.state}
           courses={y.courses}
           data={g.data!}
+          me={me}
+          members={members}
           disabled={reloading}
           setGrade={g.setGrade}
           setGrading={g.setGrading}

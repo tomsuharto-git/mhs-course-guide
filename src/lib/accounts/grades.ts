@@ -14,11 +14,16 @@ export interface GradingFields {
   quarterPeriod: Period | null;
 }
 
-/** Keyed by enrollment id; `updatedAt` keyed `${enrollmentId}:${period}`. */
+/**
+ * Keyed by enrollment id; `updatedAt` and `updatedBy` keyed `${enrollmentId}:${period}`.
+ * A grade saved in this session has an `updatedAt` but no `updatedBy`: it is the signed-in
+ * user's own.
+ */
 export interface ChildGrades {
   grades: Map<string, GradeMap>;
   grading: Map<string, GradingFields>;
   updatedAt: Map<string, string>;
+  updatedBy: Map<string, string>;
 }
 
 export function gradeKey(enrollmentId: string, period: Period): string {
@@ -45,11 +50,11 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
   if (enrollments.error) throw enrollments.error;
   const rows = await supabase
     .from('grades')
-    .select('enrollment_id, period, percent, updated_at, enrollments!inner(child_id)')
+    .select('enrollment_id, period, percent, updated_at, updated_by, enrollments!inner(child_id)')
     .eq('enrollments.child_id', childId);
   if (rows.error) throw rows.error;
 
-  const out: ChildGrades = { grades: new Map(), grading: new Map(), updatedAt: new Map() };
+  const out: ChildGrades = { grades: new Map(), grading: new Map(), updatedAt: new Map(), updatedBy: new Map() };
   for (const e of enrollments.data ?? []) {
     out.grading.set(e.id, {
       countsInGpa: e.counts_in_gpa,
@@ -64,6 +69,7 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
     if (!period || percent === null) continue;
     out.grades.set(g.enrollment_id, { ...out.grades.get(g.enrollment_id), [period]: percent });
     out.updatedAt.set(gradeKey(g.enrollment_id, period), g.updated_at);
+    if (g.updated_by) out.updatedBy.set(gradeKey(g.enrollment_id, period), g.updated_by);
   }
   return out;
 }
