@@ -248,7 +248,7 @@ function Family({ userId }: { userId: string }) {
             <div className="mt-3">
               <DownloadData />
             </div>
-            <DeleteAccount role={membership.role} />
+            <DeleteAccount role={membership.role} childCount={count} />
           </section>
         </>
       )}

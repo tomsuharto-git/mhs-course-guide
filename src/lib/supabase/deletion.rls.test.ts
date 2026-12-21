@@ -208,6 +208,11 @@ describe('delete_account', () => {
     const child = await addChild(A.client, A.familyId, 'Ann');
     const course = await addGradedCourse(A.client, child);
     const inv = await invite(A.client);
+    // A sign-in flow in progress for each (no foreign key to users, so no cascade).
+    for (const u of [A, bystander]) {
+      psql(`insert into auth.flow_state (id, user_id, provider_type, authentication_method)
+        values (gen_random_uuid(), '${u.userId}', 'google', 'pkce')`);
+    }
 
     await mustDelete(A.client);
 
@@ -218,12 +223,13 @@ describe('delete_account', () => {
     expect((await svc().from('family_invites').select('id').eq('id', inv.id)).data).toEqual([]);
     expect(await membership(A.userId)).toBeNull();
     expect(userExists(A.userId)).toBe(false);
-    for (const table of ['sessions', 'identities', 'refresh_tokens']) {
+    for (const table of ['sessions', 'identities', 'refresh_tokens', 'flow_state']) {
       expect(psql(`select count(*) from auth.${table} where user_id::text = '${A.userId}'`)).toBe('0');
     }
 
     // Nobody else is touched.
     expect(userExists(bystander.userId)).toBe(true);
+    expect(psql(`select count(*) from auth.flow_state where user_id = '${bystander.userId}'`)).toBe('1');
     expect(await childIds(bystander.familyId)).toEqual([otherChild]);
     expect(await gradeOf(otherCourse)).toEqual([93]);
   });

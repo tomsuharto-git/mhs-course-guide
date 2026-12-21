@@ -126,6 +126,10 @@ begin
   where payload ->> 'actor_id' = p_user::text
      or payload -> 'traits' ->> 'user_id' = p_user::text;
 
+  -- Sign-in flows in progress (PKCE) have no foreign key to users either, and can hold the
+  -- Google tokens.
+  delete from auth.flow_state where user_id = p_user;
+
   -- Cascades to sessions, identities, recorded activity and the invites they created. A sign-in
   -- token stays valid for up to an hour after this, but every function and policy needs a
   -- membership, and ensure_family can't make one for a user that doesn't exist (foreign key).

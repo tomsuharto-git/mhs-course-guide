@@ -148,6 +148,19 @@ export function forgetAllPartialImports(): void {
   }
 }
 
+/** Removes every "Not now" this user left on this device. For after the account is deleted. */
+export function forgetDeviceOffers(userId: string): void {
+  const prefix = `${OFFER_PREFIX}${userId}:`;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(prefix)) localStorage.removeItem(k);
+    }
+  } catch {
+    // Storage refused: nothing was stored there.
+  }
+}
+
 export function forgetPartialImport(key: string): void {
   partialsInMemory.delete(key);
   try {

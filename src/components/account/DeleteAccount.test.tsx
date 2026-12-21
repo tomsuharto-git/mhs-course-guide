@@ -29,7 +29,10 @@ vi.mock('@/lib/accounts/delete-account', async (orig) => ({
 }));
 vi.mock('@/lib/journey/use-child-plan', () => ({ resetChildPlanSyncs: resets.resetChildPlanSyncs }));
 vi.mock('@/lib/grades/use-child-grades', () => ({ resetChildGradesSyncs: resets.resetChildGradesSyncs }));
-vi.mock('@/lib/accounts/import-plan', () => ({ forgetAllPartialImports: resets.forgetAllPartialImports }));
+vi.mock('@/lib/accounts/import-plan', async (orig) => ({
+  ...(await orig<typeof import('@/lib/accounts/import-plan')>()),
+  forgetAllPartialImports: resets.forgetAllPartialImports,
+}));
 vi.mock('@/lib/accounts/export', async (orig) => ({
   ...(await orig<typeof import('@/lib/accounts/export')>()),
   downloadMyData,
@@ -62,15 +65,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
   vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('sessionStorage', memoryStorage());
   auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } } });
   nav.go = vi.fn((url: string) => {
     order.push(`go:${url}`);
   });
 });
 
-async function open(role: 'parent' | 'student', preview: DeletionPreview) {
+async function open(role: 'parent' | 'student', preview: DeletionPreview, childCount = preview.children.length) {
   del.previewDeletion.mockResolvedValue(preview);
-  render(<DeleteAccount role={role} />);
+  render(<DeleteAccount role={role} childCount={childCount} />);
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete my account' })));
 }
 
@@ -80,7 +84,7 @@ const confirmButton = () => screen.getByRole('button', { name: /Delete permanent
 
 describe('DeleteAccount', () => {
   it('each case shows its copy and names the children', async () => {
-    const cases: [string, 'parent' | 'student', DeletionPreview, string[], string[]][] = [
+    const cases: [string, 'parent' | 'student', DeletionPreview, string[], string[], number?][] = [
       ['one child', 'parent', { deletesFamily: true, children: [kid('c1', 'Zavien')], studentLogins: 0 },
         ["This deletes your account and everything saved for Zavien: plans, grades and photos. It can't be undone."],
         ['linked student']],
@@ -96,12 +100,15 @@ describe('DeleteAccount', () => {
         ["This deletes your account. It can't be undone."], ['everything saved']],
       ['co-parent', 'parent', { deletesFamily: false, children: [], studentLogins: 0 },
         ['This deletes your account. The children, their plans and grades stay with the other parent.'],
-        ["can't be undone", 'linked student']],
+        ["can't be undone", 'linked student', 'Your family stays'], 2],
+      ['co-parent, no children', 'parent', { deletesFamily: false, children: [], studentLogins: 0 },
+        ['This deletes your account. Your family stays with the other parent.'],
+        ['The children', "can't be undone", 'linked student'], 0],
       ['student', 'student', { deletesFamily: false, children: [], studentLogins: 0 },
         ['This deletes your login. Your profile, plan and grades stay with your family.'], ['other parent']],
     ];
-    for (const [name, role, preview, shown, hidden] of cases) {
-      await open(role, preview);
+    for (const [name, role, preview, shown, hidden, childCount] of cases) {
+      await open(role, preview, childCount);
       const text = dialogText();
       for (const s of [...shown, BACKUPS]) expect(text, name).toContain(s);
       for (const s of hidden) expect(text, name).not.toContain(s);
@@ -192,9 +199,14 @@ describe('DeleteAccount', () => {
     );
   });
 
-  it('success clears syncs before navigating', async () => {
+  it('success clears syncs and the user\'s storage before navigating', async () => {
     localStorage.setItem('mhs-active-child:u1', 'c1');
     localStorage.setItem('mhs-journey-plan', '{"9":["x"]}');
+    localStorage.setItem('mhs-device-offer-dismissed:u1:aaaa0001', '1');
+    localStorage.setItem('mhs-device-offer-dismissed:u1:aaaa0002', '1');
+    localStorage.setItem('mhs-device-offer-dismissed:u2:aaaa0001', '1');
+    sessionStorage.setItem('mhs-invite-token', 'tok');
+    sessionStorage.setItem('mhs-join-notice', 'note');
     await open('parent', { deletesFamily: true, children: [kid('c1', 'Zavien')], studentLogins: 0 });
     del.deleteAccount.mockImplementation(async () => {
       order.push('delete');
@@ -205,6 +217,12 @@ describe('DeleteAccount', () => {
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(localStorage.getItem('mhs-active-child:u1')).toBeNull();
     expect(localStorage.getItem('mhs-journey-plan')).toBe('{"9":["x"]}');
+    expect(localStorage.getItem('mhs-device-offer-dismissed:u1:aaaa0001')).toBeNull();
+    expect(localStorage.getItem('mhs-device-offer-dismissed:u1:aaaa0002')).toBeNull();
+    // Another user's dismissal on this device stays.
+    expect(localStorage.getItem('mhs-device-offer-dismissed:u2:aaaa0001')).toBe('1');
+    expect(sessionStorage.getItem('mhs-invite-token')).toBeNull();
+    expect(sessionStorage.getItem('mhs-join-notice')).toBeNull();
   });
 
   it('navigates home even if the local sign-out throws', async () => {
@@ -227,7 +245,7 @@ describe('DeleteAccount', () => {
 
   it('a failed preview shows an error and opens nothing', async () => {
     del.previewDeletion.mockRejectedValue(new Error('offline'));
-    render(<DeleteAccount role="parent" />);
+    render(<DeleteAccount role="parent" childCount={0} />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete my account' })));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe("Couldn't check what would be deleted. Try again.");

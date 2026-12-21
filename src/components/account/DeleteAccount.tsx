@@ -10,8 +10,8 @@ import {
   type DeletionPreview,
 } from "@/lib/accounts/delete-account";
 import { setActiveChildId } from "@/lib/accounts/active-child";
-import { nav, type Role } from "@/lib/accounts/family";
-import { forgetAllPartialImports } from "@/lib/accounts/import-plan";
+import { INVITE_TOKEN_KEY, JOIN_NOTICE_KEY, nav, type Role } from "@/lib/accounts/family";
+import { forgetAllPartialImports, forgetDeviceOffers } from "@/lib/accounts/import-plan";
 import { resetChildPlanSyncs } from "@/lib/journey/use-child-plan";
 import { resetChildGradesSyncs } from "@/lib/grades/use-child-grades";
 import { DownloadData } from "./DownloadData";
@@ -19,11 +19,17 @@ import { DownloadData } from "./DownloadData";
 const BACKUPS = "Backups keep a copy for up to 8 weeks. A plan saved on this device without signing in isn't affected.";
 const PREVIEW_ERROR = "Couldn't check what would be deleted. Try again.";
 
-/** The confirmation's main line, from the preview the server gave when the dialog opened. */
-function mainCopy(role: Role, preview: DeletionPreview): string {
+/**
+ * The confirmation's main line, from the preview the server gave when the dialog opened.
+ * The preview lists children only when the family goes, so a co-parent's line uses the
+ * children the family page has loaded.
+ */
+function mainCopy(role: Role, preview: DeletionPreview, childCount: number): string {
   if (role === "student") return "This deletes your login. Your profile, plan and grades stay with your family.";
   if (!preview.deletesFamily) {
-    return "This deletes your account. The children, their plans and grades stay with the other parent.";
+    return childCount === 0
+      ? "This deletes your account. Your family stays with the other parent."
+      : "This deletes your account. The children, their plans and grades stay with the other parent.";
   }
   if (preview.children.length === 0) return "This deletes your account. It can't be undone.";
   const names = joinNames(preview.children.map((c) => c.name));
@@ -36,7 +42,7 @@ function studentsCopy(n: number): string {
 
 // "Delete my account" on the family page, and its two-step confirmation: what goes, a
 // download first, then type "delete". Only rendered when accounts are on (FamilyPage).
-export function DeleteAccount({ role }: { role: Role }) {
+export function DeleteAccount({ role, childCount }: { role: Role; childCount: number }) {
   const [preview, setPreview] = useState<DeletionPreview | null>(null);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -140,7 +146,7 @@ export function DeleteAccount({ role }: { role: Role }) {
       className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4"
     >
       <p id={textId} className="text-sm text-text">
-        {mainCopy(role, preview)}
+        {mainCopy(role, preview, childCount)}
       </p>
       {showStudents && (
         <p id={studentsId} className="mt-2 text-sm text-text">
@@ -204,7 +210,8 @@ export function DeleteAccount({ role }: { role: Role }) {
 
 // The account is gone. Stop every child's saves first, so nothing retries and the page has no
 // unsaved edits to ask "Leave site?" about, then forget this browser's session and go home.
-// The device plan (mhs-journey-plan) belongs to the browser, not the account: it stays.
+// Every key that carries the user's id goes too, and the invite and join-notice keys. The
+// device plan (mhs-journey-plan) belongs to the browser, not the account: it stays.
 async function afterDeleted(): Promise<void> {
   resetChildPlanSyncs();
   resetChildGradesSyncs();
@@ -223,6 +230,15 @@ async function afterDeleted(): Promise<void> {
   } catch {
     // Nothing to do: the session can't be used any more.
   }
-  if (userId) setActiveChildId(userId, null);
+  if (userId) {
+    setActiveChildId(userId, null);
+    forgetDeviceOffers(userId);
+  }
+  try {
+    sessionStorage.removeItem(INVITE_TOKEN_KEY);
+    sessionStorage.removeItem(JOIN_NOTICE_KEY);
+  } catch {
+    // Storage refused: nothing was stored there.
+  }
   nav.go("/");
 }
