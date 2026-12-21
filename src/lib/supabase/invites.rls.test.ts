@@ -416,6 +416,10 @@ describe('accept_invite', () => {
     const k2 = await addChild(J.client, J.familyId, 'K2');
     const e1 = await addGradedCourse(J.client, k1);
     const e2 = await addGradedCourse(J.client, k2);
+    // k1 has a photo at {old family}/{k1}.jpg, which no longer fits after the move.
+    const oldPhoto = `${J.familyId}/${k1}.jpg`;
+    expect((await J.client.storage.from(BUCKET).upload(oldPhoto, JPEG, { contentType: 'image/jpeg' })).error).toBeNull();
+    expect((await J.client.from('children').update({ photo_path: oldPhoto }).eq('id', k1)).error).toBeNull();
     // An open student invite in the old family must not block the move.
     await mustInvite(J.client, 'student', k1);
 
@@ -426,6 +430,11 @@ describe('accept_invite', () => {
     expect([...(res.data?.moved_child_ids ?? [])].sort()).toEqual([k1, k2].sort());
 
     expect(await childrenOf(A.familyId)).toEqual([target, k1, k2].sort());
+    expect(await membership(J.userId)).toMatchObject({ family_id: A.familyId, role: 'parent' });
+    const { data: moved } = await svc().from('children').select('photo_path').eq('id', k1).single();
+    expect(moved?.photo_path).toBeNull();
+    // The old object is left behind (cleanup is a TODO); remove it so the test leaves nothing.
+    await svc().storage.from(BUCKET).remove([oldPhoto]);
     const { data: oldFamily } = await svc().from('families').select('id').eq('id', J.familyId);
     expect(oldFamily).toEqual([]);
     const { data: enr } = await svc().from('enrollments').select('id, child_id').in('id', [e1, e2]);
@@ -436,6 +445,33 @@ describe('accept_invite', () => {
     // The original parent now sees the moved children, their plans and grades.
     expect((await A.client.from('enrollments').select('id').in('id', [e1, e2])).data).toHaveLength(2);
     expect((await A.client.from('grades').select('enrollment_id').in('enrollment_id', [e1, e2])).data).toHaveLength(2);
+  });
+
+  test('joining another family while someone joins yours never deadlocks', async () => {
+    // C is alone in family O with an open invite into O; C joins T while J accepts O's invite.
+    // Either order is fine; a deadlock (40P01) is not.
+    for (let i = 0; i < 5; i++) {
+      const T = await newParent(`dl-t${i}`);
+      const C = await newParent(`dl-c${i}`);
+      await addChild(C.client, C.familyId, 'K');
+      const intoO = await mustInvite(C.client);
+      const intoT = await mustInvite(T.client);
+      const J = await newUser(`dl-j${i}`);
+
+      const [rc, rj] = await Promise.all([accept(C.client, intoT.token), accept(J.client, intoO.token)]);
+      expect(rc.error?.code).not.toBe('40P01');
+      expect(rj.error?.code).not.toBe('40P01');
+      if (!rc.error) {
+        // C went first: O and its invites are gone.
+        expect(rj.error?.message).toBe('This invite link is not valid.');
+        expect(await membership(J.userId)).toBeNull();
+      } else {
+        // J went first: C now shares O and stays put.
+        expect(rj.error).toBeNull();
+        expect(rc.error?.message).toBe('You share a family with someone else. Leave it before joining another.');
+        expect(await childrenOf(C.familyId)).toHaveLength(1);
+      }
+    }
   });
 
   test('a caller who shares a family is refused and nothing moves', async () => {
@@ -639,6 +675,28 @@ describe('revoke, remove and leave', () => {
     expect((await P2.client.rpc('ensure_family')).data).toBe(newFamily);
     // And now A is the last parent again.
     expect((await A.client.rpc('leave_family')).error?.message).toBe('You are the only parent in this family.');
+  });
+
+  test("a parent who leaves cancels their open invites", async () => {
+    const A = await newParent('lv');
+    const P2 = await newUser('lv-p');
+    expect((await accept(P2.client, (await mustInvite(A.client)).token)).error).toBeNull();
+    const fromP2 = await mustInvite(P2.client);
+    const fromA = await mustInvite(A.client);
+
+    const { data: newFamily, error } = await P2.client.rpc('leave_family');
+    expect(error).toBeNull();
+    families.push(newFamily as string);
+
+    expect((await inviteRow(fromP2.id)).revoked_at).not.toBeNull();
+    const J = await newUser('lv-j');
+    const r = await accept(J.client, fromP2.token);
+    expect(r.error?.code).toBe('P0001');
+    expect(r.error?.message).toBe('This invite was cancelled.');
+    expect(await membership(J.userId)).toBeNull();
+    // The remaining parent's invite still works.
+    expect((await inviteRow(fromA.id)).revoked_at).toBeNull();
+    expect((await accept(J.client, fromA.token)).error).toBeNull();
   });
 
   test("ensure_family refreshes the caller's display name and email", async () => {

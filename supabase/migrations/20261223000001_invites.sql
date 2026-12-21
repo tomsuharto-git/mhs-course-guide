@@ -12,8 +12,12 @@
 -- search_path, and are executable by `authenticated` only.
 --
 -- Lock order, the same in every function, so two of them can't deadlock: the per-user lock
--- (hashtext(user_id), as ensure_family takes it), then the invite row, then per-family
--- 'members:' and 'children:' locks in sorted key order.
+-- (hashtext(user_id), as ensure_family takes it), then per-family 'members:' and 'children:'
+-- locks in sorted key order, then invite rows. accept_invite finds its invite without a lock,
+-- takes the family locks, and only then locks the invite row; so when it deletes the old
+-- family's invites, no other accept can be holding one of those rows while waiting for the
+-- old family's lock. revoke_invite locks one invite row and takes no other lock; create_invite
+-- takes the user lock, then its own per-family 'invites:' key, which nothing else takes.
 
 -- ---------------------------------------------------------------------------
 -- Member names, so parents can see who is in the family
@@ -219,8 +223,13 @@ declare
   new_id uuid;
   expires timestamptz;
 begin
+  if uid is null then
+    raise exception 'create_invite: only a parent can invite' using errcode = '42501';
+  end if;
+  -- Same per-user lock as the other functions, so the membership read here is current.
+  perform pg_advisory_xact_lock(hashtext(uid::text));
   select family_id, role into fid, my_role from public.family_members where user_id = uid;
-  if uid is null or fid is null or my_role <> 'parent' then
+  if fid is null or my_role <> 'parent' then
     raise exception 'create_invite: only a parent can invite' using errcode = '42501';
   end if;
 
@@ -337,10 +346,23 @@ begin
   -- Serialises with ensure_family, leave_family and remove_student for this user.
   perform pg_advisory_xact_lock(hashtext(uid::text));
 
-  -- The row lock makes an invite single-use: a second accept waits here, then sees used_at.
+  -- Find the invite (no lock yet) to learn which family to lock.
   select * into inv from public.family_invites
-  where token_hash = private.invite_token_hash(p_token)
-  for update;
+  where token_hash = private.invite_token_hash(p_token);
+  if not found then
+    raise exception 'This invite link is not valid.' using errcode = 'P0001';
+  end if;
+
+  -- The caller's membership can't change under us (every writer takes the user lock).
+  select family_id into old_fid from public.family_members where user_id = uid;
+  -- No one joins either family, and no child is added to either, until this commits.
+  perform private.lock_families(array[old_fid, inv.family_id]);
+  perform 1 from public.family_members where user_id = uid for update;
+
+  -- Now the row lock, which makes an invite single-use: a second accept waits here, then sees
+  -- used_at. Re-read: the invite may have been used, revoked or deleted (its family joined
+  -- another one) while this waited for the family locks.
+  select * into inv from public.family_invites where id = inv.id for update;
   if not found then
     raise exception 'This invite link is not valid.' using errcode = 'P0001';
   end if;
@@ -353,12 +375,6 @@ begin
   if inv.expires_at <= now() then
     raise exception 'This invite link has expired.' using errcode = 'P0001';
   end if;
-
-  -- The caller's membership can't change under us (every writer takes the user lock).
-  select family_id into old_fid from public.family_members where user_id = uid;
-  -- No one joins either family, and no child is added to either, until this commits.
-  perform private.lock_families(array[old_fid, inv.family_id]);
-  perform 1 from public.family_members where user_id = uid for update;
 
   if old_fid = inv.family_id then
     -- The invite stays open for the person it was meant for.
@@ -453,6 +469,10 @@ begin
       raise exception 'You are the only parent in this family.' using errcode = 'P0001';
     end if;
     delete from public.family_members where user_id = uid;
+    -- A parent who left can no longer let anyone in: their open invites are cancelled.
+    update public.family_invites
+    set revoked_at = now()
+    where family_id = fid and created_by = uid and used_at is null and revoked_at is null;
   end if;
 
   return private.create_family_for(uid, private.jwt_display_name(), private.jwt_email());
@@ -490,6 +510,12 @@ begin
   if not found then
     raise exception 'That student is not in your family.' using errcode = 'P0001';
   end if;
+
+  -- Students can't create invites, so this finds nothing today; kept so a removed member never
+  -- leaves a working link behind.
+  update public.family_invites
+  set revoked_at = now()
+  where family_id = fid and created_by = p_user_id and used_at is null and revoked_at is null;
 
   perform private.create_family_for(p_user_id, gone.display_name, gone.email);
 end;
