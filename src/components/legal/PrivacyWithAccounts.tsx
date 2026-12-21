@@ -95,7 +95,8 @@ export function PrivacyWithAccounts() {
             <li>
               <strong>Technical:</strong> when you signed in, the date you last
               used the site, and the IP address and browser of each active
-              session.
+              session. Also a log of sign-ins and sign-outs, with IP addresses,
+              kept until your account is deleted.
             </li>
           </ul>
         </div>
@@ -237,7 +238,8 @@ export function PrivacyWithAccounts() {
             profile stays with the family.
           </p>
           <p>
-            Photos are removed when the account is deleted. Because each weekly
+            When your family&rsquo;s data is deleted, its photos are removed
+            right away, or within about a week if that fails. Because each weekly
             backup is kept for up to 8 weeks, anything you delete can stay in the
             backups for up to 8 weeks after it is removed.
           </p>
@@ -253,8 +255,9 @@ export function PrivacyWithAccounts() {
           <p>
             Accounts not used for four years are deleted automatically. We
             don&rsquo;t send a warning. The only parent in a family is kept while
-            a student linked to that family is still using the site. The photos
-            of a deleted inactive account are removed within about a week.
+            a student linked to that family is still using the site. When an
+            inactive family&rsquo;s data is deleted, its photos are removed
+            within about a week.
           </p>
         </div>
       </Section>

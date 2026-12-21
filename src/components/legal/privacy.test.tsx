@@ -89,9 +89,16 @@ describe('privacy policy', () => {
   test('accounts on: logs, photos and inactive accounts are described as the code behaves', () => {
     const t = text(render(PrivacyPage, 'true'));
     expect(t).toContain('Supabase and Vercel keep standard technical logs of requests, which include IP addresses.');
-    expect(t).toContain('Photos are removed when the account is deleted.');
-    expect(t).not.toContain('if that fails');
-    expect(t).toContain('The photos of a deleted inactive account are removed within about a week.');
+    expect(t).toContain(
+      "When your family\u2019s data is deleted, its photos are removed right away, or within about a week if that fails.",
+    );
+    expect(t).not.toContain('Photos are removed when the account is deleted');
+    expect(t).toContain("When an inactive family\u2019s data is deleted, its photos are removed within about a week.");
+  });
+
+  test('accounts on: it names the sign-in log and keeps it no longer than the code does', () => {
+    const t = text(render(PrivacyPage, 'true'));
+    expect(t).toContain('Also a log of sign-ins and sign-outs, with IP addresses, kept until your account is deleted.');
   });
 
   test('accounts on: both pages show the shared accounts date', () => {
