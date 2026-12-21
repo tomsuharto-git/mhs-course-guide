@@ -180,3 +180,16 @@ describe('FamilyPage', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+describe('FamilyPage your data', () => {
+  it('shows Your data with a download button to parents and students', async () => {
+    listChildren.mockResolvedValue([child]);
+    await renderPage();
+    expect(screen.getByRole('heading', { name: 'Your data' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download my data' })).toBeTruthy();
+    cleanup();
+    asMember(student);
+    await renderPage();
+    expect(screen.getByRole('button', { name: 'Download my data' })).toBeTruthy();
+  });
+});

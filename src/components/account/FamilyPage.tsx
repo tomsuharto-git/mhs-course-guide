@@ -12,6 +12,7 @@ import { forgetChildGrades } from "@/lib/grades/use-child-grades";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
 import { Confirm } from "./Confirm";
+import { DownloadData } from "./DownloadData";
 import { FamilyMembers } from "./FamilyMembers";
 import { GoogleSignIn } from "./GoogleSignIn";
 
@@ -235,6 +236,18 @@ function Family({ userId }: { userId: string }) {
 
           {isParent && <FamilyMembers membership={membership} kids={children} />}
           {isStudent && <UnlinkLogin childName={children[0]?.display_name ?? null} />}
+
+          <section className="mt-10 border-t border-border pt-6" aria-labelledby="your-data-heading">
+            <h2
+              id="your-data-heading"
+              className="text-2xl font-[family-name:var(--font-heading)] text-text tracking-wide"
+            >
+              Your data
+            </h2>
+            <div className="mt-3">
+              <DownloadData />
+            </div>
+          </section>
         </>
       )}
     </>
