@@ -26,6 +26,7 @@ export interface ExportChild {
   grades: ChildGrades;
 }
 
+// TODO(refactor): share level labels with Badge
 const LEVELS: Record<CourseLevel, string> = {
   academic: 'Academic',
   honors: 'Honors',
@@ -137,6 +138,9 @@ export function buildExport(children: ExportChild[], today: Date): string {
   return out.join('\n') + '\n';
 }
 
+/** How long the file's object URL lives after the click that saves it. */
+const REVOKE_AFTER_MS = 60_000;
+
 /** Loads every child, builds the file and saves it. All or nothing: one failure fails it all. */
 export async function downloadMyData(): Promise<void> {
   const today = new Date();
@@ -162,6 +166,7 @@ export async function downloadMyData(): Promise<void> {
     a.click();
     a.remove();
   } finally {
-    URL.revokeObjectURL(url);
+    // Some browsers start the download after click() returns, and revoking at once cancels it.
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
   }
 }

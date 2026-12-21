@@ -1,24 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { downloadMyData, DOWNLOAD_ERROR } from "@/lib/accounts/export";
 
 // A self-contained "Download my data" button. Task 4's delete confirmation reuses it.
 export function DownloadData({ onDownloaded }: { onDownloaded?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // State updates land after a render, so two quick clicks would both see busy false.
+  const running = useRef(false);
 
   const run = async () => {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
+    let ok = false;
     try {
       await downloadMyData();
-      onDownloaded?.();
+      ok = true;
     } catch {
       setError(DOWNLOAD_ERROR);
     } finally {
+      running.current = false;
       setBusy(false);
+    }
+    // Apart from the download's try: a callback that throws is the caller's bug, not a failed
+    // download. Logged, not shown.
+    if (!ok) return;
+    try {
+      onDownloaded?.();
+    } catch (err) {
+      console.error(err);
     }
   };
 

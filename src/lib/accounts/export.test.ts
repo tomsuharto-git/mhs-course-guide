@@ -134,11 +134,19 @@ describe('downloadMyData', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('saves one dated text file and revokes the URL', async () => {
-    await downloadMyData();
-    expect(clicked?.download).toMatch(/^mhs-course-guide-\d{4}-\d{2}-\d{2}\.txt$/);
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(revoke).toHaveBeenCalledWith('blob:x');
+  it('saves one dated text file and revokes the URL later, not during the click', async () => {
+    vi.useFakeTimers();
+    try {
+      await downloadMyData();
+      expect(clicked?.download).toMatch(/^mhs-course-guide-\d{4}-\d{2}-\d{2}\.txt$/);
+      expect(create).toHaveBeenCalledTimes(1);
+      // Some browsers start the download after click() returns: revoking at once can cancel it.
+      expect(revoke).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(revoke).toHaveBeenCalledWith('blob:x');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('one child failing to load fails the whole download', async () => {

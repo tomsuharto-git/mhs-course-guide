@@ -44,6 +44,33 @@ describe('DownloadData', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('two clicks before the page updates start one download', async () => {
+    let finish!: () => void;
+    downloadMyData.mockReturnValue(new Promise<void>((r) => (finish = r)));
+    render(<DownloadData />);
+    const button = screen.getByRole('button', { name: 'Download my data' });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(downloadMyData).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+  });
+
+  it('a throwing callback does not report a failed download', async () => {
+    downloadMyData.mockResolvedValue(undefined);
+    const onDone = vi.fn(() => {
+      throw new Error('caller bug');
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<DownloadData onDownloaded={onDone} />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Download my data' })));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(errors).toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   it('tells the caller when a download finished', async () => {
     downloadMyData.mockResolvedValue(undefined);
     const onDone = vi.fn();
