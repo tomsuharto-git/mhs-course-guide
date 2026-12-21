@@ -92,4 +92,11 @@ describe('authCallbackUrl', () => {
     expect(safeNextPath(next('#p=1001H|||'))).toBe('/planner#p=1001H|||');
     expect(next(null)).toBe('/planner');
   });
+
+  it('drops the hash on /invite so a token never reaches a URL', () => {
+    const next = new URL(
+      authCallbackUrl('http://localhost:3000', { pathname: '/invite', search: '?a=1', hash: '#secrettoken' }, '#secrettoken'),
+    ).searchParams.get('next');
+    expect(next).toBe('/invite?a=1');
+  });
 });

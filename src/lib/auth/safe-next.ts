@@ -31,6 +31,8 @@ export function authCallbackUrl(
   location: { pathname: string; search: string; hash: string },
   shareHash?: string | null,
 ): string {
-  const next = location.pathname + location.search + (shareHash || location.hash);
+  // An invite token lives in the hash of /invite: never let it ride along into a URL.
+  const hash = location.pathname === '/invite' ? '' : shareHash || location.hash;
+  const next = location.pathname + location.search + hash;
   return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
 }
