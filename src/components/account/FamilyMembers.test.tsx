@@ -131,6 +131,137 @@ describe('FamilyMembers', () => {
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
   });
 
+  describe('email or share the invite', () => {
+    const url = 'http://localhost/invite#abc123';
+    const SUBJECT = 'Join our family on MHS Course Guide';
+    const TAIL =
+      'Open this link and sign in with Google:\n' + url + '\n\nIt works once and expires in 7 days.\n\nMHS Course Guide is an unofficial guide made by a parent. It is not affiliated with Montclair High School.';
+    const PARENT_BODY =
+      "I'd like you to join our family on MHS Course Guide, so we can plan courses and keep track of grades together.\n\n" + TAIL;
+    const STUDENT_BODY =
+      "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan and grades.\n\n" + TAIL;
+
+    // The open-invite list must include the new invite, or the panel treats it as cancelled.
+    function listed(id: string, role: 'parent' | 'student', childId: string | null) {
+      fam.listOpenInvites.mockResolvedValue([
+        { id, role, childId, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+      ] satisfies OpenInvite[]);
+    }
+    async function openParentInvite() {
+      fam.createInvite.mockResolvedValue({ id: 'i1', url, expiresAt: '2026-12-28T12:00:00Z' });
+      await renderMembers();
+      listed('i1', 'parent', null);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    }
+    function sent(): string {
+      const calls = (nav.go as unknown as ReturnType<typeof vi.fn>).mock.calls;
+      return calls[calls.length - 1][0] as string;
+    }
+    function parts(mailto: string) {
+      const [head, query] = mailto.split('?');
+      const q = new URLSearchParams(query);
+      return { to: decodeURIComponent(head.replace('mailto:', '')), subject: q.get('subject'), body: q.get('body') };
+    }
+    // Node 26 ships a broken global localStorage, so use recording in-memory ones.
+    const writes: string[] = [];
+    function memoryStorage(): Storage {
+      const m = new Map<string, string>();
+      return {
+        get length() { return m.size; },
+        clear: () => m.clear(),
+        getItem: (k) => m.get(k) ?? null,
+        key: (i) => Array.from(m.keys())[i] ?? null,
+        removeItem: (k) => { m.delete(k); },
+        setItem: (k, v) => { writes.push(`${k}=${v}`); m.set(k, String(v)); },
+      };
+    }
+    beforeEach(() => {
+      writes.length = 0;
+      vi.stubGlobal('localStorage', memoryStorage());
+      vi.stubGlobal('sessionStorage', memoryStorage());
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'share');
+      vi.unstubAllGlobals();
+    });
+
+    it('Email it with an address opens a mailto with the encoded address, subject and body', async () => {
+      await openParentInvite();
+      fireEvent.change(screen.getByLabelText('Their email (optional)'), { target: { value: 'pat+mhs@example.com' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
+      const mailto = sent();
+      expect(mailto.startsWith('mailto:pat%2Bmhs%40example.com?subject=')).toBe(true);
+      expect(mailto).not.toContain(' ');
+      expect(mailto).not.toContain('#abc123');
+      const p = parts(mailto);
+      expect(p.to).toBe('pat+mhs@example.com');
+      expect(p.subject).toBe(SUBJECT);
+      expect(p.body).toBe(PARENT_BODY);
+    });
+
+    it('an empty field still opens a mailto with no recipient', async () => {
+      await openParentInvite();
+      fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
+      expect(sent().startsWith('mailto:?subject=')).toBe(true);
+      expect(parts(sent()).body).toBe(PARENT_BODY);
+    });
+
+    it('a bad address shows a message and opens nothing', async () => {
+      await openParentInvite();
+      fireEvent.change(screen.getByLabelText('Their email (optional)'), { target: { value: 'not an email' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
+      expect(screen.getByText('Check the email address.')).toBeTruthy();
+      expect(nav.go).not.toHaveBeenCalled();
+    });
+
+    it('a student invite uses the student first sentence', async () => {
+      fam.createInvite.mockResolvedValue({ id: 'i2', url, expiresAt: '2026-12-28T12:00:00Z' });
+      await renderMembers();
+      listed('i2', 'student', 'c1');
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link a student login' })); });
+      fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
+      expect(parts(sent()).body).toBe(STUDENT_BODY);
+    });
+
+    it('Share is hidden when navigator.share is missing', async () => {
+      await openParentInvite();
+      expect(screen.queryByRole('button', { name: 'Share…' })).toBeNull();
+    });
+
+    it('Share passes the url separately and the text without the link line', async () => {
+      const share = vi.fn(async (data: ShareData) => { void data; });
+      Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+      await openParentInvite();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Share…' })); });
+      expect(share).toHaveBeenCalledTimes(1);
+      const arg = share.mock.calls[0][0];
+      expect(arg.url).toBe(url);
+      expect(arg.title).toBe(SUBJECT);
+      expect(arg.text).toBe(PARENT_BODY.replace('Open this link and sign in with Google:\n' + url + '\n\n', 'Open this link and sign in with Google.\n\n'));
+      expect(arg.text).not.toContain(url);
+    });
+
+    it('cancelling the share sheet is silent; other errors say so', async () => {
+      const share = vi.fn()
+        .mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'AbortError' }))
+        .mockRejectedValueOnce(new Error('boom'));
+      Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+      await openParentInvite();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Share…' })); });
+      expect(screen.queryByText(/Couldn't open sharing/)).toBeNull();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Share…' })); });
+      expect(screen.getByText("Couldn't open sharing. Copy the link instead.")).toBeTruthy();
+    });
+
+    it('never stores the address', async () => {
+      await openParentInvite();
+      fireEvent.change(screen.getByLabelText('Their email (optional)'), { target: { value: 'secret@example.com' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
+      expect(writes.join('\n')).not.toContain('secret@example.com');
+      expect(localStorage.length + sessionStorage.length).toBe(0);
+    });
+  });
+
   it('Link a student login sends the chosen child', async () => {
     fam.createInvite.mockResolvedValue({ id: 'i9', url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
     await renderMembers();

@@ -43,7 +43,7 @@ type Props = { membership: Membership; kids: Child[] };
  * started after it was made: a load from before can't know about it, so only a later load
  * without that id (cancelled here or elsewhere) clears the link.
  */
-type Shown = { id: string; url: string; since: number };
+type Shown = { id: string; url: string; role: Role; since: number };
 
 // Members, invites and leaving, on /account. Parents only: a student never renders this
 // (and row-level security would show a student only their own row anyway).
@@ -133,10 +133,10 @@ export function FamilyMembers({ membership, kids }: Props) {
 
       <InviteSection
         kids={kids}
-        link={shown?.url ?? null}
+        link={shown ? { url: shown.url, role: shown.role } : null}
         onCreating={() => setShown(null)}
-        onCreated={(id, url) => {
-          setShown({ id, url, since: loads.current + 1 });
+        onCreated={(id, url, role) => {
+          setShown({ id, url, role, since: loads.current + 1 });
           loadInvites();
         }}
       />
@@ -235,9 +235,9 @@ function InviteSection({
   onCreated,
 }: {
   kids: Child[];
-  link: string | null;
+  link: { url: string; role: Role } | null;
   onCreating: () => void;
-  onCreated: (id: string, url: string) => void;
+  onCreated: (id: string, url: string, role: Role) => void;
 }) {
   const [childId, setChildId] = useState(kids[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -252,7 +252,7 @@ function InviteSection({
     onCreating();
     try {
       const { id, url } = await (forChild ? createInvite(role, forChild) : createInvite(role));
-      onCreated(id, url);
+      onCreated(id, url, role);
     } catch (err) {
       setError(familyErrorMessage(err));
     } finally {
@@ -300,13 +300,32 @@ function InviteSection({
           {error}
         </p>
       )}
-      {link && <NewLink url={link} />}
+      {link && <NewLink url={link.url} role={link.role} />}
     </section>
   );
 }
 
-function NewLink({ url }: { url: string }) {
+const INVITE_SUBJECT = "Join our family on MHS Course Guide";
+
+// The invite message. The link line comes last-but-two so Share can send the link on its own.
+function inviteText(role: Role, linkLine: string): string {
+  const first =
+    role === "student"
+      ? "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan and grades."
+      : "I'd like you to join our family on MHS Course Guide, so we can plan courses and keep track of grades together.";
+  return `${first}\n\n${linkLine}\n\nIt works once and expires in 7 days.\n\nMHS Course Guide is an unofficial guide made by a parent. It is not affiliated with Montclair High School.`;
+}
+
+const EMAIL_ERROR = "Check the email address.";
+const SHARE_ERROR = "Couldn't open sharing. Copy the link instead.";
+
+function NewLink({ url, role }: { url: string; role: Role }) {
   const [copied, setCopied] = useState(false);
+  // The address lives only in this field. It is never saved, logged or sent anywhere by the site.
+  const [emailProblem, setEmailProblem] = useState(false);
+  const [shareError, setShareError] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const emailId = useId();
   const fieldRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
 
@@ -315,6 +334,36 @@ function NewLink({ url }: { url: string }) {
     const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
+
+  // This panel only appears after the parent makes an invite, so it never renders on the server.
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  const email = () => {
+    const field = emailRef.current;
+    if (!field || !field.checkValidity()) {
+      setEmailProblem(true);
+      return;
+    }
+    setEmailProblem(false);
+    const to = encodeURIComponent(field.value.trim());
+    const body = inviteText(role, `Open this link and sign in with Google:\n${url}`);
+    nav.go(`mailto:${to}?subject=${encodeURIComponent(INVITE_SUBJECT)}&body=${encodeURIComponent(body)}`);
+  };
+
+  const share = async () => {
+    setShareError(false);
+    try {
+      await navigator.share({
+        title: INVITE_SUBJECT,
+        text: inviteText(role, "Open this link and sign in with Google."),
+        url,
+      });
+    } catch (err) {
+      // Closing the share sheet is not an error.
+      if (err instanceof Error && err.name === "AbortError") return;
+      setShareError(true);
+    }
+  };
 
   const copy = async () => {
     try {
@@ -346,6 +395,40 @@ function NewLink({ url }: { url: string }) {
         </button>
       </div>
       <p className="mt-3 text-sm text-text">{LINK_NOTE}</p>
+      <div className="mt-4 border-t border-border pt-4">
+        <label htmlFor={emailId} className="block text-sm font-medium text-text">
+          Their email (optional)
+        </label>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <input
+            ref={emailRef}
+            id={emailId}
+            type="email"
+            autoComplete="off"
+            onChange={() => setEmailProblem(false)}
+            aria-invalid={emailProblem || undefined}
+            className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-sm text-text"
+          />
+          <button type="button" onClick={email} className={SECONDARY}>
+            Email it
+          </button>
+          {canShare && (
+            <button type="button" onClick={() => void share()} className={SECONDARY}>
+              Share…
+            </button>
+          )}
+        </div>
+        {emailProblem && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            {EMAIL_ERROR}
+          </p>
+        )}
+        {shareError && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            {SHARE_ERROR}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
