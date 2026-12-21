@@ -80,6 +80,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 | `/programs` | Special programs |
 | `/requirements` | Graduation requirements (122 credits) |
 | `/grades` | Signed-in only (flag-gated like `/account`, 404 otherwise). Marking-period grades, final grades and a GPA estimate per child |
+| `/invite` | Signed-in only (flag-gated, 404 otherwise). Preview and accept a family invite; the token is in the URL fragment, so the server never sees it |
 | `/details` | Scheduling and policy details |
 | `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
 | `/privacy`, `/terms` | Legal. Privacy must describe only what the site actually does |
@@ -94,6 +95,8 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/components/wizard/`: the planner UI. `PlannerWizard` → `WizardContent` → `steps/*`. Eight steps: English, Math, Science, Social Studies, World Languages, Health & PE (auto-filled), Electives, Review.
 - `src/components/journey/`: year columns, course picker, graduation progress, share/print actions. `JourneyPlanner.tsx` is unused (the wizard replaced it).
 - `src/lib/journey/`: plan state (`plan-state.ts`), the `usePlan` hook, prerequisite engine, credit calculator.
+- `src/lib/accounts/family.ts`: members, invites, join/leave RPC wrappers, `changedByLabel`, `familyErrorMessage`. `createInvite` returns `{id, url, expiresAt}`. `use-membership.ts`: `useMembership` (role, family and child, loads once, `reload()`).
+- `src/components/account/`: `FamilyPage` (parents: children and members; students: their profile), `FamilyMembers` (members, invites, remove, leave), `InvitePage` (the `/invite` flow), `Confirm` (shared confirm dialog).
 - `src/lib/search.ts`: catalog filtering and URL params.
 - `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
 
@@ -118,6 +121,16 @@ Signed in (Plan 3), each child's plan lives in the database, not the browser:
 - "Has grades" is defined once, `hasGrades` in `src/lib/accounts/grades.ts`: any grade row, or a final typed from Genesis (`final_override` not null). The server guard uses the same rule.
 - A course with grades is protected like a Confirmed one (`keepProtected` in `use-child-plan.ts`): autofill, pathway swaps, Clear all and Start over never remove it. Removing it by hand asks "This course has grades. Remove it and its grades?"; only that answer sends it as confirmed (`removeCourse(grade, key, { withGrades: true })`). While the graded set is still loading, In progress and Completed courses count as graded. If the server refuses a save for an unconfirmed graded remove, the planner reloads the plan and the graded set and says the change wasn't saved; it doesn't retry.
 - Backups include `rows.grades`; restore counts them, and `data.sql` starts with `session_replication_role = replica` so stale grades restore cleanly.
+
+Invites and members (Plan 5, migration `20261223000001`):
+
+- Table `family_invites`: stores only the SHA-256 hash of the token (clients can't read `token_hash`), expires after 7 days, single use, at most 10 open per family. Only parents read it; clients never write it. Roles: parent, or student for one child.
+- Six functions, executable by `authenticated` only: `create_invite`, `invite_preview`, `accept_invite`, `revoke_invite`, `leave_family`, `remove_student`. All take locks in one fixed order (documented at the top of the migration); keep it when adding more.
+- Joining never mixes families. Someone who shares a family must leave first. A sole member brings their children, with their plans and grades, into the new family, and the old family is deleted. A family can't pass 6 children. The browser re-uploads moved children's photos (storage paths change); not for student joins. A failed re-upload doesn't undo the join: it leaves a one-time notice on `/account` (sessionStorage `mhs-join-notice`).
+- The last parent can't leave. Parents can remove students only. Leaving or being removed cancels that person's open invites. A removed student gets a new family of their own.
+- `family_members` carries `display_name` and `email`, copied from the Google sign-in metadata (`ensure_family`, `accept_invite`). Grades show "by X" from them (`changedByLabel`); a student whose parent isn't listed sees "by a parent".
+- Students see only their own profile: the menu and the child switcher say "Your profile" where parents see "Your family" and "Manage family".
+- Database test files run one at a time (`fileParallelism: false` in `vitest.db.config.ts`): they share one database.
 
 Credit rules in code: 35 cr = a full year (7 periods × 5 cr). Year warnings: below 35 (grades 9–11) or 30 (grade 12), heavy above 32.5, overloaded above 37.5.
 
