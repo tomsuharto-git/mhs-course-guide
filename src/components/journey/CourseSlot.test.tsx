@@ -109,6 +109,18 @@ describe('CourseSlot with grades', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('a question open when hasGrades turns false closes, and does not come back without a tap', () => {
+    const onRemove = vi.fn();
+    const { rerender } = render(<CourseSlot course={geom} onRemove={onRemove} hasGrades />);
+    remove();
+    expect(screen.getByText(question)).toBeTruthy();
+    rerender(<CourseSlot course={geom} onRemove={onRemove} hasGrades={false} />);
+    expect(screen.queryByText(question)).toBeNull();
+    rerender(<CourseSlot course={geom} onRemove={onRemove} hasGrades />);
+    expect(screen.queryByText(question)).toBeNull();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
   it('without hasGrades nothing asks', () => {
     const onRemove = vi.fn();
     render(<CourseSlot course={geom} onRemove={onRemove} />);

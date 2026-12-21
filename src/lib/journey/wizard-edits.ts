@@ -62,6 +62,20 @@ export function pathwayChanges(
 }
 
 /**
+ * The department's courses in that grade that `keep` protects: what stops a grade choice
+ * there (gradeChoiceChanges returns null exactly when this is non-empty).
+ */
+export function gradeChoiceBlockers(
+  plan: CoursePlan,
+  grade: number,
+  department: string,
+  keep: KeepEntry = keepNothing,
+): string[] {
+  const ids = departmentIds(department, grade);
+  return (plan[grade] ?? []).filter((id) => ids.has(id) && keep(grade, id));
+}
+
+/**
  * Swaps one grade's course in the department. Null when a kept course holds that grade:
  * nothing changes.
  */
@@ -72,9 +86,9 @@ export function gradeChoiceChanges(
   courseId: string,
   keep: KeepEntry = keepNothing,
 ): PlanBatch | null {
+  if (gradeChoiceBlockers(plan, grade, department, keep).length > 0) return null;
   const ids = departmentIds(department, grade);
   const inGrade = (plan[grade] ?? []).filter((id) => ids.has(id));
-  if (inGrade.some((id) => keep(grade, id))) return null;
   return { removes: inGrade.map((id) => ({ grade, courseId: id })), adds: [{ grade, courseId }] };
 }
 

@@ -451,6 +451,53 @@ describe('Courses with grades', () => {
     expect(screen.getByText(GRADED_NOTE)).toBeTruthy();
   });
 
+  it('a choice blocked by a Confirmed course says Confirmed, even with a graded course of another department in that grade', async () => {
+    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['11-precalc-h']));
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({
+      plan: { 9: [], 10: [], 11: ['ap-eng-lang', 'precalc-h'], 12: [] },
+      meta: { ...meta(11, 'ap-eng-lang', { confirmed: true }), ...meta(11, 'precalc-h') },
+      batchUpdate,
+    });
+    render(<AccountPlanner />);
+    await flush();
+    fireEvent.click(screen.getByText('Honors → AP'));
+    batchUpdate.mockClear();
+    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
+    expect(batchUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(CONFIRMED_NOTE)).toBeTruthy();
+    expect(screen.queryByText(GRADED_NOTE)).toBeNull();
+  });
+
+  it('while the graded set is unknown, a Confirmed block still says Confirmed', async () => {
+    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    gradedEnrollmentIds.mockReturnValue(new Promise(() => {}));
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang', { confirmed: true }), batchUpdate });
+    render(<AccountPlanner />);
+    fireEvent.click(screen.getByText('Honors → AP'));
+    batchUpdate.mockClear();
+    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
+    expect(batchUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(CONFIRMED_NOTE)).toBeTruthy();
+  });
+
+  it('Reload reloads the graded set even when the plan reload fails', async () => {
+    signedIn([sam]);
+    const reload = vi.fn(async () => { throw new Error('offline'); });
+    childPlanWith({ status: 'failed', hasUnsaved: true, error: 'x', reload });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<AccountPlanner />);
+    await flush();
+    expect(gradedEnrollmentIds).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reload' })); });
+    await flush();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(gradedEnrollmentIds).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
+
   it('the remove buttons on Electives leave a graded course and say why', async () => {
     signedIn([sam]);
     gradedEnrollmentIds.mockResolvedValue(new Set(['10-art-foundations']));

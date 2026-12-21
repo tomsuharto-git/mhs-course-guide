@@ -245,7 +245,7 @@ describe('useChildPlan Confirmed entries', () => {
 });
 
 describe('useChildPlan graded entries', () => {
-  // Class of 2029 on 2026-12-20: grade 10 is In progress, so not protected as Completed.
+  // No completedYear option, so no year is Completed: only the graded rule protects.
   async function gradedSetup() {
     const child = newChild();
     const graded = row(child, { grade_level: 10, course_id: 'alg-2-h', position: 0 });

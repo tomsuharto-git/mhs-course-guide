@@ -13,7 +13,7 @@ import { WizardContent } from './WizardContent';
 import type { CourseLookup } from '@/lib/journey/course-lookup';
 import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
-import { departmentClearChanges, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
+import { departmentClearChanges, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
 // signed-out /planner page.
@@ -167,7 +167,14 @@ export function PlannerCore({
       // changes nothing, and the card says why.
       if (!changes) {
         const completed = child?.yearState(grade) === 'completed';
-        const graded = !completed && (plan[grade] ?? []).some((id) => child?.hasGrades?.(grade, id) === true);
+        // The grades note only when a course that actually blocked the choice (this
+        // department, this grade) has grades and isn't Confirmed: for a Confirmed one,
+        // "Unlock it" is the first step whatever its grades.
+        const graded =
+          !completed &&
+          gradeChoiceBlockers(plan, grade, department, keep).some(
+            (id) => !child?.isConfirmed(grade, id) && child?.hasGrades?.(grade, id) === true,
+          );
         setWizard((prev) => ({ ...prev, confirmedBlock: key, blockedByCompleted: completed, blockedByGrades: graded }));
         return;
       }

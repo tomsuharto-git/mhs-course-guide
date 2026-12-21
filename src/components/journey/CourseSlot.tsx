@@ -51,7 +51,9 @@ export function CourseSlot({
   // Unconfirmed in the meantime: a single tap removes again.
   const prompting = armed && confirmed;
 
-  // Graded since the question opened stays asked; no longer graded, the question goes.
+  // No longer graded (the graded set loaded and says so): close the question, so it can't
+  // come back later without a new tap. Adjusting state during render, not in an effect.
+  if (asking && !hasGrades) setAsking(false);
   const askingGrades = asking && hasGrades;
 
   const handleRemove = () => {

@@ -227,8 +227,11 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
   // Reloading the plan reloads which courses have grades too.
   const { reload: reloadCp } = cp;
   const reloadPlan = useCallback(async () => {
-    await reloadCp();
-    reloadGraded();
+    try {
+      await reloadCp();
+    } finally {
+      reloadGraded();
+    }
   }, [reloadCp, reloadGraded]);
 
   const banner = (
