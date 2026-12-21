@@ -95,10 +95,7 @@ export function PrivacyWithAccounts() {
             <li>
               <strong>Technical:</strong> when you signed in, the date you last
               used the site, and the IP address and browser of each active
-              session. Also a log of account activity, with IP addresses: when
-              you signed up, signed in or out, and each time your session
-              renewed while you used the site. It is kept until your account is
-              deleted.
+              session.
             </li>
           </ul>
         </div>
@@ -128,7 +125,8 @@ export function PrivacyWithAccounts() {
           <p>
             Account data is kept by Supabase, in the United States (Virginia).
             Vercel hosts the site. Google handles sign-in. Supabase and Vercel
-            keep standard technical logs of requests, which include IP addresses.
+            keep standard technical logs of requests, including sign-ins,
+            sign-outs and session renewals. These logs include IP addresses.
           </p>
           <p>
             A backup is made every week. Each backup is encrypted and kept on the

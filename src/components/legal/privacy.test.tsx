@@ -88,7 +88,9 @@ describe('privacy policy', () => {
 
   test('accounts on: logs, photos and inactive accounts are described as the code behaves', () => {
     const t = text(render(PrivacyPage, 'true'));
-    expect(t).toContain('Supabase and Vercel keep standard technical logs of requests, which include IP addresses.');
+    expect(t).toContain(
+      'Supabase and Vercel keep standard technical logs of requests, including sign-ins, sign-outs and session renewals. These logs include IP addresses.',
+    );
     expect(t).toContain(
       "When your family\u2019s data is deleted, its photos are removed right away, or within about a week if that fails.",
     );
@@ -96,11 +98,12 @@ describe('privacy policy', () => {
     expect(t).toContain("When an inactive family\u2019s data is deleted, its photos are removed within about a week.");
   });
 
-  test('accounts on: it names the sign-in log and keeps it no longer than the code does', () => {
+  test('accounts on: sign-in activity is named in the request logs, with no retention promise', () => {
     const t = text(render(PrivacyPage, 'true'));
-    expect(t).toContain(
-      'Also a log of account activity, with IP addresses: when you signed up, signed in or out, and each time your session renewed while you used the site. It is kept until your account is deleted.',
-    );
+    // Supabase keeps auth logs in its own logging service, not in auth.audit_log_entries,
+    // so the site can't promise how long they are kept.
+    expect(t).not.toContain('log of account activity');
+    expect(t).not.toContain('kept until your account is deleted');
   });
 
   test('accounts on: both pages show the shared accounts date', () => {
