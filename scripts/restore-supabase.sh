@@ -36,9 +36,9 @@ unset TARGET_DB_URL
 
 check_same_project
 
-existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from public.children) + (select count(*) from public.family_members) + (select count(*) from public.enrollments) + (select count(*) from public.grades) + (select count(*) from auth.users) + (select count(*) from storage.objects where bucket_id = '$BUCKET')")"
+existing="$(psql -Atqc "select (select count(*) from public.families) + (select count(*) from public.children) + (select count(*) from public.family_members) + (select count(*) from public.enrollments) + (select count(*) from public.grades) + (select count(*) from public.family_invites) + (select count(*) from auth.users) + (select count(*) from storage.objects where bucket_id = '$BUCKET')")"
 if [ "$existing" -ne 0 ]; then
-  echo "refusing: target already has $existing rows/objects (families, children, members, enrollments, grades, users, photos). Restore only into a fresh project." >&2
+  echo "refusing: target already has $existing rows/objects (families, children, members, enrollments, grades, invites, users, photos). Restore only into a fresh project." >&2
   exit 1
 fi
 
@@ -54,4 +54,4 @@ while IFS= read -r -d '' f; do
   n=$((n + 1))
 done < <(find "$dir/photos" -type f -print0)
 
-log "restored: families $(psql -Atqc 'select count(*) from public.families'), children $(psql -Atqc 'select count(*) from public.children'), auth users $(psql -Atqc 'select count(*) from auth.users'), photos $n"
+log "restored: families $(psql -Atqc 'select count(*) from public.families'), children $(psql -Atqc 'select count(*) from public.children'), invites $(psql -Atqc 'select count(*) from public.family_invites'), auth users $(psql -Atqc 'select count(*) from auth.users'), photos $n"

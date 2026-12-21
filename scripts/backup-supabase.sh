@@ -131,6 +131,7 @@ photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} 
   echo "rows.family_members: $members"
   echo "rows.enrollments: $(q public.enrollments)"
   echo "rows.grades: $(q public.grades)"
+  echo "rows.family_invites: $(q public.family_invites)"
   echo "rows.auth.users: $users"
   echo "photos.count: $photo_count"
   echo "photos.referenced: $expected_photos"

@@ -9,10 +9,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      graphql: {
-        Args: { extensions?: Json; operationName?: string; query?: string; variables?: Json };
-        Returns: Json;
-      };
+      graphql: { Args: { extensions?: Json; operationName?: string; query?: string; variables?: Json }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;
@@ -162,9 +159,69 @@ export type Database = {
         };
         Relationships: [];
       };
+      family_invites: {
+        Row: {
+          child_id: string | null;
+          created_at: string;
+          created_by: string;
+          expires_at: string;
+          family_id: string;
+          id: string;
+          revoked_at: string | null;
+          role: string;
+          token_hash: string;
+          used_at: string | null;
+          used_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          child_id?: string | null;
+          created_at?: string;
+          created_by: string;
+          expires_at: string;
+          family_id: string;
+          id?: string;
+          revoked_at?: string | null;
+          role: string;
+          token_hash: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Update: {
+          child_id?: string | null;
+          created_at?: string;
+          created_by?: string;
+          expires_at?: string;
+          family_id?: string;
+          id?: string;
+          revoked_at?: string | null;
+          role?: string;
+          token_hash?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "family_invites_child_same_family_fkey";
+            columns: ["child_id", "family_id"];
+            isOneToOne: false;
+            referencedRelation: "children";
+            referencedColumns: ["id", "family_id"];
+          },
+          {
+            foreignKeyName: "family_invites_family_id_fkey";
+            columns: ["family_id"];
+            isOneToOne: false;
+            referencedRelation: "families";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       family_members: {
         Row: {
           child_id: string | null;
+          display_name: string | null;
+          email: string | null;
           family_id: string;
           joined_at: string;
           role: string;
@@ -173,6 +230,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           child_id?: string | null;
+          display_name?: string | null;
+          email?: string | null;
           family_id: string;
           joined_at?: string;
           role: string;
@@ -180,6 +239,8 @@ export type Database = {
         };
         Update: {
           child_id?: string | null;
+          display_name?: string | null;
+          email?: string | null;
           family_id?: string;
           joined_at?: string;
           role?: string;
@@ -250,16 +311,16 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      accept_invite: { Args: { p_token: string }; Returns: Json };
+      create_invite: { Args: { p_child_id?: string; p_role: string }; Returns: Json };
       ensure_family: { Args: Record<PropertyKey, never>; Returns: string };
+      invite_preview: { Args: { p_token: string }; Returns: Json };
       keepalive: { Args: Record<PropertyKey, never>; Returns: number };
+      leave_family: { Args: Record<PropertyKey, never>; Returns: string };
+      remove_student: { Args: { p_user_id: string }; Returns: undefined };
+      revoke_invite: { Args: { p_invite_id: string }; Returns: undefined };
       save_enrollments: {
-        Args: {
-          p_child: string;
-          p_confirmed_removes?: string[];
-          p_moves?: Json;
-          p_removes: string[];
-          p_upserts: Json;
-        };
+        Args: { p_child: string; p_confirmed_removes?: string[]; p_moves?: Json; p_removes: string[]; p_upserts: Json };
         Returns: undefined;
       };
       try_uuid: { Args: { t: string }; Returns: string };
@@ -279,8 +340,7 @@ type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
-    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof (DefaultSchema["Tables"] & DefaultSchema["Views"]) | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -303,9 +363,7 @@ export type Tables<
     : never;
 
 export type TablesInsert<
-  DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
+  DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -326,9 +384,7 @@ export type TablesInsert<
     : never;
 
 export type TablesUpdate<
-  DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
+  DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -349,9 +405,7 @@ export type TablesUpdate<
     : never;
 
 export type Enums<
-  DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
+  DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -365,8 +419,7 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }

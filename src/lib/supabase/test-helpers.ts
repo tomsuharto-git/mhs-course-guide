@@ -46,9 +46,13 @@ export function serviceClient(): TestClient {
 
 const createdUserIds: string[] = [];
 
-/** Creates a confirmed user via the admin API and returns a signed-in client. */
+/**
+ * Creates a confirmed user via the admin API and returns a signed-in client. `fullName` lands
+ * in user_metadata.full_name, as Google sign-in puts it, so it travels in the session token.
+ */
 export async function createTestUser(
   email: string,
+  options: { fullName?: string } = {},
 ): Promise<{ client: TestClient; userId: string }> {
   const { url, anonKey } = readEnv();
   const password = `pw-${randomUUID()}`;
@@ -57,6 +61,7 @@ export async function createTestUser(
     email,
     password,
     email_confirm: true,
+    ...(options.fullName ? { user_metadata: { full_name: options.fullName } } : {}),
   });
   if (error || !data.user) throw new Error(`createUser failed: ${error?.message}`);
   createdUserIds.push(data.user.id);

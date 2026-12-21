@@ -1,5 +1,5 @@
 // Runs scripts/backup-supabase.sh and scripts/restore-supabase.sh against the LOCAL stack
-// and checks they account for enrollments and grades. Needs `supabase start` and libpq (pg_dump).
+// and checks they account for enrollments, grades and invites. Needs `supabase start` and libpq (pg_dump).
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -80,6 +80,8 @@ describe('backup and restore scripts', () => {
       .from('grades')
       .upsert({ enrollment_id: id, period: 'MP1', percent: 92.5, source: 'manual' }, { onConflict: 'enrollment_id,period' });
     expect(graded.error).toBeNull();
+    const invite = await client.rpc('create_invite', { p_role: 'parent' });
+    expect(invite.error).toBeNull();
 
     const base = { NODE_ENV: 'test' as const, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', PGSSLMODE: 'prefer' };
     const backup = spawnSync('bash', [path.join(root, 'scripts/backup-supabase.sh')], {
@@ -99,6 +101,8 @@ describe('backup and restore scripts', () => {
     expect(count).toBeGreaterThanOrEqual(1);
     const grades = Number(manifest.match(/^rows\.grades: (\d+)$/m)?.[1]);
     expect(grades).toBeGreaterThanOrEqual(1);
+    const invites = Number(manifest.match(/^rows\.family_invites: (\d+)$/m)?.[1]);
+    expect(invites).toBeGreaterThanOrEqual(1);
     const data = readFileSync(path.join(dir, 'data.sql'), 'utf8');
     expect(data).toContain(id);
     expect(data).toMatch(/^COPY public\.grades /m);
@@ -115,7 +119,7 @@ describe('backup and restore scripts', () => {
       },
     });
     expect(restore.status).not.toBe(0);
-    expect(restore.stderr).toMatch(/refusing: target already has \d+ rows\/objects \(.*enrollments, grades.*\)/);
+    expect(restore.stderr).toMatch(/refusing: target already has \d+ rows\/objects \(.*enrollments, grades, invites.*\)/);
   });
 
   it('a full restore succeeds with a stale grade and keeps its timestamps', async () => {
