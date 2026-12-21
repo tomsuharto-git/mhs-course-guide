@@ -14,6 +14,8 @@ const { sync } = vi.hoisted(() => ({
   sync: { anyUnsaved: vi.fn(() => false), resetChildPlanSyncs: vi.fn(), useAnyUnsaved: vi.fn(() => false) },
 }));
 vi.mock('@/lib/journey/use-child-plan', () => sync);
+const { grades } = vi.hoisted(() => ({ grades: { resetChildGradesSyncs: vi.fn() } }));
+vi.mock('@/lib/grades/use-child-grades', () => grades);
 vi.mock('./ChildSwitcher', () => ({ ChildSwitcher: () => null }));
 
 import AccountMenu from './AccountMenu';
@@ -56,6 +58,7 @@ describe('AccountMenu sign-out', () => {
     await openMenu();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })); });
     expect(sync.resetChildPlanSyncs).toHaveBeenCalledTimes(1);
+    expect(grades.resetChildGradesSyncs).toHaveBeenCalledTimes(1);
   });
 
   it('forgets remembered half-finished imports on sign-out, and nothing else', async () => {
@@ -88,6 +91,7 @@ describe('AccountMenu sign-out', () => {
     expect(confirm).toHaveBeenCalledWith("Some changes haven't saved yet. Sign out anyway?");
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(sync.resetChildPlanSyncs).not.toHaveBeenCalled();
+    expect(grades.resetChildGradesSyncs).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })); });
     expect(auth.signOut).toHaveBeenCalledTimes(1);
     expect(sync.resetChildPlanSyncs).toHaveBeenCalledTimes(1);

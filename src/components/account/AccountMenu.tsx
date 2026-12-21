@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved } from "@/lib/journey/use-child-plan";
+import { resetChildGradesSyncs } from "@/lib/grades/use-child-grades";
 import { forgetAllPartialImports } from "@/lib/accounts/import-plan";
 import { ChildSwitcher } from "./ChildSwitcher";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -83,6 +84,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
     }
     // Signed out: stop every child's saves so nothing retries under the next session.
     resetChildPlanSyncs();
+    resetChildGradesSyncs();
     forgetAllPartialImports();
     setOpen(false);
   };

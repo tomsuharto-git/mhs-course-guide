@@ -2,9 +2,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, act, fireEvent } from '@testing-library/react';
 
-const { auth, listChildren, deleteChild, forgetChildPlan } = vi.hoisted(() => ({
+const { auth, listChildren, deleteChild, forgetChildPlan, forgetChildGrades } = vi.hoisted(() => ({
   deleteChild: vi.fn(async () => {}),
   forgetChildPlan: vi.fn(),
+  forgetChildGrades: vi.fn(),
   auth: {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: () => {} } } })),
@@ -19,6 +20,7 @@ vi.mock('@/lib/accounts/children', async (orig) => ({
   childPhotoUrl: vi.fn(async () => null),
 }));
 vi.mock('@/lib/journey/use-child-plan', () => ({ forgetChildPlan }));
+vi.mock('@/lib/grades/use-child-grades', () => ({ forgetChildGrades }));
 vi.mock('@/lib/accounts/active-child', () => ({ refreshActiveChildren: vi.fn(async () => {}) }));
 
 import { FamilyPage } from './FamilyPage';
@@ -62,6 +64,7 @@ describe('FamilyPage', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete profile' })); });
     expect(deleteChild).toHaveBeenCalledWith('c1');
     expect(forgetChildPlan).toHaveBeenCalledWith('c1');
+    expect(forgetChildGrades).toHaveBeenCalledWith('c1');
     expect(screen.queryByText('Sam')).toBeNull();
   });
 
@@ -72,5 +75,6 @@ describe('FamilyPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete Sam' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete profile' })); });
     expect(forgetChildPlan).not.toHaveBeenCalled();
+    expect(forgetChildGrades).not.toHaveBeenCalled();
   });
 });

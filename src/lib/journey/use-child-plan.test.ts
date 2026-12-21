@@ -33,7 +33,10 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 
-import { anyUnsaved, forgetChildPlan, resetChildPlanSyncs, useAnyUnsaved, useChildPlan } from './use-child-plan';
+import {
+  anyUnsaved, emitAnyUnsaved, forgetChildPlan, registerUnsavedSource, resetChildPlanSyncs, subscribeAnyUnsaved,
+  useAnyUnsaved, useChildPlan,
+} from './use-child-plan';
 import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 
 let n = 0;
@@ -594,5 +597,23 @@ describe('a plan that fails to load', () => {
     await advance(1000);
     expect(result.current.loaded).toBe(true);
     expect(result.current.loadFailed).toBe(false);
+  });
+});
+
+describe('registerUnsavedSource', () => {
+  it('another kind of sync counts toward anyUnsaved() until it unregisters, and can notify', () => {
+    let pending = true;
+    const unregister = registerUnsavedSource({ hasUnsaved: () => pending });
+    const listener = vi.fn();
+    const unsubscribe = subscribeAnyUnsaved(listener);
+    expect(anyUnsaved()).toBe(true);
+    pending = false;
+    emitAnyUnsaved();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(anyUnsaved()).toBe(false);
+    pending = true;
+    unregister();
+    expect(anyUnsaved()).toBe(false);
+    unsubscribe();
   });
 });

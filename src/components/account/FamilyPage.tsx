@@ -6,6 +6,7 @@ import { refreshActiveChildren } from "@/lib/accounts/active-child";
 import { childErrorMessage, listChildren, type Child } from "@/lib/accounts/children";
 import { createClient } from "@/lib/supabase/client";
 import { forgetChildPlan } from "@/lib/journey/use-child-plan";
+import { forgetChildGrades } from "@/lib/grades/use-child-grades";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
 import { GoogleSignIn } from "./GoogleSignIn";
@@ -119,8 +120,9 @@ function Family({ userId }: { userId: string }) {
   };
 
   const onDeleted = (id: string) => {
-    // Its unsaved plan edits can never save now; drop them so nothing waits on them.
+    // Its unsaved plan and grade edits can never save now; drop them so nothing waits on them.
     forgetChildPlan(id);
+    forgetChildGrades(id);
     setChildren((list) => (list ?? []).filter((c) => c.id !== id));
     setNotice(null);
     void refreshActiveChildren();

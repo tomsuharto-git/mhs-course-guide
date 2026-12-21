@@ -44,7 +44,8 @@ export type Refusal = 'limit';
 const BACKOFF_START_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
 
-function backoff(attempt: number): number {
+/** Delay before retry number `attempt` (1-based). Shared with the grades sync. */
+export function backoff(attempt: number): number {
   return Math.min(BACKOFF_START_MS * 2 ** (attempt - 1), BACKOFF_MAX_MS);
 }
 
@@ -415,9 +416,27 @@ class ChildPlanSync {
 // and switching back shows its pending edits rather than a stale server copy.
 const syncs = new Map<string, ChildPlanSync>();
 const anyListeners = new Set<() => void>();
+const unsavedSources = new Set<{ hasUnsaved(): boolean }>();
 
 function emitAny(): void {
   for (const l of anyListeners) l();
+}
+
+/** Tells useAnyUnsaved() listeners that a registered source's state changed. */
+export function emitAnyUnsaved(): void {
+  emitAny();
+}
+
+/**
+ * Lets another kind of sync (grades) count toward anyUnsaved(), so the leave-page and
+ * sign-out prompts cover it too. The source calls emitAnyUnsaved() when it changes.
+ * Returns the unregister.
+ */
+export function registerUnsavedSource(source: { hasUnsaved(): boolean }): () => void {
+  unsavedSources.add(source);
+  return () => {
+    unsavedSources.delete(source);
+  };
 }
 
 function syncFor(childId: string): ChildPlanSync {
@@ -429,9 +448,13 @@ function syncFor(childId: string): ChildPlanSync {
   return s;
 }
 
-/** True if any child's plan has edits not yet saved (in flight, retrying or failed). */
+/**
+ * True if any child's plan, or any registered source (grades), has edits not yet saved
+ * (in flight, retrying or failed).
+ */
 export function anyUnsaved(): boolean {
   for (const s of syncs.values()) if (s.hasUnsaved()) return true;
+  for (const s of unsavedSources) if (s.hasUnsaved()) return true;
   return false;
 }
 
