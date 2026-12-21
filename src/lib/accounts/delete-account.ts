@@ -16,6 +16,8 @@ export interface DeletionPreview {
 }
 
 export const FAMILY_CHANGED = 'Your family changed since you opened this. Reload the page and check again.';
+export const FAMILY_CHANGED_PHOTOS =
+  'Your family changed since you opened this, and some photos may have been removed. Reload the page and check again.';
 
 /** The refusal delete_account raises when the family isn't what the confirmation named. */
 const SERVER_FAMILY_CHANGED = 'Your family changed. Reload the page.';
@@ -38,7 +40,9 @@ export class DeleteAccountError extends Error {
 }
 
 export function deleteErrorMessage(err: unknown): string {
-  if (err instanceof DeleteAccountError && err.reason === 'family-changed') return FAMILY_CHANGED;
+  if (err instanceof DeleteAccountError && err.reason === 'family-changed') {
+    return err.photosStarted ? FAMILY_CHANGED_PHOTOS : FAMILY_CHANGED;
+  }
   return err instanceof DeleteAccountError && err.photosStarted
     ? "Your account wasn't deleted, but some photos may have been removed. Try again."
     : "Your account wasn't deleted. Try again.";
@@ -123,12 +127,12 @@ export async function deleteAccount(shown: DeletionPreview): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, timing.retryMs));
       continue;
     }
-    // A reply lost after the delete succeeded makes the next try look like a changed family.
-    if (uncertain && (await userGone(supabase))) return;
-    throw new DeleteAccountError(
-      error.message === SERVER_FAMILY_CHANGED ? 'family-changed' : 'failed',
-      photosStarted,
-    );
+    // The delete may have committed anyway: a reply lost after it succeeded makes the next try
+    // look like a changed family, and a gateway can answer 5xx after the commit. Only a clean
+    // refusal on a first, certain try skips the check.
+    const familyChanged = error.message === SERVER_FAMILY_CHANGED;
+    if ((uncertain || !familyChanged) && (await userGone(supabase))) return;
+    throw new DeleteAccountError(familyChanged ? 'family-changed' : 'failed', photosStarted);
   }
 }
 

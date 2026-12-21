@@ -146,8 +146,8 @@ describe('deleteAccount', () => {
   });
 
   it('a changed family shows the reload message', async () => {
-    script(lastParent, [{ error: SERVER_CHANGED }]);
-    const err = await deleteAccount(lastParent).catch((e) => e);
+    script(coParent, [{ error: SERVER_CHANGED }]);
+    const err = await deleteAccount(coParent).catch((e) => e);
     expect(deleteErrorMessage(err)).toBe(FAMILY_CHANGED);
     expect(client.auth.getUser).not.toHaveBeenCalled();
   });
@@ -177,16 +177,44 @@ describe('deleteAccount', () => {
   });
 
   it('a lost reply while the user still exists is an error', async () => {
-    script(lastParent, [{ error: NETWORK, status: 0 }, { error: SERVER_CHANGED }]);
-    const err = await deleteAccount(lastParent).catch((e) => e);
+    script(coParent, [{ error: NETWORK, status: 0 }, { error: SERVER_CHANGED }]);
+    const err = await deleteAccount(coParent).catch((e) => e);
     expect(client.auth.getUser).toHaveBeenCalled();
     expect(deleteErrorMessage(err)).toBe(FAMILY_CHANGED);
   });
 
-  it('other failures say the account was not deleted', async () => {
+  it('other failures say the account was not deleted, after checking the user still exists', async () => {
     script(coParent, [{ error: { message: 'boom', code: 'XX000' } }]);
     const err = await deleteAccount(coParent).catch((e) => e);
+    expect(client.auth.getUser).toHaveBeenCalled();
     expect(deleteErrorMessage(err)).toBe("Your account wasn't deleted. Try again.");
+  });
+
+  it('a 502 after the delete went through counts as success', async () => {
+    script(lastParent, [{ error: { message: 'Bad Gateway', code: '' }, status: 502 }]);
+    client.auth.getUser.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'User from sub claim in JWT does not exist', code: 'user_not_found', status: 403 },
+    });
+    await expect(deleteAccount(lastParent)).resolves.toBeUndefined();
+    expect(deleteCalls()).toHaveLength(1);
+  });
+
+  it('a 502 while the user still exists is an error', async () => {
+    script(lastParent, [{ error: { message: 'Bad Gateway', code: '' }, status: 502 }]);
+    const err = await deleteAccount(lastParent).catch((e) => e);
+    expect(deleteErrorMessage(err)).toBe(
+      "Your account wasn't deleted, but some photos may have been removed. Try again.",
+    );
+  });
+
+  it('a family that changed after photos were removed says the photos may be gone', async () => {
+    script(lastParent, [{ error: SERVER_CHANGED }]);
+    const err = await deleteAccount(lastParent).catch((e) => e);
+    expect(removePhotoObject).toHaveBeenCalled();
+    expect(deleteErrorMessage(err)).toBe(
+      'Your family changed since you opened this, and some photos may have been removed. Reload the page and check again.',
+    );
   });
 
   it('a failed preview check removes nothing', async () => {

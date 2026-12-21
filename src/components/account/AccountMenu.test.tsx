@@ -125,7 +125,26 @@ describe('AccountMenu sign-out', () => {
 
   it('warns before leaving the page while anything is unsaved', async () => {
     sync.useAnyUnsaved.mockReturnValue(true);
+    sync.anyUnsaved.mockReturnValue(true);
     await act(async () => { render(<AccountMenu />); });
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('asks the stores when the page is left, not what the header last rendered', async () => {
+    // Rendered while unsaved; the syncs were reset since, but the header hasn't re-rendered.
+    sync.useAnyUnsaved.mockReturnValue(true);
+    sync.anyUnsaved.mockReturnValue(false);
+    await act(async () => { render(<AccountMenu />); });
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('warns when an edit went unsaved since the header last rendered', async () => {
+    await act(async () => { render(<AccountMenu />); });
+    sync.anyUnsaved.mockReturnValue(true);
     const e = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);

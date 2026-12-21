@@ -159,6 +159,29 @@ describe('DeleteAccount', () => {
     expect(confirmButton().disabled).toBe(false);
   });
 
+  it('after a failure, focus goes back to the field', async () => {
+    await open('parent', { deletesFamily: false, children: [], studentLogins: 0 });
+    del.deleteAccount.mockRejectedValue(new DeleteAccountError('failed', false));
+    fireEvent.change(field(), { target: { value: 'delete' } });
+    await act(async () => fireEvent.click(confirmButton()));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('describes the dialog with the linked-students and backups lines', async () => {
+    await open('parent', { deletesFamily: true, children: [kid('c1', 'Zavien')], studentLogins: 1 });
+    const ids = (screen.getByRole('dialog').getAttribute('aria-describedby') ?? '').split(' ');
+    const texts = ids.map((id) => document.getElementById(id)?.textContent);
+    expect(texts).toEqual([
+      '1 linked student login will lose this too. They can still sign in, but start empty.',
+      BACKUPS,
+    ]);
+    cleanup();
+    await open('student', { deletesFamily: false, children: [], studentLogins: 0 });
+    const only = screen.getByRole('dialog').getAttribute('aria-describedby') ?? '';
+    expect(only.split(' ').map((id) => document.getElementById(id)?.textContent)).toEqual([BACKUPS]);
+  });
+
   it('a failure after photo removal says so', async () => {
     await open('parent', { deletesFamily: true, children: [kid('c1', 'Zavien')], studentLogins: 0 });
     del.deleteAccount.mockRejectedValue(new DeleteAccountError('failed', true));

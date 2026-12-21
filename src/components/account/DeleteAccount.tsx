@@ -48,8 +48,11 @@ export function DeleteAccount({ role }: { role: Role }) {
   const fieldRef = useRef<HTMLInputElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const [failures, setFailures] = useState(0);
   const textId = useId();
   const fieldId = useId();
+  const studentsId = useId();
+  const backupsId = useId();
 
   // Focus moves into the dialog when it opens, and back to the button when it closes.
   useEffect(() => {
@@ -57,6 +60,11 @@ export function DeleteAccount({ role }: { role: Role }) {
     else if (wasOpen.current) openRef.current?.focus();
     wasOpen.current = preview !== null;
   }, [preview]);
+
+  // After a failed delete the field is enabled again: put focus back where the person was.
+  useEffect(() => {
+    if (failures > 0) fieldRef.current?.focus();
+  }, [failures]);
 
   const open = async () => {
     if (opening) return;
@@ -76,6 +84,7 @@ export function DeleteAccount({ role }: { role: Role }) {
     setPreview(null);
     setTyped("");
     setError(null);
+    setFailures(0);
   };
 
   const confirmed = typed.trim().toLowerCase() === "delete";
@@ -91,6 +100,7 @@ export function DeleteAccount({ role }: { role: Role }) {
       deleting.current = false;
       setBusy(false);
       setError(deleteErrorMessage(err));
+      setFailures((n) => n + 1);
       return;
     }
     await afterDeleted();
@@ -117,10 +127,13 @@ export function DeleteAccount({ role }: { role: Role }) {
     );
   }
 
+  const showStudents = role === "parent" && preview.deletesFamily && preview.studentLogins > 0;
+
   return (
     <div
       role="dialog"
       aria-labelledby={textId}
+      aria-describedby={showStudents ? `${studentsId} ${backupsId}` : backupsId}
       onKeyDown={(e) => {
         if (e.key === "Escape") close();
       }}
@@ -129,10 +142,14 @@ export function DeleteAccount({ role }: { role: Role }) {
       <p id={textId} className="text-sm text-text">
         {mainCopy(role, preview)}
       </p>
-      {role === "parent" && preview.deletesFamily && preview.studentLogins > 0 && (
-        <p className="mt-2 text-sm text-text">{studentsCopy(preview.studentLogins)}</p>
+      {showStudents && (
+        <p id={studentsId} className="mt-2 text-sm text-text">
+          {studentsCopy(preview.studentLogins)}
+        </p>
       )}
-      <p className="mt-2 text-sm text-text-muted">{BACKUPS}</p>
+      <p id={backupsId} className="mt-2 text-sm text-text-muted">
+        {BACKUPS}
+      </p>
 
       <div className="mt-4">
         <DownloadData />

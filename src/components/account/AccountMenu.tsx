@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved } from "@/lib/journey/use-child-plan";
+import { anyUnsaved, resetChildPlanSyncs } from "@/lib/journey/use-child-plan";
 import { resetChildGradesSyncs } from "@/lib/grades/use-child-grades";
 import { forgetAllPartialImports } from "@/lib/accounts/import-plan";
 import { getMembership, type Role } from "@/lib/accounts/family";
@@ -23,7 +23,6 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   const [busy, setBusy] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const unsaved = useAnyUnsaved();
   const userId = session?.user.id ?? null;
   // The signed-in user's role, for the first link's label. Fetched only when signed in, so
   // a signed-out page makes no Supabase call. A failed load reads as a parent's label.
@@ -45,15 +44,17 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
 
   // Leaving the site (or reloading) with a child's plan edits still unsaved asks first.
   // Lives here because the header is on every page, and child saves carry on across pages.
+  // Asks the stores when the event fires, not what this header last rendered: a page that
+  // resets the syncs and navigates at once (deleting an account) must not be asked.
   useEffect(() => {
-    if (!unsaved) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!anyUnsaved()) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [unsaved]);
+  }, []);
 
   useEffect(() => {
     let active = true;
