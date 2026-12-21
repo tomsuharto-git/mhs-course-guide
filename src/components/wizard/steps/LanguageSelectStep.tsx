@@ -136,6 +136,7 @@ export function LanguageSelectStep({
             onGradeChoice={handleGradeChoice}
             confirmedBlock={wizard.confirmedBlock}
             blockedByCompleted={wizard.blockedByCompleted}
+            blockedByGrades={wizard.blockedByGrades}
           />
         ))}
       </div>

@@ -9,6 +9,9 @@ import { LevelBadge } from "@/components/shared/Badge";
 /** How long the "Tap again to remove" prompt for a Confirmed course stays up. */
 export const CONFIRMED_REMOVE_WINDOW_MS = 4000;
 
+/** Asked before removing a course that has grades: removing it deletes them. */
+export const GRADED_REMOVE_QUESTION = "This course has grades. Remove it and its grades?";
+
 export function CourseSlot({
   course,
   onRemove,
@@ -16,6 +19,7 @@ export function CourseSlot({
   onToggleConfirmed,
   completed = false,
   honorsByContract,
+  hasGrades = false,
 }: {
   course: Course;
   /** Omit for a read-only slot (no remove button). */
@@ -28,6 +32,8 @@ export function CourseSlot({
   completed?: boolean;
   /** Child plans only, for a contract-Honors course at Academic level. */
   honorsByContract?: { checked: boolean; onChange: (checked: boolean) => void };
+  /** Child plans only: the course has grades, so removing it asks first (Remove / Keep). */
+  hasGrades?: boolean;
 }) {
   // Never crash on a department the app doesn't know (a stored copy, say): show it as Other.
   const dept = DEPARTMENT_META[course.department] ?? DEPARTMENT_META.custom;
@@ -35,6 +41,7 @@ export function CourseSlot({
   // A retired course (no longer in the catalog) has no course page to link to.
   const linkable = !isCustom && getCourseById(course.id) !== undefined;
   const [armed, setArmed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -44,8 +51,16 @@ export function CourseSlot({
   // Unconfirmed in the meantime: a single tap removes again.
   const prompting = armed && confirmed;
 
+  // Graded since the question opened stays asked; no longer graded, the question goes.
+  const askingGrades = asking && hasGrades;
+
   const handleRemove = () => {
     if (!onRemove) return;
+    // Grades are lost with the course: ask in words, with no timeout and no second-tap skip.
+    if (hasGrades) {
+      setAsking(true);
+      return;
+    }
     if (confirmed && !prompting) {
       setArmed(true);
       if (timer.current) clearTimeout(timer.current);
@@ -59,6 +74,11 @@ export function CourseSlot({
     timer.current = null;
     setArmed(false);
     onRemove();
+  };
+
+  const confirmGradedRemove = () => {
+    setAsking(false);
+    onRemove?.();
   };
 
   const frame = confirmed
@@ -111,7 +131,28 @@ export function CourseSlot({
             Taking it at Honors level
           </label>
         )}
-        {prompting && (
+        {askingGrades && (
+          <div role="alertdialog" aria-label={`Remove ${course.name} and its grades`} className="mt-1.5">
+            <p className="text-[11px] font-medium text-red-700">{GRADED_REMOVE_QUESTION}</p>
+            <div className="mt-1 flex gap-1.5">
+              <button
+                type="button"
+                onClick={confirmGradedRemove}
+                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
+              >
+                Remove
+              </button>
+              <button
+                type="button"
+                onClick={() => setAsking(false)}
+                className="px-2 py-0.5 rounded text-[11px] border border-border text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
+              >
+                Keep
+              </button>
+            </div>
+          </div>
+        )}
+        {prompting && !askingGrades && (
           <p role="status" className="mt-1 text-[11px] font-medium text-red-600">
             Confirmed. Tap again to remove.
           </p>

@@ -28,6 +28,7 @@ vi.mock('@/lib/supabase/client', () => ({
 import {
   classifyGradeSaveError,
   GRADE_SAVE_MESSAGES,
+  gradedEnrollmentIds,
   loadChildGrades,
   saveGrade,
   saveGrading,
@@ -133,6 +134,31 @@ describe('loadChildGrades', () => {
   it('throws when either read fails', async () => {
     db.results.push({ data: null, error: { message: 'network down' } });
     await expect(loadChildGrades('c')).rejects.toBeTruthy();
+  });
+});
+
+describe('gradedEnrollmentIds', () => {
+  it("one read of the child's grades, as a set of enrollment ids", async () => {
+    db.results.push({
+      data: [
+        { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
+        { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
+        { enrollment_id: 'e2', enrollments: { child_id: 'c' } },
+      ],
+      error: null,
+    });
+    const ids = await gradedEnrollmentIds('c');
+    expect(db.calls.every((c) => c.table === 'grades')).toBe(true);
+    expect(calls('select')).toHaveLength(1);
+    expect(String(calls('select')[0].args[0])).toContain('enrollment_id');
+    expect(String(calls('select')[0].args[0])).toContain('enrollments!inner(child_id)');
+    expect(calls('eq').map((c) => c.args)).toEqual([['enrollments.child_id', 'c']]);
+    expect([...ids].sort()).toEqual(['e1', 'e2']);
+  });
+
+  it('throws when the read fails', async () => {
+    db.results.push({ data: null, error: { message: 'network down' } });
+    await expect(gradedEnrollmentIds('c')).rejects.toBeTruthy();
   });
 });
 

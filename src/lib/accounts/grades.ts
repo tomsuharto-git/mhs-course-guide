@@ -69,6 +69,20 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
 }
 
 /**
+ * The ids of the child's enrollments that have at least one grade. The planner uses it to
+ * keep those courses out of bulk removals: deleting an enrollment deletes its grades.
+ */
+export async function gradedEnrollmentIds(childId: string): Promise<Set<string>> {
+  const { data, error } = await createClient()
+    .from('grades')
+    .select('enrollment_id, enrollments!inner(child_id)')
+    .eq('enrollments.child_id', childId);
+  if (error) throw error;
+  // PostgREST has no DISTINCT: one row per graded period, deduplicated here.
+  return new Set((data ?? []).map((r) => r.enrollment_id));
+}
+
+/**
  * Saves one marking period's grade: null deletes it, a number upserts it as a manual entry.
  * Returns the server's updated_at for the saved row (null after a delete). Safe to retry.
  */

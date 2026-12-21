@@ -1,11 +1,12 @@
 "use client";
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { showNewChild, useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
 import { metaKey } from '@/lib/accounts/enrollments';
+import { gradedEnrollmentIds } from '@/lib/accounts/grades';
 import { usePlan } from '@/lib/journey/use-plan';
 import { getShareUrl } from '@/lib/journey/plan-state';
 import type { PlanChange } from '@/lib/journey/plan-edits';
@@ -102,13 +103,58 @@ function AddChildBar() {
 
 const LIMIT_MESSAGE = 'A child can have up to 60 courses.';
 
+/**
+ * Which of the child's enrollments have grades, loaded on mount (and so on a child switch:
+ * ChildPlanner is keyed by child) and again whenever the page becomes visible. Null until
+ * the first load succeeds. A failed load keeps what it had.
+ */
+function useGradedSet(childId: string): { graded: Set<string> | null; reloadGraded: () => void } {
+  const [graded, setGraded] = useState<Set<string> | null>(null);
+  // Only the newest load's answer counts (a slow older one mustn't overwrite it); unmount
+  // bumps it too, so nothing lands after.
+  const latest = useRef(0);
+  const reloadGraded = useCallback(() => {
+    const n = ++latest.current;
+    gradedEnrollmentIds(childId).then(
+      (ids) => {
+        if (n === latest.current) setGraded(ids);
+      },
+      () => {
+        // Unknown stays protective (see `isGraded`); the next visibility change tries again.
+      },
+    );
+  }, [childId]);
+  useEffect(() => {
+    reloadGraded();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') reloadGraded();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      latest.current += 1;
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [reloadGraded]);
+  return { graded, reloadGraded };
+}
+
 function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAsChild: SaveSharedAsChild }) {
   const classOf = child.class_of;
   const completedYear = useCallback(
     (grade: number) => yearState(grade, classOf, new Date()) === 'completed',
     [classOf],
   );
-  const cp = useChildPlan(child.id, { completedYear });
+  const { graded, reloadGraded } = useGradedSet(child.id);
+  const isGraded = useCallback(
+    (enrollmentId: string, grade: number) => {
+      if (graded) return graded.has(enrollmentId);
+      // Not known yet (or the load failed): grades exist only for In progress and Completed
+      // years, so treat those years' courses as graded rather than risk deleting grades.
+      return yearState(grade, classOf, new Date()) !== 'planning';
+    },
+    [graded, classOf],
+  );
+  const cp = useChildPlan(child.id, { completedYear, graded: isGraded });
   // Only for a share link's "Save to this device".
   const device = usePlan();
   const [limitHit, setLimitHit] = useState(false);
@@ -145,6 +191,10 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     const today = new Date();
     const entry = (grade: number, key: string) => meta[metaKey(grade, key)];
     return {
+      hasGrades: (grade, key) => {
+        const e = entry(grade, key);
+        return e !== undefined && isGraded(e.id, grade);
+      },
       yearState: (grade) => yearState(grade, classOf, today),
       isConfirmed: (grade, key) => entry(grade, key)?.confirmed === true,
       setConfirmed,
@@ -157,7 +207,7 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       },
       addCustomCourse,
     };
-  }, [meta, classOf, setConfirmed, setLevelOverride, removeCourse, addCustomCourse]);
+  }, [meta, classOf, setConfirmed, setLevelOverride, removeCourse, addCustomCourse, isGraded]);
 
   const source: PlanSource = useMemo(
     () => ({
@@ -174,6 +224,13 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     [plan, cp.loaded, cp.lookup, addCourse, cp.removeCourse, cp.clearAll, batchUpdate, shareUrl, controls],
   );
 
+  // Reloading the plan reloads which courses have grades too.
+  const { reload: reloadCp } = cp;
+  const reloadPlan = useCallback(async () => {
+    await reloadCp();
+    reloadGraded();
+  }, [reloadCp, reloadGraded]);
+
   const banner = (
     <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl border border-border bg-white shadow-sm">
       <div className="flex items-center gap-2.5 min-w-0">
@@ -186,7 +243,7 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
         Grades
       </Link>
       <div className="ml-auto">
-        <SyncStatus status={cp.status} error={cp.error} hasUnsaved={cp.hasUnsaved} onReload={cp.reload} />
+        <SyncStatus status={cp.status} error={cp.error} hasUnsaved={cp.hasUnsaved} onReload={reloadPlan} />
       </div>
     </div>
   );

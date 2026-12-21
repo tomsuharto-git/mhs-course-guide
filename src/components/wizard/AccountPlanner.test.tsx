@@ -4,9 +4,11 @@ import { render, screen, fireEvent, cleanup, act, within } from '@testing-librar
 import type { Child } from '@/lib/accounts/children';
 import { CATALOG_LOOKUP } from '@/lib/journey/course-lookup';
 
-const { activeChild, childPlan, showNewChild, createChildFromPlan, saveChildPlanDiff } = vi.hoisted(() => ({
+const { activeChild, childPlan, childPlanOptions, gradedEnrollmentIds, showNewChild, createChildFromPlan, saveChildPlanDiff } = vi.hoisted(() => ({
   activeChild: { current: {} as Record<string, unknown> },
   childPlan: { current: {} as Record<string, unknown> },
+  childPlanOptions: { current: {} as { graded?: (id: string, grade: number) => boolean } },
+  gradedEnrollmentIds: vi.fn(async (childId: string): Promise<Set<string>> => { void childId; return new Set(); }),
   showNewChild: vi.fn(async (id: string) => { void id; }),
   createChildFromPlan: vi.fn(),
   saveChildPlanDiff: vi.fn(async (...args: unknown[]) => { void args; }),
@@ -20,14 +22,21 @@ vi.mock('@/lib/accounts/import-plan', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/accounts/import-plan')>()),
   createChildFromPlan,
 }));
-vi.mock('@/lib/journey/use-child-plan', () => ({ useChildPlan: () => childPlan.current }));
+vi.mock('@/lib/journey/use-child-plan', () => ({
+  useChildPlan: (_id: string, options: { graded?: (id: string, grade: number) => boolean } = {}) => {
+    childPlanOptions.current = options;
+    return childPlan.current;
+  },
+}));
+vi.mock('@/lib/accounts/grades', () => ({ gradedEnrollmentIds }));
 vi.mock('@/lib/accounts/children', () => ({
   childPhotoUrl: vi.fn(async () => null),
   childErrorMessage: () => 'Something went wrong. Try again.',
 }));
 
 import AccountPlanner from './AccountPlanner';
-import { COMPLETED_NOTE, CONFIRMED_NOTE } from '@/components/shared/ConfirmedNote';
+import { COMPLETED_NOTE, CONFIRMED_NOTE, GRADED_NOTE } from '@/components/shared/ConfirmedNote';
+import { GRADED_REMOVE_QUESTION } from '@/components/journey/CourseSlot';
 import { CoursesNotSavedError, deviceOfferKey, partialImportKey } from '@/lib/accounts/import-plan';
 import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 import { IMPORT_REFUSED } from '@/components/account/NewChildFromPlan';
@@ -90,6 +99,8 @@ beforeEach(() => {
   childPlanWith();
   showNewChild.mockClear();
   createChildFromPlan.mockReset();
+  gradedEnrollmentIds.mockReset();
+  gradedEnrollmentIds.mockImplementation(async () => new Set());
 });
 
 describe('AccountPlanner', () => {
@@ -188,6 +199,9 @@ const meta = (grade: number, key: string, over: Record<string, unknown> = {}) =>
   },
 });
 
+/** Lets the graded-courses load settle (until it does, past and current years count as graded). */
+const settleGrades = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+
 describe('AccountPlanner on a child plan', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -209,7 +223,7 @@ describe('AccountPlanner on a child plan', () => {
     expect(screen.getAllByText(/Exceeds a 7-period schedule/)).toHaveLength(1);
   });
 
-  it('picking a math pathway keeps a Confirmed grade-10 course and skips that grade', () => {
+  it('picking a math pathway keeps a Confirmed grade-10 course and skips that grade', async () => {
     // A freshman, so no year is Completed.
     signedIn([{ ...sam, class_of: 2030 } as Child]);
     const batchUpdate = vi.fn(() => true);
@@ -219,6 +233,7 @@ describe('AccountPlanner on a child plan', () => {
       batchUpdate,
     });
     render(<AccountPlanner />);
+    await settleGrades();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
     fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
@@ -227,7 +242,7 @@ describe('AccountPlanner on a child plan', () => {
     expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
   });
 
-  it("picking a math pathway never touches a Completed year's courses", () => {
+  it("picking a math pathway never touches a Completed year's courses", async () => {
     // A sophomore: 9th grade is Completed.
     signedIn([sam]);
     const batchUpdate = vi.fn(() => true);
@@ -237,6 +252,7 @@ describe('AccountPlanner on a child plan', () => {
       batchUpdate,
     });
     render(<AccountPlanner />);
+    await settleGrades();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
     fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
@@ -259,7 +275,7 @@ describe('AccountPlanner on a child plan', () => {
     expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
   });
 
-  it('removing a Confirmed course on Review takes a second tap, then unconfirms and removes it', () => {
+  it('removing a Confirmed course on Review takes a second tap, then unconfirms and removes it', async () => {
     signedIn([sam]);
     const setConfirmed = vi.fn();
     const removeCourse = vi.fn();
@@ -270,6 +286,7 @@ describe('AccountPlanner on a child plan', () => {
       removeCourse,
     });
     render(<AccountPlanner />);
+    await settleGrades();
     goToStep('Review');
     const remove = () => fireEvent.click(screen.getByRole('button', { name: 'Remove Geometry Honors' }));
     remove();
@@ -303,7 +320,7 @@ describe('Confirmed courses say why a control did nothing', () => {
     expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
   });
 
-  it('each remove button on Electives leaves a Confirmed course and shows the note', () => {
+  it('each remove button on Electives leaves a Confirmed course and shows the note', async () => {
     signedIn([sam]);
     const removeCourse = vi.fn();
     childPlanWith({
@@ -312,6 +329,7 @@ describe('Confirmed courses say why a control did nothing', () => {
       removeCourse,
     });
     render(<AccountPlanner />);
+    await settleGrades();
     goToStep('Electives');
     // The summary, the desktop table and the mobile list each have one.
     const removes = screen.getAllByTitle('Remove');
@@ -323,15 +341,141 @@ describe('Confirmed courses say why a control did nothing', () => {
     expect(screen.getAllByText(CONFIRMED_NOTE).length).toBeGreaterThan(0);
   });
 
-  it('an unconfirmed elective still removes in one tap', () => {
+  it('an unconfirmed elective still removes in one tap', async () => {
     signedIn([sam]);
     const removeCourse = vi.fn();
     childPlanWith({ plan: { 9: ['art-foundations'], 10: [], 11: [], 12: [] }, meta: meta(9, 'art-foundations'), removeCourse });
     render(<AccountPlanner />);
+    await settleGrades();
     goToStep('Electives');
     fireEvent.click(screen.getAllByTitle('Remove')[0]);
     expect(removeCourse).toHaveBeenCalledWith(9, 'art-foundations');
     expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
+  });
+});
+
+describe('Courses with grades', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00-05:00'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  // Sam is class of 2029: a sophomore, so grade 10 is In progress.
+  const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+
+  it("loads which of the child's courses have grades and hands that to the plan's keep rule", async () => {
+    signedIn([sam]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['10-alg-2-h']));
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h') });
+    render(<AccountPlanner />);
+    await flush();
+    expect(gradedEnrollmentIds).toHaveBeenCalledWith('c1');
+    expect(childPlanOptions.current.graded?.('10-alg-2-h', 10)).toBe(true);
+    expect(childPlanOptions.current.graded?.('10-other', 10)).toBe(false);
+  });
+
+  it('reloads the graded set when the page becomes visible again', async () => {
+    signedIn([sam]);
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h') });
+    render(<AccountPlanner />);
+    await flush();
+    expect(childPlanOptions.current.graded?.('10-alg-2-h', 10)).toBe(false);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['10-alg-2-h']));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await flush();
+    expect(gradedEnrollmentIds).toHaveBeenCalledTimes(2);
+    expect(childPlanOptions.current.graded?.('10-alg-2-h', 10)).toBe(true);
+  });
+
+  it('removing a graded course on Review asks; Keep keeps it, Remove removes it', async () => {
+    signedIn([sam]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['10-alg-2-h']));
+    const removeCourse = vi.fn();
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h'), removeCourse });
+    render(<AccountPlanner />);
+    await flush();
+    goToStep('Review');
+    const name = getCourseById('alg-2-h')!.name;
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }));
+    expect(screen.getByText(GRADED_REMOVE_QUESTION)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(removeCourse).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h');
+  });
+
+  it('an ungraded course on Review still removes in one tap', async () => {
+    signedIn([sam]);
+    const removeCourse = vi.fn();
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h'), removeCourse });
+    render(<AccountPlanner />);
+    await flush();
+    goToStep('Review');
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${getCourseById('alg-2-h')!.name}` }));
+    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h');
+  });
+
+  it('a math pathway keeps a graded course in an In progress year and skips that grade', async () => {
+    signedIn([sam]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['10-alg-2-h']));
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({
+      plan: { 9: [], 10: ['alg-2-h'], 11: ['precalc-h'], 12: [] },
+      meta: { ...meta(10, 'alg-2-h'), ...meta(11, 'precalc-h') },
+      batchUpdate,
+    });
+    render(<AccountPlanner />);
+    await flush();
+    goToStep('Math');
+    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
+    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
+    // The ungraded grade-11 neighbour is still swapped; grade 10 gets nothing new.
+    expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
+    expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
+  });
+
+  it('a grade choice on a grade held by a graded course changes nothing and says why', async () => {
+    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['11-ap-eng-lang']));
+    const batchUpdate = vi.fn(() => true);
+    childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
+    render(<AccountPlanner />);
+    await flush();
+    fireEvent.click(screen.getByText('Honors → AP'));
+    batchUpdate.mockClear();
+    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
+    expect(batchUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(GRADED_NOTE)).toBeTruthy();
+  });
+
+  it('the remove buttons on Electives leave a graded course and say why', async () => {
+    signedIn([sam]);
+    gradedEnrollmentIds.mockResolvedValue(new Set(['10-art-foundations']));
+    const removeCourse = vi.fn();
+    childPlanWith({ plan: { 9: [], 10: ['art-foundations'], 11: [], 12: [] }, meta: meta(10, 'art-foundations'), removeCourse });
+    render(<AccountPlanner />);
+    await flush();
+    goToStep('Electives');
+    for (const r of screen.getAllByTitle('Remove')) fireEvent.click(r);
+    expect(removeCourse).not.toHaveBeenCalled();
+    expect(screen.getAllByText(GRADED_NOTE).length).toBeGreaterThan(0);
+  });
+
+  it("until the graded set is known, an In progress or Completed year's courses count as graded", async () => {
+    signedIn([sam]);
+    gradedEnrollmentIds.mockRejectedValue(new Error('network down'));
+    childPlanWith({
+      plan: { 9: ['geom-h'], 10: ['alg-2-h'], 11: ['precalc-h'], 12: [] },
+      meta: { ...meta(9, 'geom-h'), ...meta(10, 'alg-2-h'), ...meta(11, 'precalc-h') },
+    });
+    render(<AccountPlanner />);
+    await flush();
+    expect(childPlanOptions.current.graded?.('9-geom-h', 9)).toBe(true);
+    expect(childPlanOptions.current.graded?.('10-alg-2-h', 10)).toBe(true);
+    expect(childPlanOptions.current.graded?.('11-precalc-h', 11)).toBe(false);
   });
 });
 

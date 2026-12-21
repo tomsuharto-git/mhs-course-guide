@@ -63,6 +63,8 @@ export interface WizardState {
   confirmedBlock?: string;
   /** Why confirmedBlock was refused: a Confirmed course, or a Completed year. */
   blockedByCompleted?: boolean;
+  /** The refusal was for a course with grades. */
+  blockedByGrades?: boolean;
 }
 
 export const INITIAL_WIZARD_STATE: WizardState = {

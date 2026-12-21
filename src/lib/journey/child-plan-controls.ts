@@ -24,6 +24,11 @@ export interface ChildPlanControls {
   setLevelOverride: (grade: number, key: string, level: CourseLevel | null) => void;
   /** The second tap: removes a Confirmed course (unconfirms it, then removes it). */
   removeConfirmed: (grade: number, key: string) => void;
+  /**
+   * The course has grades (or might: until they've loaded, any course in an In progress or
+   * Completed year). Bulk edits leave it alone and removing it by hand asks first.
+   */
+  hasGrades?: (grade: number, key: string) => boolean;
   /** False if refused (the 60-course limit). Throws RangeError for invalid input. */
   addCustomCourse: (grade: number, course: CustomCourseInput) => boolean;
 }

@@ -244,6 +244,53 @@ describe('useChildPlan Confirmed entries', () => {
   });
 });
 
+describe('useChildPlan graded entries', () => {
+  // Class of 2029 on 2026-12-20: grade 10 is In progress, so not protected as Completed.
+  async function gradedSetup() {
+    const child = newChild();
+    const graded = row(child, { grade_level: 10, course_id: 'alg-2-h', position: 0 });
+    const plain = row(child, { grade_level: 10, course_id: 'world-lit-h', position: 1 });
+    db.rows.set(child, [graded, plain]);
+    const ids = new Set([graded.id]);
+    const { result } = renderHook(() => useChildPlan(child, { graded: (id) => ids.has(id) }));
+    await settle();
+    expect(result.current.loaded).toBe(true);
+    return result;
+  }
+
+  it('a pathway swap leaves a graded course in place and still swaps an ungraded one', async () => {
+    const result = await gradedSetup();
+    act(() =>
+      result.current.batchUpdate(
+        [{ grade: 10, courseId: 'alg-2-h' }, { grade: 10, courseId: 'world-lit-h' }],
+        [{ grade: 10, courseId: 'eng-10-h' }],
+      ),
+    );
+    expect(result.current.plan[10]).toEqual(['alg-2-h', 'eng-10-h']);
+  });
+
+  it('a department clear leaves a graded course and removes an ungraded neighbour', async () => {
+    const result = await gradedSetup();
+    act(() => result.current.batchUpdate([{ grade: 10, courseId: 'alg-2-h' }, { grade: 10, courseId: 'world-lit-h' }], []));
+    expect(result.current.plan[10]).toEqual(['alg-2-h']);
+  });
+
+  it('Clear all / Start over and Clear grade keep a graded course', async () => {
+    const result = await gradedSetup();
+    act(() => result.current.clearAll());
+    expect(result.current.plan[10]).toEqual(['alg-2-h']);
+    act(() => result.current.addCourse(10, 'world-lit-h'));
+    act(() => result.current.clearGrade(10));
+    expect(result.current.plan[10]).toEqual(['alg-2-h']);
+  });
+
+  it('removing it by hand (after the slot asked) still works', async () => {
+    const result = await gradedSetup();
+    act(() => result.current.removeCourse(10, 'alg-2-h'));
+    expect(result.current.plan[10]).toEqual(['world-lit-h']);
+  });
+});
+
 describe('useChildPlan loading', () => {
   it('switching childId mid-save still completes the old save and loads the new child', async () => {
     const a = newChild();

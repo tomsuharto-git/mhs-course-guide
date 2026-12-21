@@ -21,6 +21,8 @@ interface PathwayCardProps {
   confirmedBlock?: string;
   /** The refusal was for a Completed year, not a Confirmed course. */
   blockedByCompleted?: boolean;
+  /** The refusal was for a course with grades. */
+  blockedByGrades?: boolean;
 }
 
 export function PathwayCard({
@@ -32,6 +34,7 @@ export function PathwayCard({
   onGradeChoice,
   confirmedBlock,
   blockedByCompleted = false,
+  blockedByGrades = false,
 }: PathwayCardProps) {
   const color = DEPARTMENT_META[department]?.color ?? '#666';
 
@@ -159,7 +162,7 @@ export function PathwayCard({
                             </button>
                           );
                         })}
-                        {confirmedBlock === choiceKey && <ConfirmedNote completed={blockedByCompleted} />}
+                        {confirmedBlock === choiceKey && <ConfirmedNote completed={blockedByCompleted} graded={blockedByGrades} />}
                       </div>
                     ) : (
                       <div

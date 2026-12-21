@@ -97,9 +97,25 @@ function withMeta(state: ChildPlanState, grade: number, key: string, patch: Part
 const keepConfirmed = (state: ChildPlanState): KeepEntry => (grade, key) =>
   state.meta[metaKey(grade, key)]?.confirmed === true;
 
-/** The wizard's batch edits also leave a Completed year's courses alone. */
-const keepConfirmedOrCompleted = (state: ChildPlanState, completedYear: (grade: number) => boolean): KeepEntry =>
-  (grade, key) => completedYear(grade) || keepConfirmed(state)(grade, key);
+/** True for an enrollment with grades. `grade` is the year it's in, for callers that need it. */
+export type Graded = (enrollmentId: string, grade: number) => boolean;
+
+const noGrades: Graded = () => false;
+
+/** A Confirmed course, or one with grades (removing it would delete them). */
+const keepConfirmedOrGraded = (state: ChildPlanState, graded: Graded): KeepEntry =>
+  (grade, key) => {
+    const m = state.meta[metaKey(grade, key)];
+    return m?.confirmed === true || (m !== undefined && graded(m.id, grade));
+  };
+
+/** The wizard's batch edits and Clear all also leave a Completed year's courses alone. */
+const keepProtected = (
+  state: ChildPlanState,
+  completedYear: (grade: number) => boolean,
+  graded: Graded,
+): KeepEntry =>
+  (grade, key) => completedYear(grade) || keepConfirmedOrGraded(state, graded)(grade, key);
 
 const noCompletedYears = () => false;
 
@@ -110,6 +126,12 @@ export interface UseChildPlanOptions {
    * stable (useCallback).
    */
   completedYear?: (grade: number) => boolean;
+  /**
+   * True for an enrollment that has grades. Clear all, Clear grade and the wizard's batch
+   * edits never remove it (that would delete its grades); removeCourse still does, after
+   * the slot has asked. Keep it stable (useCallback).
+   */
+  graded?: Graded;
 }
 
 /**
@@ -501,7 +523,7 @@ export type NewCustomCourse = CustomCourseInput;
 const LEVELS: readonly CourseLevel[] = ['academic', 'honors', 'high-honors', 'ap', 'resource'];
 const TERMS: readonly Term[] = ['full-year', 's1', 's2', 'quarter'];
 
-export function useChildPlan(childId: string, { completedYear = noCompletedYears }: UseChildPlanOptions = {}) {
+export function useChildPlan(childId: string, { completedYear = noCompletedYears, graded = noGrades }: UseChildPlanOptions = {}) {
   const sync = useMemo(() => syncFor(childId), [childId]);
   const snap = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
 
@@ -523,7 +545,11 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     return sync.edit((s) => withPlan(s, addToPlan(s.plan, grade, courseId)));
   }, [sync]);
 
-  /** A Confirmed course is not removed: the UI unconfirms it first. */
+  /**
+   * A Confirmed course is not removed: the UI unconfirms it first. A graded course is: the
+   * slot asks first (its grades go with it).
+   */
+  // TODO(ui): a graded course moved to another year keeps its grades; decide whether moving should ask too.
   const removeCourse = useCallback((grade: number, courseId: string) => {
     sync.edit((s) =>
       keepConfirmed(s)(grade, courseId) ? s : withPlan(s, removeFromPlan(s.plan, grade, courseId)),
@@ -531,21 +557,21 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
   }, [sync]);
 
   const clearGrade = useCallback((grade: number) => {
-    sync.edit((s) => withPlan(s, clearGradeOf(s.plan, grade, keepConfirmed(s))));
-  }, [sync]);
+    sync.edit((s) => withPlan(s, clearGradeOf(s.plan, grade, keepConfirmedOrGraded(s, graded))));
+  }, [sync, graded]);
 
-  /** Start over / Clear all: Confirmed courses and a Completed year's courses stay. */
+  /** Start over / Clear all: Confirmed and graded courses and a Completed year's courses stay. */
   const clearAll = useCallback(() => {
-    sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepConfirmedOrCompleted(s, completedYear))));
-  }, [sync, completedYear]);
+    sync.edit((s) => withPlan(s, clearAllOf(s.plan, keepProtected(s, completedYear, graded))));
+  }, [sync, completedYear, graded]);
 
   /**
    * The wizard's edits. False if refused for the enrollment limit (nothing in the batch is
-   * applied). Confirmed courses and a Completed year's courses are never removed here.
+   * applied). Confirmed and graded courses and a Completed year's courses are never removed here.
    */
   const batchUpdate = useCallback((removes: PlanChange[], adds: PlanChange[]): boolean => {
-    return sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepConfirmedOrCompleted(s, completedYear))));
-  }, [sync, completedYear]);
+    return sync.edit((s) => withPlan(s, batchApply(s.plan, removes, adds, keepProtected(s, completedYear, graded))));
+  }, [sync, completedYear, graded]);
 
   const setConfirmed = useCallback((grade: number, key: string, confirmed: boolean) => {
     sync.edit((s) => withMeta(s, grade, key, { confirmed }));

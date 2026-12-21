@@ -70,6 +70,54 @@ describe('CourseSlot', () => {
   });
 });
 
+describe('CourseSlot with grades', () => {
+  const question = 'This course has grades. Remove it and its grades?';
+
+  it('asks before removing; Keep changes nothing', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} hasGrades />);
+    remove();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.getByText(question)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.queryByText(question)).toBeNull();
+    // The question doesn't time out on its own, and a second tap of the x doesn't skip it.
+    remove();
+    act(() => void vi.advanceTimersByTime(CONFIRMED_REMOVE_WINDOW_MS * 2));
+    expect(screen.getByText(question)).toBeTruthy();
+    remove();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('only Remove deletes it', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} hasGrades />);
+    remove();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(question)).toBeNull();
+  });
+
+  it('a Confirmed course with grades asks the grades question, once', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} onToggleConfirmed={() => {}} confirmed hasGrades />);
+    remove();
+    expect(screen.getByText(question)).toBeTruthy();
+    expect(screen.queryByText('Confirmed. Tap again to remove.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('without hasGrades nothing asks', () => {
+    const onRemove = vi.fn();
+    render(<CourseSlot course={geom} onRemove={onRemove} />);
+    remove();
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(question)).toBeNull();
+  });
+});
+
 describe('CourseSlot with a course the catalog no longer has', () => {
   const base = { ...geom, id: 'retired-x', name: 'Old Course' };
 

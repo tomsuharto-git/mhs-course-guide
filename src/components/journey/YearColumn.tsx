@@ -155,6 +155,7 @@ export function YearColumn({
               confirmed={confirmed}
               onToggleConfirmed={child && !readOnly ? () => child.setConfirmed(grade, course.id, !confirmed) : undefined}
               completed={state === "completed"}
+              hasGrades={!readOnly && (child?.hasGrades?.(grade, course.id) ?? false)}
               honorsByContract={
                 contract
                   ? {

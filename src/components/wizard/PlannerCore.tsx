@@ -77,12 +77,16 @@ export function PlannerCore({
   saveSharedAsChild?: SaveSharedAsChild;
 }) {
   const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child } = source;
-  // Wizard autofill never removes or replaces a Confirmed course (spec A3), nor any course
-  // in a Completed year: those are what the student actually took.
+  // Wizard autofill never removes or replaces a Confirmed course (spec A3), any course in a
+  // Completed year (what the student actually took), or a course with grades (removing it
+  // deletes them).
   const keep: KeepEntry = useMemo(
     () =>
       child
-        ? (grade, key) => child.isConfirmed(grade, key) || child.yearState(grade) === 'completed'
+        ? (grade, key) =>
+            child.isConfirmed(grade, key) ||
+            child.yearState(grade) === 'completed' ||
+            child.hasGrades?.(grade, key) === true
         : keepNothing,
     [child]
   );
@@ -159,11 +163,12 @@ export function PlannerCore({
   const setGradeChoice = useCallback(
     (key: string, courseId: string, grade: number, department: string) => {
       const changes = gradeChoiceChanges(plan, grade, department, courseId, keep);
-      // A Confirmed course (or a Completed year) holds this grade: the choice changes
-      // nothing, and the card says why.
+      // A Confirmed or graded course (or a Completed year) holds this grade: the choice
+      // changes nothing, and the card says why.
       if (!changes) {
         const completed = child?.yearState(grade) === 'completed';
-        setWizard((prev) => ({ ...prev, confirmedBlock: key, blockedByCompleted: completed }));
+        const graded = !completed && (plan[grade] ?? []).some((id) => child?.hasGrades?.(grade, id) === true);
+        setWizard((prev) => ({ ...prev, confirmedBlock: key, blockedByCompleted: completed, blockedByGrades: graded }));
         return;
       }
       batchUpdate(changes.removes, changes.adds);

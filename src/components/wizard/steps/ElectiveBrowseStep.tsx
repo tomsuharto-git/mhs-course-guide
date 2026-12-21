@@ -20,6 +20,12 @@ import { careerTechnicalTrack } from '@/data/tracks/career-technical';
 
 type Tab = 'vpa' | 'cte';
 
+/** A refused remove: `${grade}:${courseId}`, and whether grades (not Confirmed) refused it. */
+interface Blocked {
+  key: string;
+  graded: boolean;
+}
+
 const TABS: { id: Tab; label: string; color: string; track: Track }[] = [
   { id: 'vpa', label: 'Visual & Performing Arts', color: DEPARTMENT_META['visual-performing-arts'].color, track: vpaTrack },
   { id: 'cte', label: 'Career & Technical Ed', color: DEPARTMENT_META['career-technical'].color, track: careerTechnicalTrack },
@@ -52,13 +58,15 @@ export function ElectiveBrowseStep({
 }: ElectiveBrowseStepProps) {
   const [activeTab, setActiveTab] = useState<Tab>('vpa');
   const [addingCourse, setAddingCourse] = useState<string | null>(null);
-  // `${grade}:${courseId}` of the Confirmed course whose remove was just refused.
-  const [blocked, setBlocked] = useState<string | null>(null);
+  // The Confirmed or graded course whose remove was just refused.
+  const [blocked, setBlocked] = useState<Blocked | null>(null);
 
-  // Removing a Confirmed course takes the two taps on Review; here it only says why.
+  // Removing a Confirmed course takes the two taps on Review, and a graded one asks there;
+  // here it only says why.
   const handleRemove = (grade: number, courseId: string) => {
-    if (child?.isConfirmed(grade, courseId)) {
-      setBlocked(`${grade}:${courseId}`);
+    const graded = child?.hasGrades?.(grade, courseId) === true;
+    if (graded || child?.isConfirmed(grade, courseId)) {
+      setBlocked({ key: `${grade}:${courseId}`, graded });
       return;
     }
     setBlocked(null);
@@ -267,7 +275,7 @@ interface TableProps {
   onStartAdd: (courseId: string | null) => void;
   onAdd: (courseId: string, grade: number) => void;
   onRemove: (grade: number, courseId: string) => void;
-  blocked: string | null;
+  blocked: Blocked | null;
   getEligibleGrades: (courseId: string) => number[];
   gradeCredits: Record<number, number>;
 }
@@ -469,7 +477,7 @@ function ElectiveCourseCard({
   onCancelAdd: () => void;
   onAdd: (grade: number) => void;
   onRemove: (grade: number, courseId: string) => void;
-  blocked: string | null;
+  blocked: Blocked | null;
 }) {
   const course = getCourseById(courseId); // track node ids are always catalog ids
   if (!course) {
@@ -517,8 +525,8 @@ function ElectiveCourseCard({
         <div className="mt-1">
           <LevelBadge level={course.level} deptColor={deptColor} inverted />
         </div>
-        {addedGrade && blocked === `${addedGrade}:${courseId}` && (
-          <ConfirmedNote className="mt-1 px-1 rounded bg-white" />
+        {addedGrade && blocked?.key === `${addedGrade}:${courseId}` && (
+          <ConfirmedNote className="mt-1 px-1 rounded bg-white" graded={blocked.graded} />
         )}
       </div>
     );
@@ -593,7 +601,7 @@ function ElectivesSummary({
   lookup,
 }: {
   lookup: CourseLookup;
-  blocked: string | null;
+  blocked: Blocked | null;
   plan: CoursePlan;
   planCourseIds: Set<string>;
   gradeCredits: Record<number, number>;
@@ -693,8 +701,8 @@ function ElectivesSummary({
                             <div className="mt-1">
                               <LevelBadge level={c.level} deptColor={deptColor} inverted />
                             </div>
-                            {blocked === `${grade}:${c.id}` && (
-                              <ConfirmedNote className="mt-1 px-1 rounded bg-white" />
+                            {blocked?.key === `${grade}:${c.id}` && (
+                              <ConfirmedNote className="mt-1 px-1 rounded bg-white" graded={blocked.graded} />
                             )}
                           </div>
                         );
