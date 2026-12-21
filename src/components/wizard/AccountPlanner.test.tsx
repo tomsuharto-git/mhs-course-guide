@@ -100,6 +100,12 @@ describe('AccountPlanner', () => {
     expect(screen.getByRole('status').textContent).toBe('Saved');
   });
 
+  it('links to the active child\'s grades', () => {
+    signedIn([sam]);
+    render(<AccountPlanner />);
+    expect(screen.getByRole('link', { name: 'Grades' }).getAttribute('href')).toBe('/grades');
+  });
+
   it('says when an edit is not saved yet', () => {
     signedIn([sam]);
     childPlanWith({ status: 'retrying', hasUnsaved: true });

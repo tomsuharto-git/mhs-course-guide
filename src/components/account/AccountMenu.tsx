@@ -155,6 +155,13 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
             >
               Your family
             </Link>
+            <Link
+              href="/grades"
+              onClick={() => setOpen(false)}
+              className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+            >
+              Grades
+            </Link>
             <button
               type="button"
               onClick={signOut}

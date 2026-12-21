@@ -36,6 +36,12 @@ async function openMenu() {
 }
 
 describe('AccountMenu sign-out', () => {
+  it('links to the family page and Grades', async () => {
+    await openMenu();
+    expect(screen.getByRole('link', { name: 'Your family' }).getAttribute('href')).toBe('/account');
+    expect(screen.getByRole('link', { name: 'Grades' }).getAttribute('href')).toBe('/grades');
+  });
+
   it('signs out of this browser only and closes the menu', async () => {
     auth.signOut.mockResolvedValue({ error: null });
     await openMenu();

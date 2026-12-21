@@ -182,6 +182,9 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
           Planning for <span className="font-semibold">{child.display_name}</span>
         </p>
       </div>
+      <Link href="/grades" className="text-sm font-medium text-mountie-blue hover:underline">
+        Grades
+      </Link>
       <div className="ml-auto">
         <SyncStatus status={cp.status} error={cp.error} hasUnsaved={cp.hasUnsaved} onReload={cp.reload} />
       </div>

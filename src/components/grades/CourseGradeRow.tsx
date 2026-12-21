@@ -1,0 +1,280 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { LevelBadge } from '@/components/shared/Badge';
+import type { CourseLevel } from '@/data/types';
+import type { Term } from '@/lib/accounts/enrollments';
+import type { GradingFields } from '@/lib/accounts/grades';
+import {
+  finalGrade,
+  parsePercent,
+  periodsForTerm,
+  PERIODS,
+  type GradeMap,
+  type Period,
+} from '@/lib/grades/grade-math';
+
+// One course's row on the Grades page. Pure props: the page owns the data and the saves.
+
+export const PERCENT_ERROR = 'Enter a percentage from 0 to 100.';
+
+export interface GradeRowCourse {
+  /** The enrollment id. */
+  id: string;
+  name: string;
+  credits: number;
+  level: CourseLevel;
+  levelOverride: CourseLevel | null;
+  term: Term;
+}
+
+const TERM_LABEL: Record<Term, string> = {
+  'full-year': 'Full year',
+  s1: 'Semester 1',
+  s2: 'Semester 2',
+  quarter: 'Quarter',
+};
+
+/** A grid that lines the period boxes up across rows: course, level, MP1–MP4, final, switch. */
+export const GRADE_GRID =
+  'grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(9rem,1.6fr)_6rem_repeat(4,4.25rem)_5.5rem_7.5rem] gap-x-3 gap-y-2 items-center';
+
+export function CourseGradeRow({
+  course,
+  grades,
+  grading,
+  lastChanged,
+  inProgress,
+  disabled,
+  setGrade,
+  setGrading,
+}: {
+  course: GradeRowCourse;
+  grades: GradeMap;
+  grading: GradingFields;
+  /** ISO time of the newest grade change for this course, if any. */
+  lastChanged: string | null;
+  /** In progress years offer "Mark finished"; Completed years count as finished anyway. */
+  inProgress: boolean;
+  disabled: boolean;
+  setGrade(enrollmentId: string, period: Period, percent: number | null): void;
+  setGrading(enrollmentId: string, patch: Partial<GradingFields>): void;
+}) {
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const [moreOpen, setMoreOpen] = useState(false);
+  const markInvalid = (field: string, bad: boolean) =>
+    setInvalid((prev) => (prev[field] === bad ? prev : { ...prev, [field]: bad }));
+
+  const periods = periodsForTerm(course.term, grading.quarterPeriod);
+  const final = finalGrade({
+    grades,
+    term: course.term,
+    quarterPeriod: grading.quarterPeriod,
+    finalOverride: grading.finalOverride,
+  });
+  const level = course.levelOverride ?? course.level;
+  const hasError = Object.values(invalid).some(Boolean);
+  const moreId = `more-${course.id}`;
+
+  return (
+    <li className="py-3 border-t border-border first:border-t-0">
+      <div className={GRADE_GRID}>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-text truncate">{course.name}</p>
+          <p className="text-xs text-text-muted">
+            {TERM_LABEL[course.term]} · {course.credits} cr
+          </p>
+        </div>
+        <div className="justify-self-end sm:justify-self-start">
+          <LevelBadge level={level} />
+        </div>
+
+        {course.term === 'quarter' && !grading.quarterPeriod ? (
+          <div className="col-span-2 sm:col-span-4 flex items-center gap-2 text-xs text-text-muted">
+            <label htmlFor={`qp-${course.id}`}>Quarter:</label>
+            <select
+              id={`qp-${course.id}`}
+              aria-label={`Marking period for ${course.name}`}
+              value=""
+              disabled={disabled}
+              onChange={(e) => {
+                const p = e.target.value as Period;
+                if ((PERIODS as readonly string[]).includes(p)) setGrading(course.id, { quarterPeriod: p });
+              }}
+              className="px-2 py-1 rounded-md border border-border bg-white text-sm text-text"
+            >
+              <option value="">Pick one</option>
+              {PERIODS.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="col-span-2 sm:col-span-4 grid grid-cols-4 gap-x-3">
+            {PERIODS.map((p) =>
+              periods.includes(p) ? (
+                <PercentBox
+                  key={p}
+                  label={`${p} grade for ${course.name}`}
+                  placeholder={p}
+                  value={grades[p] ?? null}
+                  disabled={disabled}
+                  onCommit={(v) => setGrade(course.id, p, v)}
+                  onInvalid={(bad) => markInvalid(p, bad)}
+                />
+              ) : (
+                <span key={p} aria-hidden className="hidden sm:block text-center text-xs text-border">·</span>
+              ),
+            )}
+          </div>
+        )}
+
+        <div className="text-sm">
+          <span className="font-semibold text-text">{final ? `${final.percent} ${final.letter}` : '—'}</span>
+          {final?.fromGenesis && <span className="block text-[11px] text-text-muted">from Genesis</span>}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-text-muted justify-self-end sm:justify-self-start">
+          <input
+            type="checkbox"
+            checked={grading.countsInGpa}
+            disabled={disabled}
+            onChange={(e) => setGrading(course.id, { countsInGpa: e.target.checked })}
+            className="accent-mountie-blue"
+          />
+          Counts toward GPA
+        </label>
+      </div>
+
+      {hasError && (
+        <p role="alert" className="mt-1 text-xs text-red-700">{PERCENT_ERROR}</p>
+      )}
+
+      <button
+        type="button"
+        aria-expanded={moreOpen}
+        aria-controls={moreId}
+        onClick={() => setMoreOpen((o) => !o)}
+        className="mt-1 text-xs font-medium text-mountie-blue hover:underline"
+      >
+        {moreOpen ? '▾' : '▸'} More
+      </button>
+      {moreOpen && (
+        <div id={moreId} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-text-muted">
+          <label className="flex items-center gap-2">
+            <span>Type the final grade from Genesis</span>
+            <PercentBox
+              label="Type the final grade from Genesis"
+              placeholder="—"
+              value={grading.finalOverride}
+              disabled={disabled}
+              onCommit={(v) => setGrading(course.id, { finalOverride: v })}
+              onInvalid={(bad) => markInvalid('final', bad)}
+            />
+          </label>
+          {inProgress && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={grading.finished}
+                disabled={disabled}
+                onChange={(e) => setGrading(course.id, { finished: e.target.checked })}
+                className="accent-mountie-blue"
+              />
+              Mark finished
+            </label>
+          )}
+          {/* TODO(auth): show who made the change ("by Mom") once Plan 5 gives members display names. */}
+          {lastChanged && <span>Last changed {relativeTime(lastChanged, new Date())}</span>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** A percentage box: commits on blur or Enter through parsePercent; bad text stays and saves nothing. */
+function PercentBox({
+  label,
+  placeholder,
+  value,
+  disabled,
+  onCommit,
+  onInvalid,
+}: {
+  label: string;
+  placeholder: string;
+  value: number | null;
+  disabled: boolean;
+  onCommit(v: number | null): void;
+  onInvalid(bad: boolean): void;
+}) {
+  const shown = value === null ? '' : String(value);
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState(false);
+  // The stored value changed (a save landed, a reload, another device): show it. Adjusting
+  // state during render rather than remounting keeps the caret in the box.
+  const [prevShown, setPrevShown] = useState(shown);
+  if (shown !== prevShown) {
+    setPrevShown(shown);
+    setText(shown);
+    setBad(false);
+  }
+  useEffect(() => onInvalid(bad), [bad, onInvalid]);
+
+  const commit = () => {
+    const parsed = parsePercent(text);
+    if (!parsed.ok) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    if (parsed.value !== value) onCommit(parsed.value);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={label}
+      aria-invalid={bad || undefined}
+      placeholder={placeholder}
+      value={text}
+      disabled={disabled}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        }
+      }}
+      className={`w-[4.25rem] px-2 py-1 rounded-md border text-sm text-text bg-white tabular-nums disabled:opacity-60 ${
+        bad ? 'border-red-500' : 'border-border'
+      }`}
+    />
+  );
+}
+
+const RTF = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+
+/** "just now", "5 minutes ago", "yesterday", "3 weeks ago". */
+export function relativeTime(iso: string, now: Date): string {
+  const seconds = (new Date(iso).getTime() - now.getTime()) / 1000;
+  if (!Number.isFinite(seconds)) return '';
+  if (Math.abs(seconds) < 60) return 'just now';
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['minute', 60],
+    ['hour', 60],
+    ['day', 24],
+    ['week', 7],
+    ['month', 30 / 7],
+    ['year', 12],
+  ];
+  let amount = seconds / 60;
+  for (let i = 0; i < units.length; i++) {
+    const [unit] = units[i];
+    const next = units[i + 1];
+    if (!next || Math.abs(amount) < next[1]) return RTF.format(Math.round(amount), unit);
+    amount /= next[1];
+  }
+  return '';
+}
