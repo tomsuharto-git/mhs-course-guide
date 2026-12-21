@@ -289,6 +289,8 @@ class ChildGradesSync {
         this.attempt = 0;
         if (newer) this.queue.set(key, merge(op, newer));
         else this.failed.set(key, op);
+        // TODO(ui): one message for all refused writes: with two refused for different reasons,
+        // the newest wins and stays after that one is fixed while the other is still refused.
         this.error = message;
         this.emit();
         void this.flush();

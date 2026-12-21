@@ -150,6 +150,7 @@ function ChildGradesView({ child }: { child: Child }) {
         {failed ? (
           <div role="alert" className="py-10">
             <p className="text-sm text-red-700">Couldn&apos;t load the grades. Still trying…</p>
+            {/* TODO(ui): no Retry when only the grades load failed (the plan loaded); it keeps trying on its own. */}
             {!cp.loaded && cp.loadFailed && (
               <button type="button" onClick={cp.retryLoad} className={BUTTON}>
                 Retry

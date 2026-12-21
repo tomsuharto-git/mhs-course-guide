@@ -58,6 +58,7 @@ export function YearGrades({
             {PERIODS.map((p) => <span key={p}>{p}</span>)}
           </span>
           <span>Final</span>
+          {/* TODO(ui): the header says "GPA" but each row's switch says "Counts toward GPA"; pick one. */}
           <span>GPA</span>
         </div>
         {courses.length === 0 ? (

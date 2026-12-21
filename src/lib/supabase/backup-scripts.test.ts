@@ -46,6 +46,8 @@ function withDb(url: string, db: string): string {
 
 afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
+  // TODO(test): localEnv() throws if the stack is down, which skips the family and user
+  // cleanup below; run the cleanup first or guard this.
   const env = localEnv();
   for (const db of scratchDbs) psql(env.DB_URL, `drop database if exists ${db} with (force)`);
   await cleanupFamilies(families);
