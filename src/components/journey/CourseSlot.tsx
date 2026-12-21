@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Course, DEPARTMENT_META } from "@/data/types";
 import { getCourseById } from "@/data/courses";
 import { LevelBadge } from "@/components/shared/Badge";
+import type { RemoveOptions } from "@/lib/journey/child-plan-controls";
 
 /** How long the "Tap again to remove" prompt for a Confirmed course stays up. */
 export const CONFIRMED_REMOVE_WINDOW_MS = 4000;
@@ -23,7 +24,8 @@ export function CourseSlot({
 }: {
   course: Course;
   /** Omit for a read-only slot (no remove button). */
-  onRemove?: () => void;
+  /** `{ withGrades: true }` after the parent answered "Remove it and its grades?". */
+  onRemove?: (opts?: RemoveOptions) => void;
   /** Child plans only: the course is Confirmed (drawn as a lock). Removing it takes two taps. */
   confirmed?: boolean;
   /** Child plans only. Omit and there's no lock. */
@@ -80,7 +82,7 @@ export function CourseSlot({
 
   const confirmGradedRemove = () => {
     setAsking(false);
-    onRemove?.();
+    onRemove?.({ withGrades: true });
   };
 
   const frame = confirmed

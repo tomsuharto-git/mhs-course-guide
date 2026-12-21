@@ -14,12 +14,15 @@ const LABEL: Record<Exclude<SyncState, 'failed'>, string> = {
 export function SyncStatus({
   status,
   error,
+  notice = null,
   hasUnsaved,
   onReload,
 }: {
   status: SyncState;
   /** The plain reason while status is 'failed'. */
   error: string | null;
+  /** A plain note shown beside the status when nothing has failed (say, a refused save that was reloaded). */
+  notice?: string | null;
   hasUnsaved: boolean;
   /** Replaces the plan with the server's copy. Rejects if the server can't be reached. */
   onReload: () => Promise<void>;
@@ -42,11 +45,14 @@ export function SyncStatus({
 
   if (status !== 'failed') {
     return (
-      <span
-        role="status"
-        className={`text-xs font-medium ${status === 'retrying' ? 'text-amber-700' : 'text-text-muted'}`}
-      >
-        {LABEL[status]}
+      <span className="flex flex-wrap items-center gap-2">
+        {notice && <span role="alert" className="text-xs text-amber-800">{notice}</span>}
+        <span
+          role="status"
+          className={`text-xs font-medium ${status === 'retrying' ? 'text-amber-700' : 'text-text-muted'}`}
+        >
+          {LABEL[status]}
+        </span>
       </span>
     );
   }

@@ -64,6 +64,11 @@ export interface ChildPlanDiff {
   upserts: EnrollmentUpsert[];
   /** Position-only changes. The server updates position alone and skips missing ids. */
   moves: EnrollmentMove[];
+  /**
+   * Ids in `removes` whose removal the parent confirmed knowing their grades go too. The
+   * server refuses to remove any other enrollment that has grades.
+   */
+  confirmedRemoves?: string[];
 }
 
 export const GRADES = [9, 10, 11, 12] as const;
@@ -255,6 +260,7 @@ export async function saveChildPlanDiff(childId: string, d: ChildPlanDiff): Prom
     p_removes: d.removes,
     p_upserts: d.upserts,
     p_moves: d.moves,
+    p_confirmed_removes: d.confirmedRemoves ?? [],
   });
   if (error) throw new SaveError(error.message ?? 'save failed', error.code ?? '', status ?? 0);
 }
@@ -264,7 +270,20 @@ export const SAVE_MESSAGES = {
   childGone: "Couldn't save: this profile was removed. Reload to see the latest.",
   limit: `Couldn't save: a child can have up to ${ENROLLMENT_LIMIT} courses.`,
   generic: "Couldn't save these changes. Reload to see the latest plan.",
+  graded: "Not saved: a course you removed has grades now. Reload to see the latest plan.",
+  gradedReloaded: 'Not saved: a course you removed has grades now, so the latest plan is shown. Check your last change.',
 } as const;
+
+/**
+ * save_enrollments' refusal to remove a course that has grades without the parent's
+ * confirmation (supabase/migrations/20261222000001_grades.sql raises this exact text).
+ */
+export const GRADED_REFUSAL = 'This course has grades. Reload the plan.';
+
+export function isGradedRefusal(err: unknown): boolean {
+  const e = typeof err === 'object' && err ? (err as { code?: unknown; message?: unknown }) : {};
+  return e.code === 'P0001' && e.message === GRADED_REFUSAL;
+}
 
 /**
  * Whether retrying a failed save can help, and what to tell the parent if not.
@@ -286,6 +305,7 @@ export function classifySaveError(err: unknown): { permanent: boolean; message: 
   if (code === '42501') return { permanent: true, message: SAVE_MESSAGES.noAccess };
   if (code === '23503') return { permanent: true, message: SAVE_MESSAGES.childGone };
   if (code === 'P0001') {
+    if (isGradedRefusal(err)) return { permanent: true, message: SAVE_MESSAGES.graded };
     return {
       permanent: true,
       message: /at most \d+ enrollments/i.test(message) ? SAVE_MESSAGES.limit : SAVE_MESSAGES.generic,

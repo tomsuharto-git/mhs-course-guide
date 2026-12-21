@@ -11,14 +11,14 @@ import { YearColumn } from '@/components/journey/YearColumn';
 import { CoursePicker } from '@/components/journey/CoursePicker';
 import { GraduationProgress } from '@/components/journey/GraduationProgress';
 import { PlanActions } from '@/components/journey/PlanActions';
-import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 
 const GRADES = [9, 10, 11, 12] as const;
 
 interface ReviewStepProps {
   plan: CoursePlan;
   addCourse: (grade: number, courseId: string) => void;
-  removeCourse: (grade: number, courseId: string) => void;
+  removeCourse: (grade: number, courseId: string, opts?: RemoveOptions) => void;
   clearAll: () => void;
   shareUrl: () => string;
   goToStep: (step: number) => void;
@@ -50,7 +50,7 @@ export function ReviewStep({
   const unmet = progress.filter((p) => !p.met);
 
   const handleRemove = useCallback(
-    (grade: number, courseId: string) => {
+    (grade: number, courseId: string, opts?: RemoveOptions) => {
       const dependents = getDependentCourses(plan, courseId, grade, lookup);
       if (dependents.length > 0) {
         const names = dependents.map((c) => c.name).join(', ');
@@ -59,8 +59,9 @@ export function ReviewStep({
         }
       }
       // A Confirmed course reaches here only on the slot's second tap.
-      if (child?.isConfirmed(grade, courseId)) child.removeConfirmed(grade, courseId);
-      else removeCourse(grade, courseId);
+      // `opts.withGrades`: the parent agreed to lose the course's grades.
+      if (child?.isConfirmed(grade, courseId)) child.removeConfirmed(grade, courseId, opts);
+      else removeCourse(grade, courseId, opts);
     },
     [plan, removeCourse, lookup, child]
   );
@@ -115,7 +116,7 @@ export function ReviewStep({
             grade={grade}
             plan={plan}
             onAdd={() => setPickerGrade(grade)}
-            onRemove={(courseId) => handleRemove(grade, courseId)}
+            onRemove={(courseId, opts) => handleRemove(grade, courseId, opts)}
             lookup={lookup}
             child={child}
           />

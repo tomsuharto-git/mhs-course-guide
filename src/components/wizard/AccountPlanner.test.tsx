@@ -13,6 +13,19 @@ const { activeChild, childPlan, childPlanOptions, gradedEnrollmentIds, showNewCh
   createChildFromPlan: vi.fn(),
   saveChildPlanDiff: vi.fn(async (...args: unknown[]) => { void args; }),
 }));
+// For the real gradedEnrollmentIds: rows per table, by any filter.
+const tables = vi.hoisted(() => ({ current: {} as Record<string, unknown[]> }));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: (table: string) => {
+      const b: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'order']) b[m] = () => b;
+      b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
+        Promise.resolve({ data: tables.current[table] ?? [], error: null }).then(res, rej);
+      return b;
+    },
+  }),
+}));
 vi.mock('@/lib/accounts/enrollments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/accounts/enrollments')>()),
   saveChildPlanDiff,
@@ -28,7 +41,10 @@ vi.mock('@/lib/journey/use-child-plan', () => ({
     return childPlan.current;
   },
 }));
-vi.mock('@/lib/accounts/grades', () => ({ gradedEnrollmentIds }));
+vi.mock('@/lib/accounts/grades', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/accounts/grades')>()),
+  gradedEnrollmentIds,
+}));
 vi.mock('@/lib/accounts/children', () => ({
   childPhotoUrl: vi.fn(async () => null),
   childErrorMessage: () => 'Something went wrong. Try again.',
@@ -294,7 +310,8 @@ describe('AccountPlanner on a child plan', () => {
     expect(removeCourse).not.toHaveBeenCalled();
     remove();
     expect(setConfirmed).toHaveBeenCalledWith(9, 'geom-h', false);
-    expect(removeCourse).toHaveBeenCalledWith(9, 'geom-h');
+    // No third argument's withGrades: a plain remove, not one confirmed with grades.
+    expect(removeCourse).toHaveBeenCalledWith(9, 'geom-h', undefined);
   });
 });
 
@@ -403,7 +420,44 @@ describe('Courses with grades', () => {
     expect(removeCourse).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }));
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
-    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h');
+    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h', { withGrades: true });
+  });
+
+  it('a course whose only grade is a final typed from Genesis counts as graded: bulk edits keep it, removing it asks', async () => {
+    signedIn([sam]);
+    const actual = await vi.importActual<typeof import('@/lib/accounts/grades')>('@/lib/accounts/grades');
+    gradedEnrollmentIds.mockImplementation(actual.gradedEnrollmentIds);
+    tables.current = { enrollments: [{ id: '10-alg-2-h', final_override: '91.00' }], grades: [] };
+    const removeCourse = vi.fn();
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h'), removeCourse });
+    render(<AccountPlanner />);
+    await flush();
+    // Clear all, Start over and the wizard's batch edits keep what this says is graded.
+    expect(childPlanOptions.current.graded?.('10-alg-2-h', 10)).toBe(true);
+    goToStep('Review');
+    const name = getCourseById('alg-2-h')!.name;
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }));
+    expect(removeCourse).not.toHaveBeenCalled();
+    expect(screen.getByText(GRADED_REMOVE_QUESTION)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h', { withGrades: true });
+    tables.current = {};
+  });
+
+  it('a save refused because a removed course has grades reloads the graded set and says so', async () => {
+    signedIn([sam]);
+    childPlanWith({ plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h'), gradedRefusals: 0 });
+    const { rerender } = render(<AccountPlanner />);
+    await flush();
+    expect(gradedEnrollmentIds).toHaveBeenCalledTimes(1);
+    childPlanWith({
+      plan: { 9: [], 10: ['alg-2-h'], 11: [], 12: [] }, meta: meta(10, 'alg-2-h'),
+      gradedRefusals: 1, notice: SAVE_MESSAGES.gradedReloaded,
+    });
+    rerender(<AccountPlanner />);
+    await flush();
+    expect(gradedEnrollmentIds).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(SAVE_MESSAGES.gradedReloaded)).toBeTruthy();
   });
 
   it('an ungraded course on Review still removes in one tap', async () => {
@@ -414,7 +468,7 @@ describe('Courses with grades', () => {
     await flush();
     goToStep('Review');
     fireEvent.click(screen.getByRole('button', { name: `Remove ${getCourseById('alg-2-h')!.name}` }));
-    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h');
+    expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h', undefined);
   });
 
   it('a math pathway keeps a graded course in an In progress year and skips that grade', async () => {

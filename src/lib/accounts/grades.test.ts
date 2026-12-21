@@ -29,6 +29,7 @@ import {
   classifyGradeSaveError,
   GRADE_SAVE_MESSAGES,
   gradedEnrollmentIds,
+  hasGrades,
   loadChildGrades,
   saveGrade,
   saveGrading,
@@ -137,27 +138,48 @@ describe('loadChildGrades', () => {
   });
 });
 
+describe('hasGrades', () => {
+  it('a grade row or a final typed from Genesis counts; neither does not', () => {
+    expect(hasGrades({ gradeRows: 1, finalOverride: null })).toBe(true);
+    expect(hasGrades({ gradeRows: 0, finalOverride: 88 })).toBe(true);
+    expect(hasGrades({ gradeRows: 0, finalOverride: 0 })).toBe(true);
+    expect(hasGrades({ gradeRows: 0, finalOverride: null })).toBe(false);
+  });
+});
+
 describe('gradedEnrollmentIds', () => {
-  it("one read of the child's grades, as a set of enrollment ids", async () => {
-    db.results.push({
-      data: [
-        { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
-        { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
-        { enrollment_id: 'e2', enrollments: { child_id: 'c' } },
-      ],
-      error: null,
-    });
+  it("the child's enrollments with a grade row or a typed final, as a set of ids", async () => {
+    db.results.push(
+      {
+        data: [
+          { id: 'e1', final_override: null },
+          { id: 'e2', final_override: null },
+          { id: 'e3', final_override: '88.00' },
+          { id: 'e4', final_override: null },
+        ],
+        error: null,
+      },
+      {
+        data: [
+          { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
+          { enrollment_id: 'e1', enrollments: { child_id: 'c' } },
+          { enrollment_id: 'e2', enrollments: { child_id: 'c' } },
+        ],
+        error: null,
+      },
+    );
     const ids = await gradedEnrollmentIds('c');
-    expect(db.calls.every((c) => c.table === 'grades')).toBe(true);
-    expect(calls('select')).toHaveLength(1);
-    expect(String(calls('select')[0].args[0])).toContain('enrollment_id');
-    expect(String(calls('select')[0].args[0])).toContain('enrollments!inner(child_id)');
-    expect(calls('eq').map((c) => c.args)).toEqual([['enrollments.child_id', 'c']]);
-    expect([...ids].sort()).toEqual(['e1', 'e2']);
+    expect(db.calls.filter((c) => c.method === 'select').map((c) => c.table)).toEqual(['enrollments', 'grades']);
+    expect(String(calls('select')[0].args[0])).toContain('final_override');
+    expect(String(calls('select')[1].args[0])).toContain('enrollments!inner(child_id)');
+    expect(calls('eq').map((c) => c.args)).toEqual([['child_id', 'c'], ['enrollments.child_id', 'c']]);
+    expect([...ids].sort()).toEqual(['e1', 'e2', 'e3']);
   });
 
-  it('throws when the read fails', async () => {
+  it('throws when either read fails', async () => {
     db.results.push({ data: null, error: { message: 'network down' } });
+    await expect(gradedEnrollmentIds('c')).rejects.toBeTruthy();
+    db.results.push({ data: [], error: null }, { data: null, error: { message: 'network down' } });
     await expect(gradedEnrollmentIds('c')).rejects.toBeTruthy();
   });
 });

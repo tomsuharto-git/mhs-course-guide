@@ -15,6 +15,11 @@ export interface CustomCourseInput {
   term: CustomCourseTerm;
 }
 
+/** `withGrades`: the parent confirmed removing the course together with its grades. */
+export interface RemoveOptions {
+  withGrades?: boolean;
+}
+
 export interface ChildPlanControls {
   yearState: (grade: number) => YearState;
   isConfirmed: (grade: number, key: string) => boolean;
@@ -23,7 +28,7 @@ export interface ChildPlanControls {
   levelOverride: (grade: number, key: string) => CourseLevel | null;
   setLevelOverride: (grade: number, key: string, level: CourseLevel | null) => void;
   /** The second tap: removes a Confirmed course (unconfirms it, then removes it). */
-  removeConfirmed: (grade: number, key: string) => void;
+  removeConfirmed: (grade: number, key: string, opts?: RemoveOptions) => void;
   /**
    * The course has grades (or might: until they've loaded, any course in an In progress or
    * Completed year). Bulk edits leave it alone and removing it by hand asks first.

@@ -4,7 +4,7 @@ import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
-import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 import { CreditSummaryBar } from './CreditSummaryBar';
 import { PathwaySelectStep } from './steps/PathwaySelectStep';
 import { MathEntryStep } from './steps/MathEntryStep';
@@ -17,7 +17,7 @@ interface WizardContentProps {
   wizard: WizardState;
   plan: CoursePlan;
   addCourse: (grade: number, courseId: string) => void;
-  removeCourse: (grade: number, courseId: string) => void;
+  removeCourse: (grade: number, courseId: string, opts?: RemoveOptions) => void;
   clearAll: () => void;
   shareUrl: () => string;
   applyPathway: (department: string, pathwayId: string, courses: Record<number, string>) => void;

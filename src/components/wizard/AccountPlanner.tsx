@@ -201,9 +201,9 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       levelOverride: (grade, key) => entry(grade, key)?.levelOverride ?? null,
       setLevelOverride,
       // Both edits land in one save (the sync batches edits made in one event).
-      removeConfirmed: (grade, key) => {
+      removeConfirmed: (grade, key, opts) => {
         setConfirmed(grade, key, false);
-        removeCourse(grade, key);
+        removeCourse(grade, key, opts);
       },
       addCustomCourse,
     };
@@ -223,6 +223,13 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     }),
     [plan, cp.loaded, cp.lookup, addCourse, cp.removeCourse, cp.clearAll, batchUpdate, shareUrl, controls],
   );
+
+  // The server refused a save that removed a course with grades: the sync has reloaded the
+  // plan, so reload which courses have grades too (the slot will then ask about it).
+  const { gradedRefusals } = cp;
+  useEffect(() => {
+    if (gradedRefusals > 0) reloadGraded();
+  }, [gradedRefusals, reloadGraded]);
 
   // Reloading the plan reloads which courses have grades too.
   const { reload: reloadCp } = cp;
@@ -246,7 +253,13 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
         Grades
       </Link>
       <div className="ml-auto">
-        <SyncStatus status={cp.status} error={cp.error} hasUnsaved={cp.hasUnsaved} onReload={reloadPlan} />
+        <SyncStatus
+          status={cp.status}
+          error={cp.error}
+          notice={cp.notice}
+          hasUnsaved={cp.hasUnsaved}
+          onReload={reloadPlan}
+        />
       </div>
     </div>
   );

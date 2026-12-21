@@ -69,17 +69,39 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
 }
 
 /**
- * The ids of the child's enrollments that have at least one grade. The planner uses it to
- * keep those courses out of bulk removals: deleting an enrollment deletes its grades.
+ * "Has grades", defined once: at least one marking-period grade row, or a final grade typed
+ * from Genesis (enrollments.final_override). Deleting such an enrollment deletes data, so the
+ * planner keeps it out of bulk removals and asks before removing it by hand. The database
+ * applies the same rule: save_enrollments (supabase/migrations/20261222000001_grades.sql)
+ * refuses to delete one unless the parent confirmed it.
+ *
+ * TODO(ui): a grade stored for a period the course no longer has (its term or quarter period
+ * changed) is hidden on the Grades page but still counts here, so the planner asks about it.
  */
+export function hasGrades({ gradeRows, finalOverride }: { gradeRows: number; finalOverride: number | null }): boolean {
+  return gradeRows > 0 || finalOverride !== null;
+}
+
+/** The ids of the child's enrollments that have grades (see hasGrades). */
 export async function gradedEnrollmentIds(childId: string): Promise<Set<string>> {
-  const { data, error } = await createClient()
+  const supabase = createClient();
+  const enrollments = await supabase.from('enrollments').select('id, final_override').eq('child_id', childId);
+  if (enrollments.error) throw enrollments.error;
+  const rows = await supabase
     .from('grades')
     .select('enrollment_id, enrollments!inner(child_id)')
     .eq('enrollments.child_id', childId);
-  if (error) throw error;
-  // PostgREST has no DISTINCT: one row per graded period, deduplicated here.
-  return new Set((data ?? []).map((r) => r.enrollment_id));
+  if (rows.error) throw rows.error;
+  // PostgREST has no DISTINCT or GROUP BY here: one row per graded period, counted here.
+  const gradeRows = new Map<string, number>();
+  for (const r of rows.data ?? []) gradeRows.set(r.enrollment_id, (gradeRows.get(r.enrollment_id) ?? 0) + 1);
+  const out = new Set<string>();
+  for (const e of enrollments.data ?? []) {
+    if (hasGrades({ gradeRows: gradeRows.get(e.id) ?? 0, finalOverride: asNumber(e.final_override) })) out.add(e.id);
+  }
+  // A grade whose enrollment the first read didn't return (added in between) still counts.
+  for (const id of gradeRows.keys()) out.add(id);
+  return out;
 }
 
 /**

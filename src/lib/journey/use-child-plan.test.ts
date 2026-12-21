@@ -37,7 +37,7 @@ import {
   anyUnsaved, emitAnyUnsaved, forgetChildPlan, registerUnsavedSource, resetChildPlanSyncs, subscribeAnyUnsaved,
   useAnyUnsaved, useChildPlan,
 } from './use-child-plan';
-import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
+import { GRADED_REFUSAL, SAVE_MESSAGES } from '@/lib/accounts/enrollments';
 
 let n = 0;
 const newChild = () => `child-${++n}-${Math.random().toString(36).slice(2)}`;
@@ -71,6 +71,7 @@ type Payload = {
   p_removes: string[];
   p_upserts: Array<Record<string, unknown>>;
   p_moves: Array<{ id: string; position: number }>;
+  p_confirmed_removes: string[];
 };
 const payload = (i: number) => db.rpc.mock.calls[i][1] as Payload;
 
@@ -288,6 +289,77 @@ describe('useChildPlan graded entries', () => {
     const result = await gradedSetup();
     act(() => result.current.removeCourse(10, 'alg-2-h'));
     expect(result.current.plan[10]).toEqual(['world-lit-h']);
+  });
+});
+
+describe('useChildPlan removing a graded course', () => {
+  async function setup() {
+    const child = newChild();
+    const graded = row(child, { grade_level: 10, course_id: 'alg-2-h', position: 0 });
+    const plain = row(child, { grade_level: 10, course_id: 'world-lit-h', position: 1 });
+    db.rows.set(child, [graded, plain]);
+    const ids = new Set([graded.id]);
+    const { result } = renderHook(() => useChildPlan(child, { graded: (id) => ids.has(id) }));
+    await settle();
+    expect(result.current.loaded).toBe(true);
+    return { child, graded, plain, result };
+  }
+
+  it('a remove the parent confirmed with its grades is sent as confirmed', async () => {
+    const { graded, result } = await setup();
+    act(() => result.current.removeCourse(10, 'alg-2-h', { withGrades: true }));
+    await settle();
+    expect(payload(0).p_removes).toEqual([graded.id]);
+    expect(payload(0).p_confirmed_removes).toEqual([graded.id]);
+    expect(result.current.status).toBe('saved');
+  });
+
+  it('a plain remove confirms nothing', async () => {
+    const { plain, result } = await setup();
+    act(() => result.current.removeCourse(10, 'world-lit-h'));
+    await settle();
+    expect(payload(0).p_removes).toEqual([plain.id]);
+    expect(payload(0).p_confirmed_removes).toEqual([]);
+  });
+
+  it('the server refusing a remove because the course now has grades reloads the plan and says so', async () => {
+    const { child, graded, plain, result } = await setup();
+    // Another device enters grades for world-lit-h; this tab still thinks it has none.
+    db.rpc.mockImplementation(refuse('P0001', 400, GRADED_REFUSAL));
+    act(() => result.current.removeCourse(10, 'world-lit-h'));
+    act(() => void result.current.addCourse(11, 'geom-h'));
+    expect(result.current.plan[10]).toEqual(['alg-2-h']);
+    expect(result.current.gradedRefusals).toBe(0);
+    await settle();
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    // Back to the server's copy: the course is still there, and the rest of that save is gone.
+    expect(result.current.plan[10]).toEqual(['alg-2-h', 'world-lit-h']);
+    expect(result.current.plan[11]).toEqual([]);
+    expect(result.current.meta['10:world-lit-h'].id).toBe(plain.id);
+    expect(result.current.status).toBe('saved');
+    expect(result.current.hasUnsaved).toBe(false);
+    expect(result.current.notice).toBe(SAVE_MESSAGES.gradedReloaded);
+    expect(result.current.gradedRefusals).toBe(1);
+    // No retry loop.
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    expect(db.rows.get(child)!.map((r) => r.id)).toEqual([graded.id, plain.id]);
+    // The next edit clears the notice.
+    db.rpc.mockImplementation(ok);
+    act(() => void result.current.addCourse(11, 'geom-h'));
+    expect(result.current.notice).toBeNull();
+  });
+
+  it('if the reload after that refusal fails, it stops with the message and a Reload', async () => {
+    const { result } = await setup();
+    db.rpc.mockImplementation(refuse('P0001', 400, GRADED_REFUSAL));
+    db.failLoad = true;
+    act(() => result.current.removeCourse(10, 'world-lit-h'));
+    await settle();
+    expect(result.current.status).toBe('failed');
+    expect(result.current.error).toBe(SAVE_MESSAGES.graded);
+    await advance(60_000);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
   });
 });
 

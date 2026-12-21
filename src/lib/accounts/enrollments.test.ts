@@ -7,6 +7,8 @@ import { graduationRequirements } from '@/data/graduation-requirements';
 import {
   catalogEntryMeta,
   classifySaveError,
+  GRADED_REFUSAL,
+  isGradedRefusal,
   diffChildPlan,
   SAVE_MESSAGES,
   keyFor,
@@ -228,5 +230,13 @@ describe('classifySaveError', () => {
       expect(classifySaveError({ code, status: 400, message: 'x' })).toEqual({ permanent: true, message: SAVE_MESSAGES.generic });
     }
     expect(classifySaveError({ code: 'PGRST202', status: 404 }).permanent).toBe(true);
+  });
+
+  it('names the refusal to remove a course that has grades', () => {
+    expect(classifySaveError({ code: 'P0001', status: 400, message: GRADED_REFUSAL }))
+      .toEqual({ permanent: true, message: SAVE_MESSAGES.graded });
+    expect(isGradedRefusal({ code: 'P0001', status: 400, message: GRADED_REFUSAL })).toBe(true);
+    expect(isGradedRefusal({ code: 'P0001', status: 400, message: 'A child can have at most 60 enrollments' })).toBe(false);
+    expect(isGradedRefusal({ code: '', status: 0, message: GRADED_REFUSAL })).toBe(false);
   });
 });

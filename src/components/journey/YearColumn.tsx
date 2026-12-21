@@ -5,7 +5,7 @@ import { Course } from "@/data/types";
 import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { creditsForGrade } from "@/lib/journey/credit-calculator";
 import { CoursePlan } from "@/lib/journey/plan-state";
-import type { ChildPlanControls } from "@/lib/journey/child-plan-controls";
+import type { ChildPlanControls, RemoveOptions } from "@/lib/journey/child-plan-controls";
 import { YEAR_STATE_LABELS, type YearState } from "@/lib/journey/year-state";
 import { CourseSlot } from "./CourseSlot";
 import { CustomCourseForm } from "./CustomCourseForm";
@@ -52,7 +52,7 @@ export function YearColumn({
   grade: number;
   plan: CoursePlan;
   onAdd?: () => void;
-  onRemove?: (courseId: string) => void;
+  onRemove?: (courseId: string, opts?: RemoveOptions) => void;
   /** Hides "+ Add Course", remove buttons and credit warnings. */
   readOnly?: boolean;
   /** Resolves plan keys to courses; defaults to the catalog. */
@@ -151,7 +151,7 @@ export function YearColumn({
             <CourseSlot
               key={course.id}
               course={course}
-              onRemove={readOnly || !onRemove ? undefined : () => onRemove(course.id)}
+              onRemove={readOnly || !onRemove ? undefined : (opts) => onRemove(course.id, opts)}
               confirmed={confirmed}
               onToggleConfirmed={child && !readOnly ? () => child.setConfirmed(grade, course.id, !confirmed) : undefined}
               completed={state === "completed"}

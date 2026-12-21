@@ -12,7 +12,7 @@ import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
 import type { CourseLookup } from '@/lib/journey/course-lookup';
 import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
-import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 import { departmentClearChanges, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
@@ -25,7 +25,7 @@ export interface PlanSource {
   /** Resolves plan keys to courses; defaults to the catalog. */
   lookup?: CourseLookup;
   addCourse: (grade: number, courseId: string) => void;
-  removeCourse: (grade: number, courseId: string) => void;
+  removeCourse: (grade: number, courseId: string, opts?: RemoveOptions) => void;
   /** Start over / Clear all. On a child plan, Confirmed courses stay. */
   clearAll: () => void;
   batchUpdate: (removes: PlanChange[], adds: PlanChange[]) => void;

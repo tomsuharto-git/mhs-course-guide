@@ -11,10 +11,12 @@ import {
   ENROLLMENT_LIMIT,
   GRADES,
   isEmptyDiff,
+  isGradedRefusal,
   loadChildPlan,
   lookupFor,
   metaKey,
   saveChildPlanDiff,
+  SAVE_MESSAGES,
   upsertsOf,
   type ChildPlanDiff,
   type ChildPlanState,
@@ -22,7 +24,7 @@ import {
   type Term,
 } from '@/lib/accounts/enrollments';
 import { CUSTOM_PREFIX, type CourseLookup } from './course-lookup';
-import type { CustomCourseInput } from './child-plan-controls';
+import type { CustomCourseInput, RemoveOptions } from './child-plan-controls';
 import type { CoursePlan } from './plan-state';
 import {
   addToPlan,
@@ -59,6 +61,10 @@ interface Snapshot {
   lastRefusal: Refusal | null;
   /** The first load failed (it keeps retrying meanwhile); see retryLoad. */
   loadFailed: boolean;
+  /** A plain note about the last save that isn't a failure (cleared by the next edit). */
+  notice: string | null;
+  /** How many saves the server refused for removing a course that has grades. */
+  gradedRefusals: number;
 }
 
 function countEntries(plan: CoursePlan): number {
@@ -169,6 +175,10 @@ class ChildPlanSync {
   private status: SyncStatus = 'saved';
   private error: string | null = null;
   private lastRefusal: Refusal | null = null;
+  /** Enrollment ids the parent chose to remove with their grades ("Remove it and its grades?"). */
+  private confirmedRemoves = new Set<string>();
+  private notice: string | null = null;
+  private gradedRefusals = 0;
   private stopped = false;
   private listeners = new Set<() => void>();
   private snap: Snapshot;
@@ -194,7 +204,7 @@ class ChildPlanSync {
    * diff says nothing changed: `server` may be wrong about those rows.
    */
   private pendingDiff(): ChildPlanDiff {
-    const d = diffChildPlan(this.server, this.local, this.childId);
+    const d = this.withConfirmed(diffChildPlan(this.server, this.local, this.childId));
     if (this.unconfirmed.size === 0 && this.unconfirmedMoves.size === 0) return d;
     const now = upsertsOf(this.local);
     const removes = new Set(d.removes);
@@ -212,7 +222,17 @@ class ChildPlanSync {
       const u = now.get(id);
       if (u && !upserts.has(id)) moves.set(id, { id, position: u.position });
     }
-    return { removes: [...removes], upserts: [...upserts.values()], moves: [...moves.values()] };
+    return this.withConfirmed({ removes: [...removes], upserts: [...upserts.values()], moves: [...moves.values()] });
+  }
+
+  /** Marks the removes the parent confirmed with their grades. */
+  private withConfirmed(d: ChildPlanDiff): ChildPlanDiff {
+    return { ...d, confirmedRemoves: d.removes.filter((id) => this.confirmedRemoves.has(id)) };
+  }
+
+  /** The parent confirmed removing this enrollment with its grades. */
+  confirmGradedRemove(enrollmentId: string): void {
+    this.confirmedRemoves.add(enrollmentId);
   }
 
   /** Pending = a save in flight, a retry scheduled, or edits the server may not have. */
@@ -230,6 +250,8 @@ class ChildPlanSync {
       error: this.error,
       lastRefusal: this.lastRefusal,
       loadFailed: this.loadFailed,
+      notice: this.notice,
+      gradedRefusals: this.gradedRefusals,
     };
   }
 
@@ -314,6 +336,7 @@ class ChildPlanSync {
     this.attempt = 0;
     this.unconfirmed.clear();
     this.unconfirmedMoves.clear();
+    this.confirmedRemoves.clear();
     this.server = fresh;
     this.local = fresh;
     this.loaded = true;
@@ -339,6 +362,7 @@ class ChildPlanSync {
     }
     this.local = next;
     this.lastRefusal = null;
+    this.notice = null;
     this.version += 1;
     // After a permanent failure, an edit gets one fresh try: it may have removed the cause
     // (the course over the limit, say). If not, it fails the same way again.
@@ -385,6 +409,7 @@ class ChildPlanSync {
       // This save re-sent every unconfirmed row as it stands in `sent`.
       this.unconfirmed.clear();
       this.unconfirmedMoves.clear();
+      for (const id of diff.confirmedRemoves ?? []) this.confirmedRemoves.delete(id);
       this.server = sent;
       this.status = isEmptyDiff(this.pendingDiff()) ? 'saved' : 'saving';
       this.emit();
@@ -392,6 +417,10 @@ class ChildPlanSync {
     } catch (err) {
       this.inFlight = false;
       if (this.stopped) return;
+      if (isGradedRefusal(err)) {
+        this.recoverFromGradedRefusal();
+        return;
+      }
       const { permanent, message } = classifySaveError(err);
       // A refusal rolls back the whole save, so only a retryable failure leaves its outcome
       // unknown: it may have committed before the reply was lost.
@@ -421,6 +450,29 @@ class ChildPlanSync {
       }, backoff(this.attempt));
       this.emit();
     }
+  }
+
+  /**
+   * The server refused the save: it removed a course that has grades (entered on another
+   * device since this tab loaded, say) without the parent confirming. The whole save rolled
+   * back. Show the server's copy (so the grades are seen and the course can be asked about)
+   * and say so; no retry. If the reload fails, stop as failed with the same reason and Reload.
+   */
+  private recoverFromGradedRefusal(): void {
+    this.attempt = 0;
+    this.status = 'failed';
+    this.error = SAVE_MESSAGES.graded;
+    this.gradedRefusals += 1;
+    this.emit();
+    this.reload().then(
+      () => {
+        this.notice = SAVE_MESSAGES.gradedReloaded;
+        this.emit();
+      },
+      () => {
+        // Still failed with SAVE_MESSAGES.graded; the parent can press Reload.
+      },
+    );
   }
 
   /** Stops all work (sign-out). Pending edits are dropped. */
@@ -546,14 +598,18 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
   }, [sync]);
 
   /**
-   * A Confirmed course is not removed: the UI unconfirms it first. A graded course is: the
-   * slot asks first (its grades go with it).
+   * A Confirmed course is not removed: the UI unconfirms it first. A graded course is, but
+   * only with `withGrades` (the slot asked "Remove it and its grades?") does the server let
+   * it go; without it the server refuses the save (see recoverFromGradedRefusal).
    */
   // TODO(ui): a graded course moved to another year keeps its grades; decide whether moving should ask too.
-  const removeCourse = useCallback((grade: number, courseId: string) => {
-    sync.edit((s) =>
-      keepConfirmed(s)(grade, courseId) ? s : withPlan(s, removeFromPlan(s.plan, grade, courseId)),
-    );
+  const removeCourse = useCallback((grade: number, courseId: string, opts?: RemoveOptions) => {
+    sync.edit((s) => {
+      if (keepConfirmed(s)(grade, courseId)) return s;
+      const m = s.meta[metaKey(grade, courseId)];
+      if (m && opts?.withGrades) sync.confirmGradedRemove(m.id);
+      return withPlan(s, removeFromPlan(s.plan, grade, courseId));
+    });
   }, [sync]);
 
   const clearGrade = useCallback((grade: number) => {
@@ -624,6 +680,10 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     lastRefusal: snap.lastRefusal,
     /** The plan couldn't be loaded yet (it keeps trying); offer retryLoad. */
     loadFailed: snap.loadFailed,
+    /** A plain note to show next to the save status, or null. */
+    notice: snap.notice,
+    /** Bumps when a save was refused for removing a course with grades: reload the graded set. */
+    gradedRefusals: snap.gradedRefusals,
     retryLoad,
     addCourse,
     removeCourse,

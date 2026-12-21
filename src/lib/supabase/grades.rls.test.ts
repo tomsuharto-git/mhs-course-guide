@@ -210,7 +210,12 @@ describe('grades: own family', () => {
     const e = await addEnrollment(A.client, childA);
     expect((await putGrade(A.client, e, 'MP1', 90)).error).toBeNull();
     expect((await putGrade(A.client, e, 'MP2', 91)).error).toBeNull();
-    const rm = await A.client.rpc('save_enrollments', { p_child: childA, p_removes: [e], p_upserts: [] });
+    const rm = await A.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [e],
+      p_upserts: [],
+      p_confirmed_removes: [e],
+    });
     expect(rm.error).toBeNull();
     expect(await gradesFor(e)).toHaveLength(0);
   });
@@ -221,7 +226,14 @@ describe('grades: own family', () => {
 
     const set = await A.client
       .from('enrollments')
-      .update({ counts_in_gpa: false, final_override: 93, finished: true })
+      .update({
+        counts_in_gpa: false,
+        final_override: 93,
+        finished: true,
+        quarter_period: 'MP2',
+        genesis_name: 'ENGLISH I',
+        genesis_code: '1101',
+      })
       .eq('id', row.id)
       .select();
     expect(set.error).toBeNull();
@@ -235,7 +247,14 @@ describe('grades: own family', () => {
     expect(resave.error).toBeNull();
 
     const { data } = await serviceClient().from('enrollments').select('*').eq('id', row.id).single();
-    expect(data).toMatchObject({ position: 4, counts_in_gpa: false, finished: true });
+    expect(data).toMatchObject({
+      position: 4,
+      counts_in_gpa: false,
+      finished: true,
+      quarter_period: 'MP2',
+      genesis_name: 'ENGLISH I',
+      genesis_code: '1101',
+    });
     expect(Number(data?.final_override)).toBe(93);
   });
 
@@ -317,5 +336,97 @@ describe('grades: anon', () => {
     expect(sel.error?.code).toBe('42501');
     const ins = await anonClient().from('grades').insert({ enrollment_id: e, period: 'MP1', percent: 90 });
     expect(ins.error?.code).toBe('42501');
+  });
+});
+
+describe('save_enrollments: a graded course is removed only when confirmed', () => {
+  const REFUSAL = 'This course has grades. Reload the plan.';
+
+  async function enrollmentExists(id: string) {
+    const { data, error } = await serviceClient().from('enrollments').select('id').eq('id', id);
+    if (error) throw new Error(error.message);
+    return (data ?? []).length === 1;
+  }
+
+  it('refuses to remove a course with a grade unless confirmed, and removes nothing', async () => {
+    const graded = await addEnrollment(A.client, childA);
+    const plain = await addEnrollment(A.client, childA, { position: 1, name: 'Art' });
+    expect((await putGrade(A.client, graded, 'MP1', 90)).error).toBeNull();
+
+    const res = await A.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [graded, plain],
+      p_upserts: [],
+    });
+    expect(res.error?.code).toBe('P0001');
+    expect(res.error?.message).toBe(REFUSAL);
+    // The whole save rolls back: the ungraded course in the same call stays too.
+    expect(await enrollmentExists(graded)).toBe(true);
+    expect(await enrollmentExists(plain)).toBe(true);
+    expect(await gradesFor(graded)).toHaveLength(1);
+  });
+
+  it('removes a graded course and its grades when confirmed', async () => {
+    const e = await addEnrollment(A.client, childA);
+    expect((await putGrade(A.client, e, 'MP1', 90)).error).toBeNull();
+    const res = await A.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [e],
+      p_upserts: [],
+      p_confirmed_removes: [e],
+    });
+    expect(res.error).toBeNull();
+    expect(await enrollmentExists(e)).toBe(false);
+    expect(await gradesFor(e)).toHaveLength(0);
+  });
+
+  it('protects a course whose only grade is a final typed from Genesis', async () => {
+    const e = await addEnrollment(A.client, childA);
+    expect((await A.client.from('enrollments').update({ final_override: 88 }).eq('id', e)).error).toBeNull();
+    const refused = await A.client.rpc('save_enrollments', { p_child: childA, p_removes: [e], p_upserts: [] });
+    expect(refused.error?.code).toBe('P0001');
+    expect(await enrollmentExists(e)).toBe(true);
+    const ok = await A.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [e],
+      p_upserts: [],
+      p_confirmed_removes: [e],
+    });
+    expect(ok.error).toBeNull();
+    expect(await enrollmentExists(e)).toBe(false);
+  });
+
+  it('removes an ungraded course without confirmation', async () => {
+    const e = await addEnrollment(A.client, childA);
+    const res = await A.client.rpc('save_enrollments', { p_child: childA, p_removes: [e], p_upserts: [] });
+    expect(res.error).toBeNull();
+    expect(await enrollmentExists(e)).toBe(false);
+  });
+
+  it("another family can't remove a graded course, confirmed or not", async () => {
+    const e = await addEnrollment(A.client, childA);
+    expect((await putGrade(A.client, e, 'MP1', 90)).error).toBeNull();
+    const res = await B.client.rpc('save_enrollments', {
+      p_child: childA,
+      p_removes: [e],
+      p_upserts: [],
+      p_confirmed_removes: [e],
+    });
+    expect(res.error?.code).toBe('42501');
+    expect(await enrollmentExists(e)).toBe(true);
+    expect(await gradesFor(e)).toHaveLength(1);
+  });
+
+  it("confirming another child's course id doesn't remove it", async () => {
+    const e = await addEnrollment(A.client, childA);
+    const childA2 = await addChild(A.client, A.familyId, 'Amy');
+    const res = await A.client.rpc('save_enrollments', {
+      p_child: childA2,
+      p_removes: [e],
+      p_upserts: [],
+      p_confirmed_removes: [e],
+    });
+    expect(res.error).toBeNull();
+    expect(await enrollmentExists(e)).toBe(true);
   });
 });

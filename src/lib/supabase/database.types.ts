@@ -253,7 +253,13 @@ export type Database = {
       ensure_family: { Args: Record<PropertyKey, never>; Returns: string };
       keepalive: { Args: Record<PropertyKey, never>; Returns: number };
       save_enrollments: {
-        Args: { p_child: string; p_moves?: Json; p_removes: string[]; p_upserts: Json };
+        Args: {
+          p_child: string;
+          p_confirmed_removes?: string[];
+          p_moves?: Json;
+          p_removes: string[];
+          p_upserts: Json;
+        };
         Returns: undefined;
       };
       try_uuid: { Args: { t: string }; Returns: string };
