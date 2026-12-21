@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { refreshActiveChildren } from "@/lib/accounts/active-child";
 import { childErrorMessage, listChildren, type Child } from "@/lib/accounts/children";
@@ -11,7 +11,8 @@ import { forgetChildPlan } from "@/lib/journey/use-child-plan";
 import { forgetChildGrades } from "@/lib/grades/use-child-grades";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
-import { Confirm, FamilyMembers } from "./FamilyMembers";
+import { Confirm } from "./Confirm";
+import { FamilyMembers } from "./FamilyMembers";
 import { GoogleSignIn } from "./GoogleSignIn";
 
 const MAX_CHILDREN = 6;
@@ -244,6 +245,7 @@ function UnlinkLogin({ childName }: { childName: string | null }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirmId = useId();
 
   const unlink = async () => {
     setBusy(true);
@@ -261,7 +263,7 @@ function UnlinkLogin({ childName }: { childName: string | null }) {
     <div className="mt-10">
       {confirming ? (
         <Confirm
-          id="unlink-login"
+          id={confirmId}
           text={`Unlink your login from ${childName ?? "this child"}'s profile? You'll lose access to it. The profile and its data stay with your family.`}
           action="Unlink"
           busyAction="Unlinking…"

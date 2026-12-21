@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Child } from "@/lib/accounts/children";
+import { Confirm } from "./Confirm";
 import {
   createInvite,
   familyErrorMessage,
@@ -37,12 +38,30 @@ function memberName(m: Member): string {
 
 type Props = { membership: Membership; kids: Child[] };
 
+/**
+ * The link just created, shown once. createInvite doesn't return the invite's id, so the id
+ * is learned from the next list load: the newest row that wasn't there before. Once known,
+ * a load without that row (cancelled here or elsewhere) clears the link.
+ */
+type Shown = { url: string; id: string | null; before: Set<string> };
+
+function followShown(shown: Shown | null, rows: OpenInvite[]): Shown | null {
+  if (!shown) return null;
+  if (shown.id === null) {
+    // Rows come newest first.
+    const added = rows.find((r) => !shown.before.has(r.id));
+    return added ? { ...shown, id: added.id } : shown;
+  }
+  return rows.some((r) => r.id === shown.id) ? shown : null;
+}
+
 // Members, invites and leaving, on /account. Parents only: a student never renders this
 // (and row-level security would show a student only their own row anyway).
 export function FamilyMembers({ membership, kids }: Props) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [invites, setInvites] = useState<OpenInvite[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const alive = useRef(true);
 
   const childName = useCallback(
@@ -66,7 +85,9 @@ export function FamilyMembers({ membership, kids }: Props) {
   const loadInvites = useCallback(() => {
     listOpenInvites().then(
       (rows) => {
-        if (alive.current) setInvites(rows);
+        if (!alive.current) return;
+        setInvites(rows);
+        setShown((current) => followShown(current, rows));
       },
       () => {
         // The list is a convenience: a failed load keeps what it had.
@@ -116,7 +137,15 @@ export function FamilyMembers({ membership, kids }: Props) {
         )}
       </section>
 
-      <InviteSection kids={kids} onCreated={() => loadInvites()} />
+      <InviteSection
+        kids={kids}
+        link={shown?.url ?? null}
+        onCreating={() => setShown(null)}
+        onCreated={(url) => {
+          setShown({ url, id: null, before: new Set(invites.map((i) => i.id)) });
+          loadInvites();
+        }}
+      />
 
       {invites.length > 0 && (
         <section className="mt-12">
@@ -205,11 +234,20 @@ function MemberRow({
   );
 }
 
-function InviteSection({ kids, onCreated }: { kids: Child[]; onCreated: () => void }) {
+function InviteSection({
+  kids,
+  link,
+  onCreating,
+  onCreated,
+}: {
+  kids: Child[];
+  link: string | null;
+  onCreating: () => void;
+  onCreated: (url: string) => void;
+}) {
   const [childId, setChildId] = useState(kids[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
   const selectId = useId();
   // A child deleted since the select was set falls back to the first one.
   const chosen = kids.some((c) => c.id === childId) ? childId : (kids[0]?.id ?? "");
@@ -217,11 +255,10 @@ function InviteSection({ kids, onCreated }: { kids: Child[]; onCreated: () => vo
   const create = async (role: Role, forChild?: string) => {
     setBusy(true);
     setError(null);
-    setLink(null);
+    onCreating();
     try {
       const { url } = await (forChild ? createInvite(role, forChild) : createInvite(role));
-      setLink(url);
-      onCreated();
+      onCreated(url);
     } catch (err) {
       setError(familyErrorMessage(err));
     } finally {
@@ -405,67 +442,5 @@ function LeaveFamily() {
         </button>
       )}
     </section>
-  );
-}
-
-/** An inline confirm in the style of ChildCard's delete confirm. */
-export function Confirm({
-  id,
-  text,
-  action,
-  busyAction,
-  busy,
-  error,
-  onConfirm,
-  onCancel,
-}: {
-  id: string;
-  text: string;
-  action: string;
-  busyAction: string;
-  busy: boolean;
-  error: string | null;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelRef.current?.focus(), []);
-  return (
-    <div
-      role="alertdialog"
-      aria-labelledby={id}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !busy) onCancel();
-      }}
-      className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4"
-    >
-      <p id={id} className="text-sm text-text">
-        {text}
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={busy}
-          className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800 disabled:opacity-60"
-        >
-          {busy ? busyAction : action}
-        </button>
-        <button
-          ref={cancelRef}
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="px-3 py-1.5 rounded-lg text-sm font-medium text-text hover:bg-white"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
   );
 }

@@ -16,7 +16,9 @@ const { sync } = vi.hoisted(() => ({
 vi.mock('@/lib/journey/use-child-plan', () => sync);
 const { grades } = vi.hoisted(() => ({ grades: { resetChildGradesSyncs: vi.fn() } }));
 vi.mock('@/lib/grades/use-child-grades', () => grades);
-vi.mock('./ChildSwitcher', () => ({ ChildSwitcher: () => null }));
+vi.mock('./ChildSwitcher', () => ({
+  ChildSwitcher: ({ student }: { student?: boolean }) => (student ? <span>switcher for a student</span> : null),
+}));
 const { getMembership } = vi.hoisted(() => ({ getMembership: vi.fn() }));
 vi.mock('@/lib/accounts/family', () => ({ getMembership }));
 
@@ -50,6 +52,7 @@ describe('AccountMenu sign-out', () => {
     await openMenu();
     expect(screen.getByRole('link', { name: 'Your profile' }).getAttribute('href')).toBe('/account');
     expect(screen.queryByRole('link', { name: 'Your family' })).toBeNull();
+    expect(screen.getByText('switcher for a student')).toBeTruthy();
   });
 
   it('signed out, it never asks for a role', async () => {

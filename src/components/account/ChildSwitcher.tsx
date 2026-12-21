@@ -10,7 +10,16 @@ type Variant = "desktop" | "mobile";
 
 // Header control for the child being planned for. Only rendered signed in (inside AccountMenu,
 // which is loaded behind the accounts flag). Renders nothing until there is a child.
-export function ChildSwitcher({ variant = "desktop", onPicked }: { variant?: Variant; onPicked?: () => void }) {
+export function ChildSwitcher({
+  variant = "desktop",
+  onPicked,
+  student = false,
+}: {
+  variant?: Variant;
+  onPicked?: () => void;
+  /** A linked student: the /account link is their profile, not a family to manage. */
+  student?: boolean;
+}) {
   const { children, active, setActive, refresh } = useActiveChild();
   const [today] = useState(() => new Date());
   const [open, setOpen] = useState(false);
@@ -69,7 +78,7 @@ export function ChildSwitcher({ variant = "desktop", onPicked }: { variant?: Var
           }}
           className="block px-2 py-2 rounded-lg text-sm font-medium text-mountie-blue hover:bg-warm-gray"
         >
-          Manage family
+          {student ? "Your profile" : "Manage family"}
         </Link>
       </li>
     </ul>

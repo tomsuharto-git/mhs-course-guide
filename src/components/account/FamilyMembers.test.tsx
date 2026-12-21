@@ -194,4 +194,49 @@ describe('FamilyMembers', () => {
     expect(screen.getByRole('alert').textContent).toBe('You are the only parent in this family.');
     expect(nav.go).not.toHaveBeenCalled();
   });
+
+  it('cancelling the invite whose link is on screen clears the link', async () => {
+    const old: OpenInvite = { id: 'i0', role: 'parent', childId: null, createdAt: '2026-12-20T12:00:00Z', expiresAt: '2026-12-27T12:00:00Z' };
+    const fresh: OpenInvite = { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' };
+    fam.listOpenInvites.mockResolvedValue([old]);
+    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
+    await renderMembers();
+    fam.listOpenInvites.mockResolvedValue([fresh, old]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    expect(screen.getByLabelText('Invite link')).toBeTruthy();
+
+    // Cancelling a different invite keeps the link.
+    fam.listOpenInvites.mockResolvedValue([fresh]);
+    await act(async () => {
+      fireEvent.click(within(row('expires Dec 27')).getByRole('button', { name: 'Cancel invite' }));
+    });
+    expect(fam.revokeInvite).toHaveBeenCalledWith('i0');
+    expect(screen.getByLabelText('Invite link')).toBeTruthy();
+
+    // Cancelling the one on screen clears it.
+    fam.listOpenInvites.mockResolvedValue([]);
+    await act(async () => {
+      fireEvent.click(within(row('expires Dec 28')).getByRole('button', { name: 'Cancel invite' }));
+    });
+    expect(fam.revokeInvite).toHaveBeenCalledWith('i1');
+    expect(screen.queryByLabelText('Invite link')).toBeNull();
+    expect(screen.queryByText(/It works once/)).toBeNull();
+  });
+
+  it('a reload without the shown invite clears its link', async () => {
+    const fresh: OpenInvite = { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' };
+    const other: OpenInvite = { id: 'i2', role: 'student', childId: 'c1', createdAt: '2026-12-21T13:00:00Z', expiresAt: '2026-12-28T13:00:00Z' };
+    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: fresh.expiresAt });
+    await renderMembers();
+    fam.listOpenInvites.mockResolvedValue([fresh, other]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    expect(screen.getByLabelText('Invite link')).toBeTruthy();
+    // Someone else (another tab, the co-parent) cancelled the shown one; the next reload,
+    // after cancelling a different invite here, no longer has it.
+    fam.listOpenInvites.mockResolvedValue([]);
+    await act(async () => {
+      fireEvent.click(within(row('Student invite · Sam')).getByRole('button', { name: 'Cancel invite' }));
+    });
+    expect(screen.queryByLabelText('Invite link')).toBeNull();
+  });
 });

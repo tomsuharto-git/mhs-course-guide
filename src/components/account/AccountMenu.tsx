@@ -148,7 +148,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
 
   return (
     <div className={variant === "desktop" ? "flex items-center" : ""}>
-      <ChildSwitcher variant={variant} />
+      <ChildSwitcher variant={variant} student={isStudent} />
       <div ref={rootRef} className={variant === "desktop" ? "relative ml-2" : "pt-1"}>
         <button
           type="button"
