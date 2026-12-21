@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { authCallbackUrl } from "@/lib/auth/safe-next";
 import { currentShareHash } from "@/lib/journey/use-shared-plan";
@@ -39,7 +40,12 @@ export function GoogleSignIn() {
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
       <p className="mt-2 text-xs text-text-muted leading-snug">
-        For MHS families. Students can sign in too; a parent can link you to your profile.
+        For MHS families, ages 13 and up. Students can sign in too; a parent can link you
+        to your profile. See the{" "}
+        <Link href="/privacy" className="underline">
+          privacy policy
+        </Link>
+        .
       </p>
     </>
   );

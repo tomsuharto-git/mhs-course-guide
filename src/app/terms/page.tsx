@@ -1,29 +1,13 @@
 import Link from "next/link";
+import { Section } from "@/components/legal/Section";
 
 export const metadata = {
   title: "Terms of Use | MHS Course Guide",
 };
 
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className="scroll-mt-20 mb-12">
-      <h2 className="text-lg font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-4">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 export default function TermsPage() {
+  // Inlined at build time (next.config.ts): the page stays static and ships one version.
+  const accounts = process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED === "true";
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
       <div className="mb-10">
@@ -35,7 +19,7 @@ export default function TermsPage() {
           it.
         </p>
         <p className="text-xs text-text-muted/70 mt-3">
-          Last updated September 1, 2026
+          {`Last updated ${accounts ? "December 21, 2026" : "September 1, 2026"}`}
         </p>
       </div>
 
@@ -153,6 +137,25 @@ export default function TermsPage() {
           </ul>
         </div>
       </Section>
+
+      {accounts && (
+        <Section id="accounts" title="Accounts">
+          <div className="prose-card">
+            <p>Signing in is optional. If you create an account:</p>
+            <ul>
+              <li>You must be 13 or older</li>
+              <li>
+                Only add children you are the parent or guardian of, or yourself
+              </li>
+              <li>Keep invite links private</li>
+              <li>
+                Grades and GPA here are your own records and estimates, not
+                school records
+              </li>
+            </ul>
+          </div>
+        </Section>
+      )}
 
       <Section id="content" title="Content And Trademarks">
         <div className="prose-card">

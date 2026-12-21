@@ -93,3 +93,12 @@ describe('GoogleSignIn keeps an open shared plan through sign-in', () => {
     expect(await nextAfterSignIn()).toBe('/courses');
   });
 });
+
+describe('GoogleSignIn note', () => {
+  it('the sign-in panel links to the privacy policy', () => {
+    render(<GoogleSignIn />);
+    expect(screen.getByText(/For MHS families, ages 13 and up\./)).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'privacy policy' });
+    expect(link.getAttribute('href')).toBe('/privacy');
+  });
+});
