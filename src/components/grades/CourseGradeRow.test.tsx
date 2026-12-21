@@ -101,6 +101,44 @@ describe('CourseGradeRow', () => {
     expect(input('MP1')).toBeNull();
   });
 
+  it('a quarter course\'s period can be changed after it was picked', () => {
+    const { setGrading } = setup({ course: { term: 'quarter' }, grading: { quarterPeriod: 'MP2' }, grades: { MP2: 77 } });
+    const picker = screen.getByRole('combobox', { name: 'Marking period for Spanish II' }) as HTMLSelectElement;
+    expect(picker.value).toBe('MP2');
+    expect(screen.queryByRole('option', { name: 'Pick one' })).toBeNull();
+    fireEvent.change(picker, { target: { value: 'MP3' } });
+    expect(setGrading).toHaveBeenCalledWith('e1', { quarterPeriod: 'MP3' });
+  });
+
+  it('after a period change the old period\'s grade is hidden and not counted', () => {
+    setup({ course: { term: 'quarter' }, grading: { quarterPeriod: 'MP3' }, grades: { MP2: 77 } });
+    expect(input('MP2')).toBeNull();
+    expect((input('MP3') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('—')).toBeTruthy();
+  });
+
+  it('periods the term does not have are blank cells, not placeholders', () => {
+    setup();
+    const row = screen.getByText('Spanish II').closest('li')!;
+    expect(row.querySelectorAll('span[aria-hidden]').length).toBe(2);
+    for (const cell of row.querySelectorAll('span[aria-hidden]')) expect(cell.textContent).toBe('');
+  });
+
+  it('closing More keeps a bad Genesis value with its error', () => {
+    const { setGrading } = setup();
+    const more = screen.getByRole('button', { name: /More/ });
+    fireEvent.click(more);
+    const box = screen.getByRole('textbox', { name: 'Type the final grade from Genesis' });
+    fireEvent.change(box, { target: { value: '150' } });
+    fireEvent.blur(box);
+    fireEvent.click(more);
+    expect(screen.queryByRole('textbox', { name: 'Type the final grade from Genesis' })).toBeNull();
+    expect(screen.getByText(PERCENT_ERROR)).toBeTruthy();
+    fireEvent.click(more);
+    expect((screen.getByRole('textbox', { name: 'Type the final grade from Genesis' }) as HTMLInputElement).value).toBe('150');
+    expect(setGrading).not.toHaveBeenCalled();
+  });
+
   it('stored grades in periods the term does not have are not shown', () => {
     setup({ grades: { MP1: 55, MP3: 90 } });
     expect(input('MP1')).toBeNull();

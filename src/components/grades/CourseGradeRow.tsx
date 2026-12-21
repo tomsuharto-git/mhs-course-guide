@@ -73,7 +73,9 @@ export function CourseGradeRow({
     finalOverride: grading.finalOverride,
   });
   const level = course.levelOverride ?? course.level;
-  const hasError = Object.values(invalid).some(Boolean);
+  // Only boxes on screen count: a quarter course's old period box is gone with its text.
+  // The Genesis box stays mounted (More is hidden, not removed), so its error stays with its text.
+  const hasError = [...periods, 'final'].some((f) => invalid[f]);
   const moreId = `more-${course.id}`;
 
   return (
@@ -89,25 +91,41 @@ export function CourseGradeRow({
           <LevelBadge level={level} />
         </div>
 
-        {course.term === 'quarter' && !grading.quarterPeriod ? (
+        {course.term === 'quarter' ? (
+          // A quarter course: which marking period it ran in, then one box for it. The
+          // picker stays so a wrong pick can be corrected; a grade left in the old period
+          // is then hidden and not counted (periodsForTerm).
           <div className="col-span-2 sm:col-span-4 flex items-center gap-2 text-xs text-text-muted">
             <label htmlFor={`qp-${course.id}`}>Quarter:</label>
             <select
               id={`qp-${course.id}`}
               aria-label={`Marking period for ${course.name}`}
-              value=""
+              value={grading.quarterPeriod ?? ''}
               disabled={disabled}
               onChange={(e) => {
                 const p = e.target.value as Period;
-                if ((PERIODS as readonly string[]).includes(p)) setGrading(course.id, { quarterPeriod: p });
+                if ((PERIODS as readonly string[]).includes(p) && p !== grading.quarterPeriod) {
+                  setGrading(course.id, { quarterPeriod: p });
+                }
               }}
               className="px-2 py-1 rounded-md border border-border bg-white text-sm text-text"
             >
-              <option value="">Pick one</option>
+              {!grading.quarterPeriod && <option value="">Pick one</option>}
               {PERIODS.map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
+            {grading.quarterPeriod && (
+              <PercentBox
+                key={grading.quarterPeriod}
+                label={`${grading.quarterPeriod} grade for ${course.name}`}
+                placeholder={grading.quarterPeriod}
+                value={grades[grading.quarterPeriod] ?? null}
+                disabled={disabled}
+                onCommit={(v) => setGrade(course.id, grading.quarterPeriod!, v)}
+                onInvalid={(bad) => markInvalid(grading.quarterPeriod!, bad)}
+              />
+            )}
           </div>
         ) : (
           <div className="col-span-2 sm:col-span-4 grid grid-cols-4 gap-x-3">
@@ -123,7 +141,7 @@ export function CourseGradeRow({
                   onInvalid={(bad) => markInvalid(p, bad)}
                 />
               ) : (
-                <span key={p} aria-hidden className="hidden sm:block text-center text-xs text-border">·</span>
+                <span key={p} aria-hidden className="hidden sm:block" />
               ),
             )}
           </div>
@@ -158,35 +176,34 @@ export function CourseGradeRow({
       >
         {moreOpen ? '▾' : '▸'} More
       </button>
-      {moreOpen && (
-        <div id={moreId} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-text-muted">
+      {/* Hidden, not unmounted: closing More keeps a bad value's text with its error. */}
+      <div id={moreId} hidden={!moreOpen} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-text-muted">
+        <label className="flex items-center gap-2">
+          <span>Type the final grade from Genesis</span>
+          <PercentBox
+            label="Type the final grade from Genesis"
+            placeholder="—"
+            value={grading.finalOverride}
+            disabled={disabled}
+            onCommit={(v) => setGrading(course.id, { finalOverride: v })}
+            onInvalid={(bad) => markInvalid('final', bad)}
+          />
+        </label>
+        {inProgress && (
           <label className="flex items-center gap-2">
-            <span>Type the final grade from Genesis</span>
-            <PercentBox
-              label="Type the final grade from Genesis"
-              placeholder="—"
-              value={grading.finalOverride}
+            <input
+              type="checkbox"
+              checked={grading.finished}
               disabled={disabled}
-              onCommit={(v) => setGrading(course.id, { finalOverride: v })}
-              onInvalid={(bad) => markInvalid('final', bad)}
+              onChange={(e) => setGrading(course.id, { finished: e.target.checked })}
+              className="accent-mountie-blue"
             />
+            Mark finished
           </label>
-          {inProgress && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={grading.finished}
-                disabled={disabled}
-                onChange={(e) => setGrading(course.id, { finished: e.target.checked })}
-                className="accent-mountie-blue"
-              />
-              Mark finished
-            </label>
-          )}
-          {/* TODO(auth): show who made the change ("by Mom") once Plan 5 gives members display names. */}
-          {lastChanged && <span>Last changed {relativeTime(lastChanged, new Date())}</span>}
-        </div>
-      )}
+        )}
+        {/* TODO(auth): show who made the change ("by Mom") once Plan 5 gives members display names. */}
+        {lastChanged && <span>Last changed {relativeTime(lastChanged, new Date())}</span>}
+      </div>
     </li>
   );
 }
