@@ -6,13 +6,18 @@
 #                         not 6543): the direct host is IPv6-only and transaction mode breaks pg_dump.
 #   SUPABASE_URL          https://<ref>.supabase.co
 #   SUPABASE_SERVICE_KEY  secret key, used only to download photos
-# Optional: BACKUP_ROOT (default ~/Backups/mhs-course-guide), KEEP (default 8), PGSSLMODE (default require).
+# Optional: BACKUP_ROOT (default ~/Backups/mhs-course-guide), KEEP (default 8), PGSSLMODE (default require),
+# BACKUP_RECIPIENT_FILE (default backup-recipient.txt next to this script).
 #
-# Output: <date>/schema.sql (reference only), data.sql (auth users + identities and public, one
-# snapshot), photos/, manifest.txt. To restore: apply the repo migrations to a fresh project, then run
-# scripts/restore-supabase.sh. Secrets stay out of argv (see _common.sh).
-# Requires libpq (`brew install libpq`), jq, curl.
+# Output: <date>.tar.age, encrypted with age to the public key in the recipient file, and
+# <date>.manifest.txt (counts and sizes only). This job never holds the private key. Inside the
+# archive: schema.sql (reference only), data.sql (auth users + identities and public, one snapshot),
+# photos/, manifest.txt. The plaintext exists only in a hidden mode-700 folder while the script runs.
+# To restore: apply the repo migrations to a fresh project, then run scripts/restore-supabase.sh.
+# Secrets stay out of argv (see _common.sh).
+# Requires libpq and age (`brew install libpq age`), jq, curl.
 set -euo pipefail
+umask 077
 
 # Not needed here (and it can read the whole Automation vault): drop it from this process.
 unset OP_SERVICE_ACCOUNT_TOKEN
@@ -25,13 +30,15 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL is not set}"
 : "${SUPABASE_URL:?SUPABASE_URL is not set}"
 : "${SUPABASE_SERVICE_KEY:?SUPABASE_SERVICE_KEY is not set}"
-for tool in pg_dump psql jq curl python3; do
-  command -v "$tool" >/dev/null || { echo "missing tool: $tool (brew install libpq jq)" >&2; exit 1; }
-done
+need_tools pg_dump psql jq curl python3 tar age
 
 BACKUP_ROOT="${BACKUP_ROOT:-$HOME/Backups/mhs-course-guide}"
 KEEP="${KEEP:-8}"
 [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || { echo "KEEP must be a positive integer" >&2; exit 1; }
+# The privacy policy says deleted data leaves the backups within 8 weeks.
+MAX_AGE_DAYS=56
+BACKUP_RECIPIENT_FILE="${BACKUP_RECIPIENT_FILE:-$here/backup-recipient.txt}"
+[ -s "$BACKUP_RECIPIENT_FILE" ] || { echo "the recipient file (age public key) is missing or empty: $BACKUP_RECIPIENT_FILE" >&2; exit 1; }
 BUCKET="child-photos"
 SUPABASE_URL="${SUPABASE_URL%/}"
 load_pg_env SUPABASE_DB_URL
@@ -40,12 +47,17 @@ unset SUPABASE_DB_URL
 mkdir -p "$BACKUP_ROOT"
 chmod 700 "$BACKUP_ROOT"
 
+# A killed run (SIGKILL, power loss) can't clean up after itself, and its folder holds plaintext.
+# Runs are limited to 15 minutes, so an hour old means dead.
+find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d \
+  -name '.partial-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].??????' -mmin +60 -exec rm -rf {} +
+
 DATE="$(date +%Y-%m-%d)"
-FINAL="$BACKUP_ROOT/$DATE"
 # Build in a hidden temp dir and rename at the end, so a failed run never leaves a
-# half-written dated folder that looks like a good backup.
-WORK="$(mktemp -d "$BACKUP_ROOT/.partial-$DATE.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+# half-written file that looks like a good backup, and never leaves plaintext.
+PARTIAL="$(mktemp -d "$BACKUP_ROOT/.partial-$DATE.XXXXXX")"
+trap 'rm -rf "$PARTIAL"' EXIT
+WORK="$PARTIAL/contents"
 mkdir -p "$WORK/photos"
 
 log "dumping schema (reference only)"
@@ -62,32 +74,10 @@ log "dumping data (auth users and identities, and public)"
     --table=auth.users --table=auth.identities --table='public.*'
 } > "$WORK/data.sql"
 
-# Lists object paths under a prefix, recursing into folders (entries with a null id).
-list_objects() {
-  local prefix="$1" offset=0 page n
-  while :; do
-    page="$(curl_auth | curl -sS --fail-with-body -K - -X POST \
-      -H 'Content-Type: application/json' \
-      -d "$(jq -nc --arg p "$prefix" --argjson o "$offset" \
-            '{prefix:$p,limit:100,offset:$o,sortBy:{column:"name",order:"asc"}}')" \
-      "$SUPABASE_URL/storage/v1/object/list/$BUCKET")"
-    n="$(jq 'length' <<<"$page")"
-    [ "$n" -eq 0 ] && break
-    jq -r '.[] | select(.id != null) | .name' <<<"$page" | while IFS= read -r name; do
-      echo "${prefix:+$prefix/}$name"
-    done
-    jq -r '.[] | select(.id == null) | .name' <<<"$page" | while IFS= read -r folder; do
-      list_objects "${prefix:+$prefix/}$folder"
-    done
-    [ "$n" -lt 100 ] && break
-    offset=$((offset + n))
-  done
-}
-
 log "downloading photos from bucket $BUCKET"
 list_objects "" > "$WORK/photo-list.txt"
 photo_count=0
-while IFS= read -r obj; do
+while IFS="$TAB" read -r obj _; do
   [ -z "$obj" ] && continue
   mkdir -p "$WORK/photos/$(dirname "$obj")"
   curl_auth | curl -sS --fail -K - -o "$WORK/photos/$obj" "$SUPABASE_URL/storage/v1/object/$BUCKET/$(enc_path "$obj")"
@@ -132,6 +122,7 @@ photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} 
   echo "rows.enrollments: $(q public.enrollments)"
   echo "rows.grades: $(q public.grades)"
   echo "rows.family_invites: $(q public.family_invites)"
+  echo "rows.user_activity: $(q public.user_activity)"
   echo "rows.auth.users: $users"
   echo "photos.count: $photo_count"
   echo "photos.referenced: $expected_photos"
@@ -141,26 +132,36 @@ photo_bytes="$(find "$WORK/photos" -type f -exec stat -f %z {} + | awk '{s+=$1} 
   echo "data.sql.bytes: $(stat -f %z "$WORK/data.sql")"
 } > "$WORK/manifest.txt"
 
-chmod -R go-rwx "$WORK"
-# Same-day rerun: move the old copy aside, put the new one in place, then delete the old.
-aside=""
-if [ -e "$FINAL" ]; then
-  aside="$BACKUP_ROOT/.replaced-$DATE.$$"
-  mv "$FINAL" "$aside"
+log "encrypting"
+# COPYFILE_DISABLE and the two flags keep macOS "._" files and extended attributes out.
+if ! COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf - -C "$WORK" . \
+  | age -R "$BACKUP_RECIPIENT_FILE" -o "$PARTIAL/archive.tar.age"; then
+  echo "FAILED: encryption failed, no backup was written" >&2
+  exit 1
 fi
-mv "$WORK" "$FINAL"
-trap - EXIT
-[ -n "$aside" ] && rm -rf "$aside"
-log "backup written to $FINAL"
-cat "$FINAL/manifest.txt"
+[ -s "$PARTIAL/archive.tar.age" ] || { echo "FAILED: encryption failed, the archive is empty" >&2; exit 1; }
 
-# Prune: newest $KEEP dated folders, and leftovers of failed runs older than a day.
-find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d \( -name '.partial-*' -o -name '.replaced-*' \) -mtime +1 -exec rm -rf {} + || true
-old="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' | sort -r | tail -n +"$((KEEP + 1))")"
-if [ -n "$old" ]; then
-  while IFS= read -r dir; do
-    log "pruning $dir"
-    rm -rf "$dir"
-  done <<<"$old"
-fi
+# A same-day rerun replaces the earlier files. Each mv is a rename on one volume.
+mv -f "$PARTIAL/archive.tar.age" "$BACKUP_ROOT/$DATE.tar.age"
+mv -f "$WORK/manifest.txt" "$BACKUP_ROOT/$DATE.manifest.txt"
+rm -rf "$PARTIAL"
+trap - EXIT
+log "backup written to $BACKUP_ROOT/$DATE.tar.age"
+cat "$BACKUP_ROOT/$DATE.manifest.txt"
+
+# Prune, only now that a good new backup exists. Keep the newest $KEEP that are under
+# $MAX_AGE_DAYS days old, by the date in the name. At exactly 56 days a backup goes too: waiting
+# for the next weekly run would make it 9 weeks. Only files with this script's own names are
+# touched, never the folders that older versions wrote.
+cutoff="$(date -v-"${MAX_AGE_DAYS}"d +%Y-%m-%d)"
+own_date='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+keep_dates=" $DATE $(cd "$BACKUP_ROOT" && find . -mindepth 1 -maxdepth 1 -type f -name "$own_date.tar.age" \
+  | cut -c 3-12 | LC_ALL=C sort -r | awk -v cutoff="$cutoff" -v keep="$KEEP" '$0 > cutoff && n++ < keep' | tr '\n' ' ') "
+find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type f \( -name "$own_date.tar.age" -o -name "$own_date.manifest.txt" \) -print0 \
+  | while IFS= read -r -d '' file; do
+      name="${file##*/}"
+      case "$keep_dates" in *" ${name:0:10} "*) continue ;; esac
+      log "pruning $name"
+      rm -f "$file"
+    done
 log "done"

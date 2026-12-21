@@ -1,6 +1,16 @@
-# Shared by backup-supabase.sh and restore-supabase.sh (sourced, not run).
+# Shared by backup-supabase.sh, restore-supabase.sh and sweep-orphan-photos.sh (sourced, not run).
+
+TAB="$(printf '\t')"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+
+# need_tools TOOL...: fail with the name of the first one that isn't on PATH.
+need_tools() {
+  local tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null || { echo "missing tool: $tool (brew install libpq jq age)" >&2; return 1; }
+  done
+}
 
 # load_pg_env VARNAME: split the postgres URL held in $VARNAME into PG* variables.
 # libpq does not read a URI from PGDATABASE, and passing the URL as an argument would
@@ -55,4 +65,30 @@ check_same_project() {
   esac
   echo "refusing: the database target and SUPABASE_URL are not the same project" >&2
   return 1
+}
+
+# list_objects PREFIX: every object in $BUCKET under a prefix, recursing into folders (entries with
+# a null id). One line each: path, created_at, updated_at, tab-separated. Returns 1 on any request
+# error or on an answer that isn't a list of named entries. It checks every step itself, because
+# `set -e` is off inside a function called from `if` or `||`.
+list_objects() {
+  local prefix="$1" offset=0 page n
+  while :; do
+    page="$(curl_auth | curl -sS --fail-with-body -K - -X POST \
+      -H 'Content-Type: application/json' \
+      -d "$(jq -nc --arg p "$prefix" --argjson o "$offset" \
+            '{prefix:$p,limit:100,offset:$o,sortBy:{column:"name",order:"asc"}}')" \
+      "$SUPABASE_URL/storage/v1/object/list/$BUCKET")" || return 1
+    n="$(jq -er 'if type == "array" and all(.[]; (.name | type) == "string" and (.name | test("[[:cntrl:]]") | not))
+                 then length else error("not a list of objects") end' <<<"$page")" || return 1
+    [[ "$n" =~ ^[0-9]+$ ]] || return 1
+    [ "$n" -eq 0 ] && break
+    jq -r --arg p "${prefix:+$prefix/}" \
+      '.[] | select(.id != null) | [$p + .name, .created_at, .updated_at] | join("\t")' <<<"$page" || return 1
+    jq -r '.[] | select(.id == null) | .name' <<<"$page" | while IFS= read -r folder; do
+      list_objects "${prefix:+$prefix/}$folder" || exit 1
+    done || return 1
+    [ "$n" -lt 100 ] && break
+    offset=$((offset + n))
+  done
 }
