@@ -1,3 +1,4 @@
+import { ACCOUNTS_POLICY_DATE } from "./dates";
 import { Section } from "./Section";
 
 // The privacy policy once accounts are on. Every sentence must be true of the code: the
@@ -17,7 +18,7 @@ export function PrivacyWithAccounts() {
           data.
         </p>
         <p className="text-xs text-text-muted/70 mt-3">
-          Last updated December 21, 2026
+          {`Last updated ${ACCOUNTS_POLICY_DATE}`}
         </p>
       </div>
 
@@ -26,8 +27,8 @@ export function PrivacyWithAccounts() {
         this site without an account, and then your plan stays in your browser.
         If you sign in, we store what you enter about your children: names,
         photos, courses and grades. Only your family can open it on the site.
-        Nothing is sold, and there is no advertising. You can download or delete
-        everything yourself.
+        Nothing is sold, and there is no advertising. You can download your
+        children&rsquo;s plans and grades, and delete everything yourself.
       </div>
 
       <Section id="who" title="Who Runs This Site">
@@ -85,7 +86,7 @@ export function PrivacyWithAccounts() {
             <li>
               <strong>What you enter:</strong> each child&rsquo;s name or
               nickname, graduating class and photo; their courses; their grades;
-              and who last changed a grade.
+              and who last changed a course or grade.
             </li>
             <li>
               <strong>Family links:</strong> who is in your family, and the
@@ -123,9 +124,8 @@ export function PrivacyWithAccounts() {
         <div className="prose-card">
           <p>
             Account data is kept by Supabase, in the United States (Virginia).
-            Vercel hosts the site. As with any website, Vercel&rsquo;s servers
-            keep standard technical logs of requests, which can include IP
-            addresses. Google handles sign-in.
+            Vercel hosts the site. Google handles sign-in. Supabase and Vercel
+            keep standard technical logs of requests, which include IP addresses.
           </p>
           <p>
             A backup is made every week. Each backup is encrypted and kept on the
@@ -237,9 +237,9 @@ export function PrivacyWithAccounts() {
             profile stays with the family.
           </p>
           <p>
-            Photos are removed right away, or within about a week if that fails.
-            Because each weekly backup is kept for up to 8 weeks, anything you
-            delete can stay in the backups for up to 8 weeks after it is removed.
+            Photos are removed when the account is deleted. Because each weekly
+            backup is kept for up to 8 weeks, anything you delete can stay in the
+            backups for up to 8 weeks after it is removed.
           </p>
           <p>
             Without an account, use the <strong>Clear all</strong> button in the
@@ -253,7 +253,8 @@ export function PrivacyWithAccounts() {
           <p>
             Accounts not used for four years are deleted automatically. We
             don&rsquo;t send a warning. The only parent in a family is kept while
-            a student linked to that family is still using the site.
+            a student linked to that family is still using the site. The photos
+            of a deleted inactive account are removed within about a week.
           </p>
         </div>
       </Section>

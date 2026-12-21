@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ACCOUNTS_POLICY_DATE } from "@/components/legal/dates";
 import { Section } from "@/components/legal/Section";
 
 export const metadata = {
@@ -19,7 +20,7 @@ export default function TermsPage() {
           it.
         </p>
         <p className="text-xs text-text-muted/70 mt-3">
-          {`Last updated ${accounts ? "December 21, 2026" : "September 1, 2026"}`}
+          {`Last updated ${accounts ? ACCOUNTS_POLICY_DATE : "September 1, 2026"}`}
         </p>
       </div>
 

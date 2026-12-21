@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import PrivacyPage from '@/app/privacy/page';
 import TermsPage from '@/app/terms/page';
+import { ACCOUNTS_POLICY_DATE } from './dates';
 
 // The pages read the flag at render time, as next build does once (it inlines the value).
 function render(page: () => React.ReactElement, flag: string | undefined): string {
@@ -51,7 +52,7 @@ describe('privacy policy', () => {
       'Google account ID',
       'photo',
       'grades',
-      'who last changed a grade',
+      'who last changed a course or grade',
       'IP address',
       'browser',
       'invites you create',
@@ -76,6 +77,26 @@ describe('privacy policy', () => {
     expect(t).toContain('13 or older');
     expect(t).toContain('four years');
     expect(t).toContain('8 weeks');
+  });
+
+  test('accounts on: it never says the download holds everything', () => {
+    const t = text(render(PrivacyPage, 'true'));
+    expect(t).not.toMatch(/download (or delete )?everything/i);
+    expect(t).not.toMatch(/download all/i);
+    expect(t).toContain("You can download your children\u2019s plans and grades, and delete everything yourself.");
+  });
+
+  test('accounts on: logs, photos and inactive accounts are described as the code behaves', () => {
+    const t = text(render(PrivacyPage, 'true'));
+    expect(t).toContain('Supabase and Vercel keep standard technical logs of requests, which include IP addresses.');
+    expect(t).toContain('Photos are removed when the account is deleted.');
+    expect(t).not.toContain('if that fails');
+    expect(t).toContain('The photos of a deleted inactive account are removed within about a week.');
+  });
+
+  test('accounts on: both pages show the shared accounts date', () => {
+    expect(text(render(PrivacyPage, 'true'))).toContain(`Last updated ${ACCOUNTS_POLICY_DATE}`);
+    expect(text(render(TermsPage, 'true'))).toContain(`Last updated ${ACCOUNTS_POLICY_DATE}`);
   });
 
   test('accounts on: the unchanged sections are kept word for word', () => {
