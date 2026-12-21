@@ -313,6 +313,8 @@ export type Database = {
     Functions: {
       accept_invite: { Args: { p_token: string }; Returns: Json };
       create_invite: { Args: { p_child_id?: string; p_role: string }; Returns: Json };
+      delete_account: { Args: { p_child_ids: string[] }; Returns: undefined };
+      delete_account_preview: { Args: Record<PropertyKey, never>; Returns: Json };
       ensure_family: { Args: Record<PropertyKey, never>; Returns: string };
       invite_preview: { Args: { p_token: string }; Returns: Json };
       keepalive: { Args: Record<PropertyKey, never>; Returns: number };
