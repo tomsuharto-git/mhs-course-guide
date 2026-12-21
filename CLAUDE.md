@@ -39,7 +39,7 @@ A plaintext `.env.local` may exist locally (gitignored). Don't rely on it and ne
 
 ### Accounts, locally
 
-Sign-in is behind `NEXT_PUBLIC_ACCOUNTS_ENABLED` (must be exactly `true`). Unset, as in production, there is no sign-in UI and `/auth/*` and `/account` return 404. To run with accounts against the local stack, export the local URL and publishable key from `supabase status` (local defaults, never commit them), then start as usual:
+Sign-in is behind `NEXT_PUBLIC_ACCOUNTS_ENABLED` (must be exactly `true`). Unset, as in production, there is no sign-in UI and `/auth/*`, `/account`, `/grades` and `/invite` return 404. To run with accounts against the local stack, export the local URL and publishable key from `supabase status` (local defaults, never commit them), then start as usual:
 
 ```sh
 eval "$(supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY)=')"
@@ -80,7 +80,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 | `/programs` | Special programs |
 | `/requirements` | Graduation requirements (122 credits) |
 | `/grades` | Signed-in only (flag-gated like `/account`, 404 otherwise). Marking-period grades, final grades and a GPA estimate per child |
-| `/invite` | Signed-in only (flag-gated, 404 otherwise). Preview and accept a family invite; the token is in the URL fragment, so the server never sees it |
+| `/invite` | Flag-gated (404 when off), not signed-in only: signed-out visitors land here and are asked to sign in. Preview and accept a family invite; the token is in the URL fragment, so the server never sees it |
 | `/details` | Scheduling and policy details |
 | `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
 | `/privacy`, `/terms` | Legal. Privacy must describe only what the site actually does |
@@ -142,12 +142,12 @@ Credit rules in code: 35 cr = a full year (7 periods × 5 cr). Year warnings: be
 
 ## Locked spec: student model and accounts
 
-`thoughts/shared/design/2026-09-01_planner-accounts-spec.html` (also published as the "MHS Planner Accounts" artifact) is **locked**. Tom approved it as acceptance tests, not a mood board. None of it is built yet. Its own build order:
+`thoughts/shared/design/2026-09-01_planner-accounts-spec.html` (also published as the "MHS Planner Accounts" artifact) is **locked**. Tom approved it as acceptance tests, not a mood board. The parent-accounts design (`thoughts/shared/design/2026-12-20_parent-accounts-design.md`) revised it: Supabase instead of Clerk. The share-link fix (B5), the student model and accounts (Plans 1 to 5) are built behind the flag. Plan 6 remains: privacy rewrite, account deletion, launch. Original build order:
 
 1. Share-link fix (B5): a link must save nothing until the visitor chooses. Live data-loss bug.
 2. Print / PDF.
 3. Student model (A1–A4): grade question stored as Class-of year, completed/in-progress years, Confirmed locks, multiple students, schema-2 migration that reads the current plan format.
-4. Accounts (B1–B4, B6): Clerk, Google first then Apple. Optional, sync-only.
+4. Accounts (B1–B4, B6): Google first then Apple (built on Supabase, not Clerk). Optional, sync-only.
 
 Build planner, student or account features screen by screen against the spec: states, copy and layout. If part of it turns out wrong or impossible, say so and revise the spec deliberately rather than diverging in code.
 
