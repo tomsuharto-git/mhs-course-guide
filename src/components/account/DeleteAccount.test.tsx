@@ -243,6 +243,16 @@ describe('DeleteAccount', () => {
     expect(downloadMyData).toHaveBeenCalledTimes(1);
   });
 
+  it('shows one download button, open or closed', async () => {
+    render(<DeleteAccount role="parent" childCount={1} />);
+    expect(screen.getAllByRole('button', { name: 'Download my data' })).toHaveLength(1);
+    cleanup();
+    await open('parent', { deletesFamily: true, children: [kid('c1', 'Zavien')], studentLogins: 0 });
+    const downloads = screen.getAllByRole('button', { name: 'Download my data' });
+    expect(downloads).toHaveLength(1);
+    expect(screen.getByRole('dialog').contains(downloads[0])).toBe(true);
+  });
+
   it('a failed preview shows an error and opens nothing', async () => {
     del.previewDeletion.mockRejectedValue(new Error('offline'));
     render(<DeleteAccount role="parent" childCount={0} />);

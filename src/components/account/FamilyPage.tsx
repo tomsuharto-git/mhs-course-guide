@@ -13,7 +13,6 @@ import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
 import { Confirm } from "./Confirm";
 import { DeleteAccount } from "./DeleteAccount";
-import { DownloadData } from "./DownloadData";
 import { FamilyMembers } from "./FamilyMembers";
 import { GoogleSignIn } from "./GoogleSignIn";
 
@@ -245,9 +244,7 @@ function Family({ userId }: { userId: string }) {
             >
               Your data
             </h2>
-            <div className="mt-3">
-              <DownloadData />
-            </div>
+            {/* The download button lives in DeleteAccount, so it shows once, open or closed. */}
             <DeleteAccount role={membership.role} childCount={count} />
           </section>
         </>

@@ -114,22 +114,27 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
 
   if (!preview) {
     return (
-      <div className="mt-6">
-        <button
-          ref={openRef}
-          type="button"
-          onClick={open}
-          disabled={opening}
-          className="text-sm font-medium text-text-muted underline underline-offset-2 hover:text-red-700 disabled:opacity-60"
-        >
-          Delete my account
-        </button>
-        {openError && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {openError}
-          </p>
-        )}
-      </div>
+      <>
+        <div className="mt-3">
+          <DownloadData />
+        </div>
+        <div className="mt-6">
+          <button
+            ref={openRef}
+            type="button"
+            onClick={open}
+            disabled={opening}
+            className="text-sm font-medium text-text-muted underline underline-offset-2 hover:text-red-700 disabled:opacity-60"
+          >
+            Delete my account
+          </button>
+          {openError && (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {openError}
+            </p>
+          )}
+        </div>
+      </>
     );
   }
 
