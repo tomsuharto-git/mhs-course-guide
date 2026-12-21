@@ -154,7 +154,7 @@ describe('FamilyMembers', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
     }
     function sent(): string {
-      const calls = (nav.go as unknown as ReturnType<typeof vi.fn>).mock.calls;
+      const calls = (nav.mail as unknown as ReturnType<typeof vi.fn>).mock.calls;
       return calls[calls.length - 1][0] as string;
     }
     function parts(mailto: string) {
@@ -180,6 +180,9 @@ describe('FamilyMembers', () => {
       vi.stubGlobal('localStorage', memoryStorage());
       vi.stubGlobal('sessionStorage', memoryStorage());
     });
+    const realMail = nav.mail;
+    beforeEach(() => { nav.mail = vi.fn(); });
+    afterEach(() => { nav.mail = realMail; });
     afterEach(() => {
       Reflect.deleteProperty(navigator, 'share');
       vi.unstubAllGlobals();
@@ -190,13 +193,46 @@ describe('FamilyMembers', () => {
       fireEvent.change(screen.getByLabelText('Their email (optional)'), { target: { value: 'pat+mhs@example.com' } });
       fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
       const mailto = sent();
-      expect(mailto.startsWith('mailto:pat%2Bmhs%40example.com?subject=')).toBe(true);
+      expect(mailto.startsWith('mailto:pat%2Bmhs@example.com?subject=')).toBe(true);
       expect(mailto).not.toContain(' ');
       expect(mailto).not.toContain('#abc123');
       const p = parts(mailto);
       expect(p.to).toBe('pat+mhs@example.com');
       expect(p.subject).toBe(SUBJECT);
       expect(p.body).toBe(PARENT_BODY);
+    });
+
+    it('opens the mail app with an anchor click, never location.assign', async () => {
+      const { nav: real } = await vi.importActual<typeof import('@/lib/accounts/family')>('@/lib/accounts/family');
+      const go = vi.spyOn(real, 'go');
+      let href = '';
+      let inDom = false;
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        href = this.getAttribute('href') ?? '';
+        inDom = document.body.contains(this);
+      });
+      try {
+        realMail('mailto:a@b.co?subject=x');
+      } finally {
+        click.mockRestore();
+      }
+      expect(href).toBe('mailto:a@b.co?subject=x');
+      expect(inDom).toBe(true);
+      expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it('pressing Enter in the field sends the email', async () => {
+      await openParentInvite();
+      const field = screen.getByLabelText('Their email (optional)');
+      fireEvent.change(field, { target: { value: 'a@b.co' } });
+      fireEvent.submit(field.closest('form') as HTMLFormElement);
+      expect(sent().startsWith('mailto:a@b.co?')).toBe(true);
+    });
+
+    it('says what to do if nothing opens', async () => {
+      await openParentInvite();
+      expect(screen.getByText('Nothing opened? Copy the link instead.')).toBeTruthy();
     });
 
     it('an empty field still opens a mailto with no recipient', async () => {
@@ -211,7 +247,10 @@ describe('FamilyMembers', () => {
       fireEvent.change(screen.getByLabelText('Their email (optional)'), { target: { value: 'not an email' } });
       fireEvent.click(screen.getByRole('button', { name: 'Email it' }));
       expect(screen.getByText('Check the email address.')).toBeTruthy();
+      expect(nav.mail).not.toHaveBeenCalled();
       expect(nav.go).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByLabelText('Their email (optional)'));
+      expect(screen.getByLabelText('Their email (optional)').getAttribute('aria-describedby')).toBeTruthy();
     });
 
     it('a student invite uses the student first sentence', async () => {

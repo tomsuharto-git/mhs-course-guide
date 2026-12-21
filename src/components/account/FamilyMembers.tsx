@@ -326,6 +326,7 @@ function NewLink({ url, role }: { url: string; role: Role }) {
   const [shareError, setShareError] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const emailId = useId();
+  const problemId = useId();
   const fieldRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
 
@@ -342,12 +343,14 @@ function NewLink({ url, role }: { url: string; role: Role }) {
     const field = emailRef.current;
     if (!field || !field.checkValidity()) {
       setEmailProblem(true);
+      field?.focus();
       return;
     }
     setEmailProblem(false);
-    const to = encodeURIComponent(field.value.trim());
+    // Keep the @ literal: it reads better in the mail app and every client accepts it.
+    const to = encodeURIComponent(field.value.trim()).replace(/%40/g, "@");
     const body = inviteText(role, `Open this link and sign in with Google:\n${url}`);
-    nav.go(`mailto:${to}?subject=${encodeURIComponent(INVITE_SUBJECT)}&body=${encodeURIComponent(body)}`);
+    nav.mail(`mailto:${to}?subject=${encodeURIComponent(INVITE_SUBJECT)}&body=${encodeURIComponent(body)}`);
   };
 
   const share = async () => {
@@ -360,7 +363,7 @@ function NewLink({ url, role }: { url: string; role: Role }) {
       });
     } catch (err) {
       // Closing the share sheet is not an error.
-      if (err instanceof Error && err.name === "AbortError") return;
+      if ((err as { name?: string } | null)?.name === "AbortError") return;
       setShareError(true);
     }
   };
@@ -399,7 +402,14 @@ function NewLink({ url, role }: { url: string; role: Role }) {
         <label htmlFor={emailId} className="block text-sm font-medium text-text">
           Their email (optional)
         </label>
-        <div className="mt-1 flex flex-wrap gap-2">
+        <form
+          className="mt-1 flex flex-wrap gap-2"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            email();
+          }}
+        >
           <input
             ref={emailRef}
             id={emailId}
@@ -407,9 +417,10 @@ function NewLink({ url, role }: { url: string; role: Role }) {
             autoComplete="off"
             onChange={() => setEmailProblem(false)}
             aria-invalid={emailProblem || undefined}
+            aria-describedby={emailProblem ? problemId : undefined}
             className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-sm text-text"
           />
-          <button type="button" onClick={email} className={SECONDARY}>
+          <button type="submit" className={SECONDARY}>
             Email it
           </button>
           {canShare && (
@@ -417,17 +428,11 @@ function NewLink({ url, role }: { url: string; role: Role }) {
               Share…
             </button>
           )}
-        </div>
-        {emailProblem && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {EMAIL_ERROR}
-          </p>
-        )}
-        {shareError && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {SHARE_ERROR}
-          </p>
-        )}
+        </form>
+        <p id={problemId} aria-live="polite" className="mt-2 text-sm text-red-700 empty:hidden">
+          {emailProblem ? EMAIL_ERROR : shareError ? SHARE_ERROR : null}
+        </p>
+        <p className="mt-2 text-sm text-text-muted">Nothing opened? Copy the link instead.</p>
       </div>
     </div>
   );

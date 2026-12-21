@@ -32,7 +32,22 @@ export const JOIN_NOTICE_KEY = 'mhs-join-notice';
 
 // A full page load after joining or leaving, so per-child plan and grade caches start clean.
 // An object so tests can replace it (jsdom's location can't be spied on).
-export const nav = { go: (url: string) => location.assign(url) };
+export const nav = {
+  go: (url: string) => location.assign(url),
+  // Opens the parent's mail app with a real link click. location.assign would fire the page's
+  // beforeunload prompt in some browsers, for a navigation that never leaves the page.
+  mail: (href: string) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    try {
+      a.click();
+    } finally {
+      a.remove();
+    }
+  },
+};
 
 const BUCKET = 'child-photos';
 
