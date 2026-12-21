@@ -1,4 +1,4 @@
-import { formatGpa, GPA_NOTE, type GpaBreakdown } from '@/lib/grades/grade-math';
+import { formatGpa, GPA_HOW, GPA_NOTE, type GpaBreakdown } from '@/lib/grades/grade-math';
 
 // The GPA card. Pure props, no account code.
 
@@ -35,6 +35,7 @@ export function GpaSummary({
       </div>
       {years.length > 0 && (
         <p className="mt-2 text-sm text-text">
+          {/* TODO(ui): the spec shows both GPAs per year; this shows the projected one only. */}
           {years.map(({ grade, done }, i) => (
             <span key={grade}>
               {i > 0 && ' · '}
@@ -45,6 +46,12 @@ export function GpaSummary({
         </p>
       )}
       <p className="mt-2 text-xs text-text-muted">{GPA_NOTE}</p>
+      <details className="mt-1 text-xs text-text-muted">
+        <summary className="cursor-pointer font-medium text-mountie-blue hover:underline w-fit">
+          How it&apos;s worked out
+        </summary>
+        <p className="mt-1 max-w-prose">{GPA_HOW}</p>
+      </details>
     </section>
   );
 }

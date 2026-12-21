@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, within } from '@testing-library/react';
 import type { Child } from '@/lib/accounts/children';
 import type { ChildGrades } from '@/lib/accounts/grades';
-import { GPA_NOTE } from '@/lib/grades/grade-math';
+import { GPA_HOW, GPA_NOTE } from '@/lib/grades/grade-math';
 
 const { activeChild, childPlan, childGrades } = vi.hoisted(() => ({
   activeChild: { current: {} as Record<string, unknown> },
@@ -87,6 +87,14 @@ describe('GradesPage', () => {
     signedIn(child(2029));
     render(<GradesPage />);
     expect(screen.getByText(GPA_NOTE)).toBeTruthy();
+  });
+
+  it("the GPA card says how it's worked out", () => {
+    signedIn(child(2029));
+    render(<GradesPage />);
+    const card = screen.getByRole('region', { name: 'GPA' });
+    expect(within(card).getByText("How it's worked out")).toBeTruthy();
+    expect(within(card).getByText(GPA_HOW)).toBeTruthy();
   });
 
   it('no grades: both GPAs say "No grades yet"', () => {

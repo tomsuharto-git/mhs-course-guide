@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GPA_HOW,
   GPA_NOTE,
   PERIODS,
   finalGrade,
@@ -48,6 +49,27 @@ describe('letterFor', () => {
   });
 });
 
+describe('letterFor at each cutoff', () => {
+  it('exactly on a cutoff is that letter; just below is the next one down', () => {
+    expect(letterFor(90)).toBe('A');
+    expect(letterFor(89.99)).toBe('B');
+    expect(letterFor(80)).toBe('B');
+    expect(letterFor(79.99)).toBe('C');
+    expect(letterFor(70)).toBe('C');
+    expect(letterFor(69.99)).toBe('D');
+    expect(letterFor(60)).toBe('D');
+    expect(letterFor(59.99)).toBe('F');
+    expect(letterFor(0)).toBe('F');
+  });
+});
+
+describe('roundHalfUp with numbers JavaScript writes in exponent form', () => {
+  it('still rounds', () => {
+    expect(roundHalfUp(1e-7, 2)).toBe(0);
+    expect(roundHalfUp(1e21)).toBe(1e21);
+  });
+});
+
 describe('periodsForTerm', () => {
   it('returns allowed periods', () => {
     expect(PERIODS).toEqual(['MP1', 'MP2', 'MP3', 'MP4']);
@@ -91,6 +113,11 @@ describe('finalGrade', () => {
   it('returns null with no allowed grades', () => {
     expect(finalGrade({ grades: {}, term: 'full-year', quarterPeriod: null, finalOverride: null })).toBeNull();
   });
+  it('rounds each period before averaging: 89.5 and 89.4 become 90 and 89, then 89.5 rounds up to 90', () => {
+    expect(
+      finalGrade({ grades: { MP1: 89.5, MP2: 89.4 }, term: 'full-year', quarterPeriod: null, finalOverride: null }),
+    ).toEqual({ percent: 90, letter: 'A', fromGenesis: false });
+  });
   it('override wins', () => {
     expect(finalGrade({ grades: {}, term: 'full-year', quarterPeriod: null, finalOverride: 91 })).toEqual({
       percent: 91,
@@ -113,6 +140,13 @@ describe('gpaLevel and qualityPoints', () => {
     expect(qualityPoints('A', 'hh')).toBe(5);
     expect(qualityPoints('B', 'h')).toBe(3.5);
     expect(qualityPoints('F', 'a')).toBe(0);
+  });
+  it('a D is worth 2 in AP and High Honors, 1.5 in Honors, 1 in Academic and Resource', () => {
+    expect(qualityPoints('D', gpaLevel('ap', null))).toBe(2);
+    expect(qualityPoints('D', gpaLevel('high-honors', null))).toBe(2);
+    expect(qualityPoints('D', gpaLevel('honors', null))).toBe(1.5);
+    expect(qualityPoints('D', gpaLevel('academic', null))).toBe(1);
+    expect(qualityPoints('D', gpaLevel('resource', null))).toBe(1);
   });
 });
 
@@ -151,5 +185,18 @@ describe('formatGpa', () => {
     expect(formatGpa(null)).toBe('No grades yet');
     expect(formatGpa({ gpa: 3.875 })).toBe('3.88');
     expect(GPA_NOTE).toMatch(/^Estimate\./);
+  });
+});
+
+describe('GPA_HOW', () => {
+  it('says how the GPA is worked out, from the same cutoffs and weights the maths uses', () => {
+    expect(GPA_HOW).toBe(
+      "Each course's final grade is the average of its marking-period grades, each rounded to a whole number first. " +
+        'A is 90 and up; the B (80), C (70) and D (60) cutoffs are our assumption. ' +
+        'Each course counts by its credits and its level: an A is worth 5 in AP and High Honors, 4.5 in Honors and 4 in Academic. ' +
+        'Resource courses are counted as Academic, also an assumption. ' +
+        'Courses switched off under Counts toward GPA are left out. ' +
+        'A final grade typed from Genesis replaces the calculated one.',
+    );
   });
 });

@@ -22,9 +22,13 @@ export const LETTER_CUTOFFS: readonly { letter: Exclude<Letter, 'F'>; min: numbe
  * round down.
  */
 export function roundHalfUp(n: number, decimals = 0): number {
+  // Already in exponent form (1e-7, 1e21), or not finite: the string shift would give NaN.
+  if (!Number.isFinite(n) || /e/i.test(String(n))) return Math.round(n * 10 ** decimals) / 10 ** decimals;
   return Number(`${Math.round(Number(`${n}e${decimals}`))}e-${decimals}`);
 }
 
+// TODO(refactor): NaN or Infinity gives a silent F. Inputs are checked before they get here
+// (parsePercent, asNumber in accounts/grades.ts), so nothing does today.
 export function letterFor(percent: number): Letter {
   for (const { letter, min } of LETTER_CUTOFFS) {
     if (percent >= min) return letter;
@@ -136,3 +140,19 @@ export function formatGpa(g: { gpa: number } | null): string {
 }
 
 export const GPA_NOTE = 'Estimate. MHS calculates the official GPA at the end of 11th and 12th grade.';
+
+const cutoff = (letter: Exclude<Letter, 'F'>) => LETTER_CUTOFFS.find((c) => c.letter === letter)!.min;
+const pointsForA = (level: GpaLevel) => qualityPoints('A', level);
+
+/**
+ * How the GPA on the Grades page is worked out, in words. Built from the cutoffs and the GPA
+ * table above, so it can't drift from the maths. Names each assumption.
+ */
+export const GPA_HOW =
+  "Each course's final grade is the average of its marking-period grades, each rounded to a whole number first. " +
+  `A is ${cutoff('A')} and up; the B (${cutoff('B')}), C (${cutoff('C')}) and D (${cutoff('D')}) cutoffs are our assumption. ` +
+  `Each course counts by its credits and its level: an A is worth ${pointsForA('hh')} in AP and High Honors, ` +
+  `${pointsForA('h')} in Honors and ${pointsForA('a')} in Academic. ` +
+  'Resource courses are counted as Academic, also an assumption. ' +
+  'Courses switched off under Counts toward GPA are left out. ' +
+  'A final grade typed from Genesis replaces the calculated one.';

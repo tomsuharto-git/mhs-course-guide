@@ -128,14 +128,14 @@ describe('CourseGradeRow', () => {
     const { setGrading } = setup();
     const more = screen.getByRole('button', { name: /More/ });
     fireEvent.click(more);
-    const box = screen.getByRole('textbox', { name: 'Type the final grade from Genesis' });
+    const box = screen.getByRole('textbox', { name: 'Final grade from Genesis for Spanish II' });
     fireEvent.change(box, { target: { value: '150' } });
     fireEvent.blur(box);
     fireEvent.click(more);
-    expect(screen.queryByRole('textbox', { name: 'Type the final grade from Genesis' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Final grade from Genesis for Spanish II' })).toBeNull();
     expect(screen.getByText(PERCENT_ERROR)).toBeTruthy();
     fireEvent.click(more);
-    expect((screen.getByRole('textbox', { name: 'Type the final grade from Genesis' }) as HTMLInputElement).value).toBe('150');
+    expect((screen.getByRole('textbox', { name: 'Final grade from Genesis for Spanish II' }) as HTMLInputElement).value).toBe('150');
     expect(setGrading).not.toHaveBeenCalled();
   });
 
@@ -152,6 +152,17 @@ describe('CourseGradeRow', () => {
     expect(screen.getByText('—')).toBeTruthy();
   });
 
+  it('the switches and the Genesis box name their course, and keep their visible words', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: /More/ }));
+    expect(screen.getByText('Counts toward GPA')).toBeTruthy();
+    expect(screen.getByText('Mark finished')).toBeTruthy();
+    expect(screen.getByText('Type the final grade from Genesis')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Counts toward GPA: Spanish II' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Mark finished: Spanish II' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Final grade from Genesis for Spanish II' })).toBeTruthy();
+  });
+
   it('a typed-in final shows "from Genesis"', () => {
     setup({ grades: { MP3: 70 }, grading: { finalOverride: 90.2 } });
     expect(screen.getByText('90.2 A')).toBeTruthy();
@@ -160,14 +171,14 @@ describe('CourseGradeRow', () => {
 
   it('the GPA switch sets counts toward GPA', () => {
     const { setGrading } = setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Counts toward GPA' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Counts toward GPA: Spanish II' }));
     expect(setGrading).toHaveBeenCalledWith('e1', { countsInGpa: false });
   });
 
   it('More: final override (validated, empty clears) and Mark finished', () => {
     const { setGrading } = setup({ grading: { finalOverride: 85 } });
     fireEvent.click(screen.getByRole('button', { name: /More/ }));
-    const box = screen.getByRole('textbox', { name: 'Type the final grade from Genesis' });
+    const box = screen.getByRole('textbox', { name: 'Final grade from Genesis for Spanish II' });
     fireEvent.change(box, { target: { value: 'abc' } });
     fireEvent.blur(box);
     expect(setGrading).not.toHaveBeenCalled();
@@ -175,13 +186,13 @@ describe('CourseGradeRow', () => {
     fireEvent.change(box, { target: { value: '' } });
     fireEvent.blur(box);
     expect(setGrading).toHaveBeenCalledWith('e1', { finalOverride: null });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark finished' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark finished: Spanish II' }));
     expect(setGrading).toHaveBeenCalledWith('e1', { finished: true });
   });
 
   it('a Completed year has no Mark finished', () => {
     setup({ inProgress: false });
     fireEvent.click(screen.getByRole('button', { name: /More/ }));
-    expect(screen.queryByRole('checkbox', { name: 'Mark finished' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Mark finished: Spanish II' })).toBeNull();
   });
 });

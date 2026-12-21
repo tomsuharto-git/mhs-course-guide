@@ -155,6 +155,7 @@ export function CourseGradeRow({
           <input
             type="checkbox"
             checked={grading.countsInGpa}
+            aria-label={`Counts toward GPA: ${course.name}`}
             disabled={disabled}
             onChange={(e) => setGrading(course.id, { countsInGpa: e.target.checked })}
             className="accent-mountie-blue"
@@ -181,7 +182,7 @@ export function CourseGradeRow({
         <label className="flex items-center gap-2">
           <span>Type the final grade from Genesis</span>
           <PercentBox
-            label="Type the final grade from Genesis"
+            label={`Final grade from Genesis for ${course.name}`}
             placeholder="—"
             value={grading.finalOverride}
             disabled={disabled}
@@ -194,6 +195,7 @@ export function CourseGradeRow({
             <input
               type="checkbox"
               checked={grading.finished}
+              aria-label={`Mark finished: ${course.name}`}
               disabled={disabled}
               onChange={(e) => setGrading(course.id, { finished: e.target.checked })}
               className="accent-mountie-blue"
@@ -201,6 +203,7 @@ export function CourseGradeRow({
             Mark finished
           </label>
         )}
+        {/* TODO(ui): "Last changed" counts grade rows only, not changes to the switches or the Genesis final. */}
         {/* TODO(auth): show who made the change ("by Mom") once Plan 5 gives members display names. */}
         {lastChanged && <span>Last changed {relativeTime(lastChanged, new Date())}</span>}
       </div>
@@ -236,6 +239,8 @@ function PercentBox({
     setBad(false);
   }
   useEffect(() => onInvalid(bad), [bad, onInvalid]);
+  // TODO(ui): text typed but not yet committed (no blur or Enter) isn't counted as unsaved,
+  // so the leave-page prompt doesn't cover it.
 
   const commit = () => {
     const parsed = parsePercent(text);
