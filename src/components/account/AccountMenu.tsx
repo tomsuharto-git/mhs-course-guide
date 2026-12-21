@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { anyUnsaved, resetChildPlanSyncs, useAnyUnsaved } from "@/lib/journey/use-child-plan";
 import { resetChildGradesSyncs } from "@/lib/grades/use-child-grades";
 import { forgetAllPartialImports } from "@/lib/accounts/import-plan";
+import { getMembership, type Role } from "@/lib/accounts/family";
 import { ChildSwitcher } from "./ChildSwitcher";
 import { GoogleSignIn } from "./GoogleSignIn";
 
@@ -23,6 +24,24 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
   const [signOutFailed, setSignOutFailed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const unsaved = useAnyUnsaved();
+  const userId = session?.user.id ?? null;
+  // The signed-in user's role, for the first link's label. Fetched only when signed in, so
+  // a signed-out page makes no Supabase call. A failed load reads as a parent's label.
+  const [role, setRole] = useState<{ userId: string; role: Role } | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    getMembership().then(
+      (m) => {
+        if (active) setRole({ userId, role: m.role });
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  const isStudent = role?.userId === userId && role?.role === "student";
 
   // Leaving the site (or reloading) with a child's plan edits still unsaved asks first.
   // Lives here because the header is on every page, and child saves carry on across pages.
@@ -153,7 +172,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
               onClick={() => setOpen(false)}
               className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
             >
-              Your family
+              {isStudent ? "Your profile" : "Your family"}
             </Link>
             <Link
               href="/grades"

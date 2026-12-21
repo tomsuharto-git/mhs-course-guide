@@ -27,6 +27,13 @@ export type JoinResult = { familyId: string; role: Role; childId: string | null;
 /** sessionStorage key the invite page parks the token under while the visitor signs in. */
 export const INVITE_TOKEN_KEY = 'mhs-invite-token';
 
+/** sessionStorage key for a message the invite page leaves for /account to show once. */
+export const JOIN_NOTICE_KEY = 'mhs-join-notice';
+
+// A full page load after joining or leaving, so per-child plan and grade caches start clean.
+// An object so tests can replace it (jsdom's location can't be spied on).
+export const nav = { go: (url: string) => location.assign(url) };
+
 const BUCKET = 'child-photos';
 
 /** The token rides in the fragment so it never reaches a server log or a Referer header. */

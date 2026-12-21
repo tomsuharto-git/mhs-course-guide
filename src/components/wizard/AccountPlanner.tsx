@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { showNewChild, useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
+import { useMembership } from '@/lib/accounts/use-membership';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
 import { metaKey } from '@/lib/accounts/enrollments';
 import { gradedEnrollmentIds } from '@/lib/accounts/grades';
@@ -46,31 +47,53 @@ export default function AccountPlanner() {
     );
   }
 
+  return <SignedInPlanner key={userId} userId={userId} kids={children} active={active} refresh={refresh} />;
+}
+
+// Keyed by user, so a sign-in in the same tab loads that user's role afresh.
+function SignedInPlanner({
+  userId,
+  kids,
+  active,
+  refresh,
+}: {
+  userId: string;
+  kids: Child[];
+  active: Child | null;
+  refresh: () => Promise<void>;
+}) {
+  // Only a parent may add children: a linked student gets none of the new-child paths.
+  // Nothing shows until the role is known (or if it fails to load).
+  const { membership } = useMembership();
+  const isParent = membership?.role === 'parent';
+
   // Both only ever create a new child; neither touches an existing child's plan.
-  const offer = (
+  const offer = isParent ? (
     <DevicePlanOffer
       userId={userId}
-      childCount={children.length}
+      childCount={kids.length}
       onCreated={(child) => showNewChild(child.id)}
       onClosed={() => void refresh()}
     />
-  );
-  const saveSharedAsChild: SaveSharedAsChild = (plan, { onDone, onCancel }) => (
-    <NewChildFromPlan
-      userId={userId}
-      plan={plan}
-      title="Save as a new child"
-      onCreated={async (child) => {
-        onDone();
-        await showNewChild(child.id);
-      }}
-      onCancel={() => {
-        onCancel();
-        // A child may exist whose courses didn't save: show it in the switcher.
-        void refresh();
-      }}
-    />
-  );
+  ) : null;
+  const saveSharedAsChild: SaveSharedAsChild | undefined = isParent
+    ? (plan, { onDone, onCancel }) => (
+        <NewChildFromPlan
+          userId={userId}
+          plan={plan}
+          title="Save as a new child"
+          onCreated={async (child) => {
+            onDone();
+            await showNewChild(child.id);
+          }}
+          onCancel={() => {
+            onCancel();
+            // A child may exist whose courses didn't save: show it in the switcher.
+            void refresh();
+          }}
+        />
+      )
+    : undefined;
 
   // The offer comes first in both trees so it stays mounted when the active child changes.
   // TODO(ui): hide the device offer while a share link is on screen (two "new child" paths at once).
@@ -78,7 +101,7 @@ export default function AccountPlanner() {
     return (
       <>
         {offer}
-        <DevicePlanner banner={<AddChildBar />} saveSharedAsChild={saveSharedAsChild} />
+        <DevicePlanner banner={isParent ? <AddChildBar /> : undefined} saveSharedAsChild={saveSharedAsChild} />
       </>
     );
   }
@@ -138,7 +161,7 @@ function useGradedSet(childId: string): { graded: Set<string> | null; reloadGrad
   return { graded, reloadGraded };
 }
 
-function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAsChild: SaveSharedAsChild }) {
+function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAsChild?: SaveSharedAsChild }) {
   const classOf = child.class_of;
   const completedYear = useCallback(
     (grade: number) => yearState(grade, classOf, new Date()) === 'completed',

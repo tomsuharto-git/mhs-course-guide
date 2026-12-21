@@ -9,9 +9,11 @@ type Props = {
   today: Date;
   onEdit: () => void;
   onDeleted: (id: string) => void;
+  /** False for a linked student: no Edit and no Delete (the database refuses both anyway). */
+  canEdit?: boolean;
 };
 
-export function ChildCard({ child, today, onEdit, onDeleted }: Props) {
+export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: Props) {
   // `resigned`: this URL is already a second signing, so another load failure means
   // the photo really can't be shown and the initial takes its place.
   const [photo, setPhoto] = useState<{ key: string; url: string | null; resigned?: boolean } | null>(null);
@@ -90,7 +92,7 @@ export function ChildCard({ child, today, onEdit, onDeleted }: Props) {
           <p className="font-semibold text-text truncate">{child.display_name}</p>
           <p className="text-sm text-text-muted">{gradeLabel(child.class_of, today)}</p>
         </div>
-        {!confirming && (
+        {canEdit && !confirming && (
           <div className="flex gap-1 shrink-0">
             <button
               type="button"

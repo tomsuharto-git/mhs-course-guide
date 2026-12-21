@@ -7,18 +7,16 @@ import {
   acceptInvite,
   familyErrorMessage,
   INVITE_TOKEN_KEY,
+  JOIN_NOTICE_KEY,
+  nav,
   previewInvite,
   type InvitePreview,
 } from "@/lib/accounts/family";
 import { createClient } from "@/lib/supabase/client";
 import { GoogleSignIn } from "./GoogleSignIn";
 
-/** Task 4 reads this on /account, shows it once and clears it. */
-export const JOIN_NOTICE_KEY = "mhs-join-notice";
-
-// A full page load after joining, so per-child plan and grade caches start clean.
-// An object so tests can replace it (jsdom's location can't be spied on).
-export const nav = { go: (url: string) => location.assign(url) };
+// Re-exported so tests can replace nav.go (the same object FamilyPage uses).
+export { nav };
 
 const REFUSED_FINAL = ["expired", "used", "revoked", "invalid"];
 

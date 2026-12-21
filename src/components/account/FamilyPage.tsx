@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { refreshActiveChildren } from "@/lib/accounts/active-child";
 import { childErrorMessage, listChildren, type Child } from "@/lib/accounts/children";
+import { familyErrorMessage, JOIN_NOTICE_KEY, leaveFamily, nav } from "@/lib/accounts/family";
+import { useMembership } from "@/lib/accounts/use-membership";
 import { createClient } from "@/lib/supabase/client";
 import { forgetChildPlan } from "@/lib/journey/use-child-plan";
 import { forgetChildGrades } from "@/lib/grades/use-child-grades";
 import { ChildCard } from "./ChildCard";
 import { ChildForm } from "./ChildForm";
+import { Confirm, FamilyMembers } from "./FamilyMembers";
 import { GoogleSignIn } from "./GoogleSignIn";
 
 const MAX_CHILDREN = 6;
@@ -84,6 +87,18 @@ function Family({ userId }: { userId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>({ kind: "none" });
   const [notice, setNotice] = useState<string | null>(null);
+  const { membership, loading: roleLoading, error: roleError, reload: reloadRole } = useMembership();
+  const isParent = membership?.role === "parent";
+  const isStudent = membership?.role === "student";
+
+  // A message the invite page left (photos that couldn't move): show it once.
+  useEffect(() => {
+    const message = sessionStorage.getItem(JOIN_NOTICE_KEY);
+    if (!message) return;
+    sessionStorage.removeItem(JOIN_NOTICE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from session storage on mount
+    setNotice(message);
+  }, []);
 
   const load = useCallback(() => {
     let active = true;
@@ -129,12 +144,11 @@ function Family({ userId }: { userId: string }) {
   };
 
   const count = children?.length ?? 0;
-  // TODO(auth): linked students (Plan 5) see parent controls on /account; hide edit/delete/add for students
 
   return (
     <>
       <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
-        Your family
+        {isStudent ? "Your profile" : "Your family"}
       </h1>
 
       {notice && (
@@ -143,18 +157,21 @@ function Family({ userId }: { userId: string }) {
         </p>
       )}
 
-      {loadError ? (
+      {loadError || roleError ? (
         <div className="mt-6" role="alert">
-          <p className="text-sm text-red-700">{loadError}</p>
+          <p className="text-sm text-red-700">{loadError ?? "Couldn't load your family. Check your connection."}</p>
           <button
             type="button"
-            onClick={() => load()}
+            onClick={() => {
+              if (loadError) load();
+              if (roleError) void reloadRole();
+            }}
             className="mt-2 px-3 py-1.5 rounded-lg border border-border text-sm font-medium hover:bg-warm-gray"
           >
             Try again
           </button>
         </div>
-      ) : children === null ? (
+      ) : children === null || roleLoading || !membership ? (
         <p className="mt-6 text-text-muted" aria-live="polite">
           Loading…
         </p>
@@ -177,6 +194,7 @@ function Family({ userId }: { userId: string }) {
                     key={child.id}
                     child={child}
                     today={today}
+                    canEdit={isParent}
                     onEdit={() => {
                       setNotice(null);
                       setEditing({ kind: "edit", id: child.id });
@@ -188,31 +206,82 @@ function Family({ userId }: { userId: string }) {
             </ul>
           )}
 
-          <div className="mt-6">
-            {editing.kind === "add" ? (
-              <ChildForm
-                today={today}
-                first={count === 0}
-                onSaved={onSaved}
-                onCancel={() => setEditing({ kind: "none" })}
-              />
-            ) : (
-              count < MAX_CHILDREN && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotice(null);
-                    setEditing({ kind: "add" });
-                  }}
-                  className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
-                >
-                  Add a child
-                </button>
-              )
-            )}
-          </div>
+          {isParent && (
+            <div className="mt-6">
+              {editing.kind === "add" ? (
+                <ChildForm
+                  today={today}
+                  first={count === 0}
+                  onSaved={onSaved}
+                  onCancel={() => setEditing({ kind: "none" })}
+                />
+              ) : (
+                count < MAX_CHILDREN && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setEditing({ kind: "add" });
+                    }}
+                    className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+                  >
+                    Add a child
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
+          {isParent && <FamilyMembers membership={membership} kids={children} />}
+          {isStudent && <UnlinkLogin childName={children[0]?.display_name ?? null} />}
         </>
       )}
     </>
+  );
+}
+
+function UnlinkLogin({ childName }: { childName: string | null }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const unlink = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await leaveFamily();
+      nav.go("/account");
+    } catch (err) {
+      setError(familyErrorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-10">
+      {confirming ? (
+        <Confirm
+          id="unlink-login"
+          text={`Unlink your login from ${childName ?? "this child"}'s profile? You'll lose access to it. The profile and its data stay with your family.`}
+          action="Unlink"
+          busyAction="Unlinking…"
+          busy={busy}
+          error={error}
+          onConfirm={unlink}
+          onCancel={() => {
+            setConfirming(false);
+            setError(null);
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          className="px-3 py-1.5 rounded-lg border border-border text-sm font-medium text-text hover:bg-warm-gray"
+        >
+          Unlink my login
+        </button>
+      )}
+    </div>
   );
 }

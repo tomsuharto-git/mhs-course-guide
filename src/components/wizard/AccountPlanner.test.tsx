@@ -50,6 +50,15 @@ vi.mock('@/lib/accounts/children', () => ({
   childErrorMessage: () => 'Something went wrong. Try again.',
 }));
 
+const membershipState = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+vi.mock('@/lib/accounts/use-membership', () => ({ useMembership: () => membershipState.current }));
+function asRole(role: 'parent' | 'student' | null, loading = false) {
+  membershipState.current = {
+    membership: role ? { userId: 'u1', familyId: 'f1', role, childId: role === 'student' ? 'c1' : null } : null,
+    loading, error: false, reload: vi.fn(async () => {}),
+  };
+}
+
 import AccountPlanner from './AccountPlanner';
 import { COMPLETED_NOTE, CONFIRMED_NOTE, GRADED_NOTE } from '@/components/shared/ConfirmedNote';
 import { GRADED_REMOVE_QUESTION } from '@/components/journey/CourseSlot';
@@ -112,6 +121,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage());
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   history.replaceState(null, '', '/planner');
+  asRole('parent');
   childPlanWith();
   showNewChild.mockClear();
   createChildFromPlan.mockReset();
@@ -744,5 +754,31 @@ describe('Bringing a plan in as a new child', () => {
     expect(showNewChild).toHaveBeenCalledWith('c2');
     expect(screen.queryByText(/You're viewing a shared plan/)).toBeNull();
     expect(localStorage.getItem('mhs-journey-plan')).toBeNull();
+  });
+
+  it('the planner shows no new-child offers to a student', () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    asRole('student');
+    signedIn([sam]);
+    render(<AccountPlanner />);
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+    cleanup();
+    history.replaceState(null, '', '/planner#s=geom-h|||');
+    render(<AccountPlanner />);
+    expect(screen.getByRole('button', { name: 'Save to this device' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save as a new child' })).toBeNull();
+    cleanup();
+    signedIn([]);
+    render(<AccountPlanner />);
+    expect(screen.queryByText(/Add a child/)).toBeNull();
+  });
+
+  it('while the role is loading, no new-child offers show', () => {
+    localStorage.setItem('mhs-journey-plan', stored);
+    asRole(null, true);
+    signedIn([]);
+    render(<AccountPlanner />);
+    expect(screen.queryByText('Add the plan on this device as a child?')).toBeNull();
+    expect(screen.queryByText(/Add a child/)).toBeNull();
   });
 });

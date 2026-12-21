@@ -17,10 +17,12 @@ vi.mock('@/lib/journey/use-child-plan', () => sync);
 const { grades } = vi.hoisted(() => ({ grades: { resetChildGradesSyncs: vi.fn() } }));
 vi.mock('@/lib/grades/use-child-grades', () => grades);
 vi.mock('./ChildSwitcher', () => ({ ChildSwitcher: () => null }));
+const { getMembership } = vi.hoisted(() => ({ getMembership: vi.fn() }));
+vi.mock('@/lib/accounts/family', () => ({ getMembership }));
 
 import AccountMenu from './AccountMenu';
 
-const session = { user: { email: 'parent@example.com', user_metadata: { full_name: 'Pat Parent' } } };
+const session = { user: { id: 'u1', email: 'parent@example.com', user_metadata: { full_name: 'Pat Parent' } } };
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -28,6 +30,7 @@ beforeEach(() => {
   sync.anyUnsaved.mockReturnValue(false);
   sync.useAnyUnsaved.mockReturnValue(false);
   auth.getSession.mockResolvedValue({ data: { session } });
+  getMembership.mockResolvedValue({ userId: 'u1', familyId: 'f1', role: 'parent', childId: null });
 });
 
 async function openMenu() {
@@ -40,6 +43,19 @@ describe('AccountMenu sign-out', () => {
     await openMenu();
     expect(screen.getByRole('link', { name: 'Your family' }).getAttribute('href')).toBe('/account');
     expect(screen.getByRole('link', { name: 'Grades' }).getAttribute('href')).toBe('/grades');
+  });
+
+  it("a student's menu says Your profile", async () => {
+    getMembership.mockResolvedValue({ userId: 'u1', familyId: 'f1', role: 'student', childId: 'c1' });
+    await openMenu();
+    expect(screen.getByRole('link', { name: 'Your profile' }).getAttribute('href')).toBe('/account');
+    expect(screen.queryByRole('link', { name: 'Your family' })).toBeNull();
+  });
+
+  it('signed out, it never asks for a role', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: null } });
+    await act(async () => { render(<AccountMenu />); });
+    expect(getMembership).not.toHaveBeenCalled();
   });
 
   it('signs out of this browser only and closes the menu', async () => {

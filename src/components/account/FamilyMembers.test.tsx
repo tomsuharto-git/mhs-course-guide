@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, act, fireEvent, within } from '@testing-library/react';
+
+const fam = vi.hoisted(() => ({
+  listMembers: vi.fn(),
+  listOpenInvites: vi.fn(),
+  createInvite: vi.fn(),
+  revokeInvite: vi.fn(async (id: string) => { void id; }),
+  removeStudent: vi.fn(async (id: string) => { void id; }),
+  leaveFamily: vi.fn(async () => {}),
+}));
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
+vi.mock('@/lib/accounts/family', async (orig) => ({
+  ...(await orig<typeof import('@/lib/accounts/family')>()),
+  ...fam,
+}));
+
+import { FamilyMembers } from './FamilyMembers';
+import { nav, type Member, type Membership, type OpenInvite } from '@/lib/accounts/family';
+import type { Child } from '@/lib/accounts/children';
+
+const me: Membership = { userId: 'u1', familyId: 'f1', role: 'parent', childId: null };
+const kids = [
+  { id: 'c1', family_id: 'f1', display_name: 'Sam', class_of: 2029, photo_path: null, created_at: '', updated_at: '' },
+  { id: 'c2', family_id: 'f1', display_name: 'Alex', class_of: 2031, photo_path: null, created_at: '', updated_at: '' },
+] as Child[];
+
+const pat: Member = { userId: 'u1', role: 'parent', childId: null, name: 'Pat Parent', email: 'pat@example.com', joinedAt: '2026-12-01' };
+const lee: Member = { userId: 'u2', role: 'parent', childId: null, name: null, email: 'lee@example.com', joinedAt: '2026-12-02' };
+const sam: Member = { userId: 'u3', role: 'student', childId: 'c1', name: 'Sam S', email: 'sam@example.com', joinedAt: '2026-12-03' };
+
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  fam.listMembers.mockResolvedValue([pat, sam]);
+  fam.listOpenInvites.mockResolvedValue([]);
+  nav.go = vi.fn();
+});
+
+async function renderMembers() {
+  await act(async () => { render(<FamilyMembers membership={me} kids={kids} />); });
+}
+
+function row(text: string | RegExp): HTMLElement {
+  return screen.getByText(text).closest('li') as HTMLElement;
+}
+
+describe('FamilyMembers', () => {
+  it('lists members with role, child and (you)', async () => {
+    fam.listMembers.mockResolvedValue([pat, lee, sam]);
+    await renderMembers();
+    expect(screen.getByRole('heading', { name: 'Family members' })).toBeTruthy();
+    const patRow = row('Pat Parent');
+    expect(within(patRow).getByText('pat@example.com')).toBeTruthy();
+    expect(within(patRow).getByText(/\(you\)/)).toBeTruthy();
+    expect(within(patRow).getByText('Parent')).toBeTruthy();
+    // No name: the email stands in, once.
+    const leeRow = row('lee@example.com');
+    expect(within(leeRow).getAllByText('lee@example.com')).toHaveLength(1);
+    expect(within(leeRow).queryByText(/\(you\)/)).toBeNull();
+    expect(within(row('Sam S')).getByText('Student · Sam')).toBeTruthy();
+  });
+
+  it('Remove appears only on student rows and asks first', async () => {
+    fam.listMembers.mockResolvedValue([pat, lee, sam]);
+    await renderMembers();
+    expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Sam S' }));
+    expect(screen.getByText("Remove Sam S? They lose access to Sam's profile. The profile and its data stay.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(fam.removeStudent).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Sam S' }));
+    fam.listMembers.mockResolvedValue([pat, lee]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove' })); });
+    expect(fam.removeStudent).toHaveBeenCalledWith('u3');
+    expect(screen.queryByText('Sam S')).toBeNull();
+    expect(nav.go).not.toHaveBeenCalled();
+  });
+
+  it('Invite a parent shows a copyable fragment link once', async () => {
+    const url = 'http://localhost/invite#abc123';
+    fam.createInvite.mockResolvedValue({ url, expiresAt: '2026-12-28T12:00:00Z' });
+    const writeText = vi.fn(async (text: string) => { void text; });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await renderMembers();
+    fam.listOpenInvites.mockResolvedValue([
+      { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+    ] satisfies OpenInvite[]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    expect(fam.createInvite).toHaveBeenCalledWith('parent');
+    const field = screen.getByLabelText('Invite link') as HTMLInputElement;
+    expect(field.value).toBe(url);
+    expect(field.readOnly).toBe(true);
+    expect(
+      screen.getByText(
+        "Send this link to the person you're inviting. It works once and expires in 7 days. You won't see it again here; if it's lost, cancel it and make a new one.",
+      ),
+    ).toBeTruthy();
+    // The new invite shows in the open list.
+    expect(screen.getByText('Parent invite')).toBeTruthy();
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy link' })); });
+      expect(writeText).toHaveBeenCalledWith(url);
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy();
+      await act(async () => { vi.advanceTimersByTime(2000); });
+      expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failed copy selects the link and keeps saying Copy link', async () => {
+    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(async () => { throw new Error('denied'); }) },
+      configurable: true,
+    });
+    await renderMembers();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    const field = screen.getByLabelText('Invite link') as HTMLInputElement;
+    const select = vi.spyOn(field, 'select');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy link' })); });
+    expect(select).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+  });
+
+  it('Link a student login sends the chosen child', async () => {
+    fam.createInvite.mockResolvedValue({ url: 'http://localhost/invite#t', expiresAt: '2026-12-28T12:00:00Z' });
+    await renderMembers();
+    fireEvent.change(screen.getByLabelText("Student's profile"), { target: { value: 'c2' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link a student login' })); });
+    expect(fam.createInvite).toHaveBeenCalledWith('student', 'c2');
+  });
+
+  it('a refused invite says why', async () => {
+    fam.createInvite.mockRejectedValue({ message: 'A family can have at most 10 open invites.', code: 'P0001' });
+    await renderMembers();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Invite a parent' })); });
+    expect(screen.getByRole('alert').textContent).toBe('A family can have at most 10 open invites.');
+    expect(screen.queryByLabelText('Invite link')).toBeNull();
+  });
+
+  it('Cancel invite revokes and reloads the list', async () => {
+    fam.listOpenInvites.mockResolvedValue([
+      { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+      { id: 'i2', role: 'student', childId: 'c1', createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+    ] satisfies OpenInvite[]);
+    await renderMembers();
+    expect(screen.getByRole('heading', { name: 'Open invites' })).toBeTruthy();
+    expect(within(row('Parent invite')).getByText('expires Dec 28')).toBeTruthy();
+    const studentRow = row('Student invite · Sam');
+    fam.listOpenInvites.mockResolvedValue([
+      { id: 'i1', role: 'parent', childId: null, createdAt: '2026-12-21T12:00:00Z', expiresAt: '2026-12-28T12:00:00Z' },
+    ]);
+    await act(async () => {
+      fireEvent.click(within(studentRow).getByRole('button', { name: 'Cancel invite' }));
+    });
+    expect(fam.revokeInvite).toHaveBeenCalledWith('i2');
+    expect(screen.queryByText('Student invite · Sam')).toBeNull();
+    expect(screen.getByText('Parent invite')).toBeTruthy();
+  });
+
+  it('hides Open invites when there are none', async () => {
+    await renderMembers();
+    expect(screen.queryByRole('heading', { name: 'Open invites' })).toBeNull();
+  });
+
+  it('Leave this family appears only with two or more parents', async () => {
+    await renderMembers();
+    expect(screen.queryByRole('button', { name: 'Leave this family' })).toBeNull();
+    cleanup();
+
+    fam.listMembers.mockResolvedValue([pat, lee, sam]);
+    await renderMembers();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave this family' }));
+    expect(
+      screen.getByText("Leave this family? You'll lose access to these children. They stay with the family."),
+    ).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Leave' })); });
+    expect(fam.leaveFamily).toHaveBeenCalledTimes(1);
+    expect(nav.go).toHaveBeenCalledWith('/account');
+  });
+
+  it('a refused leave says why and stays', async () => {
+    fam.listMembers.mockResolvedValue([pat, lee]);
+    fam.leaveFamily.mockRejectedValueOnce({ message: 'You are the only parent in this family.', code: 'P0001' });
+    await renderMembers();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave this family' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Leave' })); });
+    expect(screen.getByRole('alert').textContent).toBe('You are the only parent in this family.');
+    expect(nav.go).not.toHaveBeenCalled();
+  });
+});
