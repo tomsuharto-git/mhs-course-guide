@@ -24,9 +24,30 @@ function localEnv(): Record<string, string> {
 const root = path.resolve(__dirname, '../../..');
 const families: string[] = [];
 const work = mkdtempSync(path.join(tmpdir(), 'mhs-backup-test-'));
+const LIBPQ_PATH = `/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
+const scratchDbs: string[] = [];
+
+/** Runs one statement with psql against a local database URL and returns its text output. */
+function psql(url: string, sql: string): string {
+  const r = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-Atqc', sql], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: LIBPQ_PATH, PGSSLMODE: 'prefer' },
+  });
+  if (r.status !== 0) throw new Error(`psql failed: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+/** The same URL pointing at another database on the same local server. */
+function withDb(url: string, db: string): string {
+  const u = new URL(url);
+  u.pathname = `/${db}`;
+  return u.toString();
+}
 
 afterAll(async () => {
   rmSync(work, { recursive: true, force: true });
+  const env = localEnv();
+  for (const db of scratchDbs) psql(env.DB_URL, `drop database if exists ${db} with (force)`);
   await cleanupFamilies(families);
   await cleanupTestUsers();
 });
@@ -93,5 +114,82 @@ describe('backup and restore scripts', () => {
     });
     expect(restore.status).not.toBe(0);
     expect(restore.stderr).toMatch(/refusing: target already has \d+ rows\/objects \(.*enrollments, grades.*\)/);
+  });
+
+  it('a full restore succeeds with a stale grade and keeps its timestamps', async () => {
+    const env = localEnv();
+    const { client } = await createTestUser(uniqueEmail('restore'));
+    const { data: familyId } = await client.rpc('ensure_family');
+    families.push(familyId!);
+    const { data: child } = await client
+      .from('children')
+      .insert({ family_id: familyId!, display_name: 'Kid', class_of: 2029 })
+      .select()
+      .single();
+    const id = randomUUID();
+    const saved = await client.rpc('save_enrollments', {
+      p_child: child!.id,
+      p_removes: [],
+      p_upserts: [{
+        id, grade_level: 9, position: 0, course_id: null, name: 'Robotics', credits: 2.5,
+        level: 'academic', department: 'custom', fulfills: [], term: 'quarter',
+        confirmed: false, level_override: null,
+      }],
+    });
+    expect(saved.error).toBeNull();
+    expect((await client.from('enrollments').update({ quarter_period: 'MP2' }).eq('id', id)).error).toBeNull();
+    const graded = await client.from('grades').insert({ enrollment_id: id, period: 'MP2', percent: 94 });
+    expect(graded.error).toBeNull();
+    // The family then moves the course to MP3: the MP2 grade stays, and no longer fits.
+    expect((await client.from('enrollments').update({ quarter_period: 'MP3' }).eq('id', id)).error).toBeNull();
+
+    const stamp = `select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || ' ' || updated_by || ' ' || percent
+                   from public.grades where enrollment_id = '${id}' and period = 'MP2'`;
+    const before = psql(env.DB_URL, stamp);
+    expect(before).not.toBe('');
+
+    const base = { NODE_ENV: 'test' as const, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', PGSSLMODE: 'prefer' };
+    const root2 = mkdtempSync(path.join(work, 'restore-'));
+    const backup = spawnSync('bash', [path.join(root, 'scripts/backup-supabase.sh')], {
+      encoding: 'utf8',
+      env: {
+        ...base,
+        SUPABASE_DB_URL: env.DB_URL,
+        SUPABASE_URL: env.API_URL,
+        SUPABASE_SERVICE_KEY: env.SERVICE_ROLE_KEY ?? env.SECRET_KEY,
+        BACKUP_ROOT: root2,
+      },
+    });
+    expect(backup.status, backup.stderr).toBe(0);
+    const dir = path.join(root2, readdirSync(root2).find((d) => !d.startsWith('.'))!);
+
+    // A fresh, empty target: a scratch database on the local server with the stack's schema
+    // (auth, storage, public, private) and no rows. Restore refuses a non-empty target, and
+    // other test files are using the stack's own database.
+    const db = `restore_test_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    scratchDbs.push(db);
+    psql(env.DB_URL, `create database ${db}`);
+    const target = withDb(env.DB_URL, db);
+    const schemaFile = path.join(root2, 'schema-all.sql');
+    const pgEnv = { ...process.env, PATH: LIBPQ_PATH, PGSSLMODE: 'prefer' };
+    const dump = spawnSync('pg_dump', [env.DB_URL, '--schema-only', '--no-owner', '--no-privileges', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
+    expect(dump.status, dump.stderr).toBe(0);
+    // Not ON_ERROR_STOP: a few Supabase-internal statements (setting log_min_messages) need a
+    // superuser and fail harmlessly.
+    spawnSync('psql', [target, '-q', '-f', schemaFile], { encoding: 'utf8', env: pgEnv });
+    expect(psql(target, 'select count(*) from public.grades')).toBe('0');
+
+    const restore = spawnSync('bash', [path.join(root, 'scripts/restore-supabase.sh'), dir, '--yes'], {
+      encoding: 'utf8',
+      env: {
+        ...base,
+        TARGET_DB_URL: target,
+        SUPABASE_URL: env.API_URL,
+        SUPABASE_SERVICE_KEY: env.SERVICE_ROLE_KEY ?? env.SECRET_KEY,
+      },
+    });
+    expect(restore.status, restore.stderr).toBe(0);
+    expect(psql(target, stamp)).toBe(before);
+    expect(psql(target, `select quarter_period from public.enrollments where id = '${id}'`)).toBe('MP3');
   });
 });
