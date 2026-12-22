@@ -1,4 +1,6 @@
 import { allCourses } from '@/data/courses';
+import { peYearCourses } from '@/data/courses/pe-years';
+import { CATALOG_LOOKUP, type CourseLookup } from './course-lookup';
 import type { CoursePlan } from './plan-state';
 import type { KeepEntry, PlanChange } from './plan-edits';
 
@@ -112,4 +114,23 @@ export function healthAutofillAdds(plan: CoursePlan, courses: Record<number, str
   return Object.entries(courses)
     .map(([g, courseId]) => ({ grade: Number(g), courseId }))
     .filter(({ grade, courseId }) => open(grade) && !(plan[grade] ?? []).includes(courseId));
+}
+
+/** Whether the grade already has gym: a PE year, a PE activity, or a dance course (which counts as PE). */
+export function hasPhysicalEducation(plan: CoursePlan, grade: number, lookup: CourseLookup = CATALOG_LOOKUP): boolean {
+  return (plan[grade] ?? []).some((id) => {
+    const course = lookup.get(id);
+    return course !== undefined && (course.tags.includes('pe') || course.fulfills.includes('PE'));
+  });
+}
+
+/** A year of PE for each open grade without any. */
+export function peAutofillAdds(
+  plan: CoursePlan,
+  open: GradeOpen = everyGrade,
+  lookup: CourseLookup = CATALOG_LOOKUP,
+): PlanChange[] {
+  return peYearCourses
+    .map((c) => ({ grade: c.grades[0], courseId: c.id }))
+    .filter(({ grade }) => open(grade) && !hasPhysicalEducation(plan, grade, lookup));
 }

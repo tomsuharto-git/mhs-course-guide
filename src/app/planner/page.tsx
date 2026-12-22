@@ -7,8 +7,8 @@ export const metadata = {
 
 export default function PlannerPage() {
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
-      <div className="mb-8">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14 print:p-0">
+      <div className="mb-8 print:hidden">
         <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
           Plan Your Courses
         </h1>

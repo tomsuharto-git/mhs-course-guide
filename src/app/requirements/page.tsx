@@ -45,9 +45,14 @@ export default function RequirementsPage() {
                 key={req.area}
                 className={`border-b border-border last:border-0 row-hover ${i % 2 === 1 ? 'bg-warm-gray/30' : ''}`}
               >
-                <td className="px-4 py-3 font-medium">{req.area}</td>
+                <td className="px-4 py-3 font-medium">
+                  {req.area}
+                  {/* Notes have their own column from sm up. */}
+                  <span className="block sm:hidden mt-0.5 text-xs font-normal text-text-muted">{req.notes}</span>
+                </td>
                 <td className="text-center px-4 py-3 font-mono text-mountie-blue">
                   {req.credits}
+                  {req.perYear && <span className="block text-[11px] font-sans text-text-muted">per year</span>}
                 </td>
                 <td className="px-4 py-3 text-text-muted hidden sm:table-cell">
                   {req.notes}

@@ -8,6 +8,8 @@ import { Department } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
+import { PlannedCoursesNote } from './PlannedCoursesNote';
+import { departmentCourses } from '@/lib/journey/restore-wizard';
 
 interface PathwaySelectStepProps {
   stepIndex: number;
@@ -32,6 +34,8 @@ export function PathwaySelectStep({
   const department = step.department as Department;
   const pathways = PATHWAY_MAP[step.id] ?? [];
   const selectedId = wizard.selections[department as keyof typeof wizard.selections];
+
+  const planned = departmentCourses(plan, department).length > 0;
 
   const handleSelect = (pathwayId: string) => {
     const pathway = pathways.find((p) => p.id === pathwayId);
@@ -61,6 +65,7 @@ export function PathwaySelectStep({
   return (
     <div>
       <WizardHeader stepIndex={stepIndex} />
+      {!selectedId && <PlannedCoursesNote plan={plan} department={department} />}
 
       <div className="space-y-3">
         {pathways.map((pathway) => (
@@ -83,7 +88,7 @@ export function PathwaySelectStep({
         currentStep={stepIndex}
         onNext={goNext}
         onBack={goBack}
-        canAdvance={!!selectedId}
+        canAdvance={!!selectedId || planned}
       />
     </div>
   );

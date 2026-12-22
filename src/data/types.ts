@@ -65,7 +65,10 @@ export interface Track {
 
 export interface GraduationRequirement {
   area: string;
+  /** Total credits, or credits in each year when perYear is set. */
   credits: number;
+  /** Health & PE: owed in every year of enrollment, so an extra year can't make up a missing one. */
+  perYear?: boolean;
   notes: string;
 }
 

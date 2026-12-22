@@ -8,11 +8,13 @@ import { hasSavedPlan, type CoursePlan } from '@/lib/journey/plan-state';
 import { SharedPlanView } from '@/components/journey/SharedPlanView';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
+import { AddFromCatalog, readAddParam } from './AddFromCatalog';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
 import type { CourseLookup } from '@/lib/journey/course-lookup';
 import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
+import { departmentCourses, restoreWizard } from '@/lib/journey/restore-wizard';
 import { departmentClearChanges, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
@@ -94,6 +96,23 @@ export function PlannerCore({
   const { replacePlan } = device;
   const { shared, sharedKey, dismiss } = useSharedPlan();
   const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD_STATE);
+  // Once, when the plan first loads: a saved plan opens on Review with its pathways picked,
+  // not on a blank step 1. Set during render, so step 1 never flashes. Writes nothing.
+  const [restored, setRestored] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
+  if (loaded && !restored) {
+    setRestored(true);
+    const add = readAddParam();
+    setAdding(add);
+    const start = restoreWizard(plan);
+    // Adding a course from its page happens on Review, where the four years are.
+    setWizard(add ? { ...start, currentStep: WIZARD_STEPS.length - 1 } : start);
+  }
+  const closeAdding = useCallback(() => {
+    setAdding(null);
+    // Drop ?add= so a reload or a bookmark doesn't ask again.
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+  }, []);
 
   const goToStep = useCallback((step: number) => {
     setWizard((prev) => ({
@@ -206,8 +225,8 @@ export function PlannerCore({
     (next: CoursePlan): boolean => {
       // Written synchronously; on failure the shared view stays open with an error
       if (!replacePlan(next)) return false;
-      // Back to step 1 (English), which has no auto-fill, so this adds no writes
-      setWizard(INITIAL_WIZARD_STATE);
+      // Review shows what was saved and has no auto-fill, so this adds no writes
+      setWizard(restoreWizard(next));
       dismiss();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return true;
@@ -227,17 +246,18 @@ export function PlannerCore({
 
   // Determine which steps have been "completed"
   const completedSteps = new Set<number>();
-  if (wizard.selections.english) completedSteps.add(0);
-  if (wizard.selections.math) completedSteps.add(1);
-  if (wizard.selections.science) completedSteps.add(2);
-  if (wizard.selections['social-studies']) completedSteps.add(3);
-  if (wizard.selections['world-languages']) completedSteps.add(4);
+  // A plan changed by hand matches no pathway but still covers the department.
+  (['english', 'math', 'science', 'social-studies', 'world-languages'] as const).forEach((dept, i) => {
+    if (wizard.selections[dept] || departmentCourses(plan, dept).length > 0) completedSteps.add(i);
+  });
   const healthCourses = ['health-9', 'drivers-ed-10', 'health-11', 'health-12'];
   if (healthCourses.some((id) =>
     [9, 10, 11, 12].some((g) => (plan[g] ?? []).includes(id))
   )) {
     completedSteps.add(5);
   }
+
+  const finishedYears = child ? [9, 10, 11, 12].filter((g) => child.yearState(g) === 'completed') : [];
 
   if (!loaded) return <PlannerSpinner />;
 
@@ -259,15 +279,28 @@ export function PlannerCore({
         />
       )}
       <div hidden={!!shared}>
+        {adding && (
+          <AddFromCatalog courseId={adding} plan={plan} onAdd={(grade) => addCourse(grade, adding)} onClose={closeAdding} />
+        )}
         <WizardLayout
           currentStep={wizard.currentStep}
           completedSteps={completedSteps}
           plan={plan}
           onStepClick={goToStep}
           onStartOver={handleStartOver}
+          keepsSettled={!!child}
           banner={banner}
           lookup={lookup}
         >
+          {finishedYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
+            <p className="mb-5 px-3 py-2.5 rounded-lg bg-white border border-border text-xs text-text-muted leading-relaxed">
+              <span className="font-semibold text-text">
+                Grade {finishedYears.join(' and ').replace(/ and (?=.* and )/g, ', ')}{' '}
+                {finishedYears.length === 1 ? 'is' : 'are'} already finished.
+              </span>{' '}
+              Picking a pathway fills in a typical year. On Review, change it to what was really taken.
+            </p>
+          )}
           <WizardContent
             wizard={wizard}
             plan={plan}

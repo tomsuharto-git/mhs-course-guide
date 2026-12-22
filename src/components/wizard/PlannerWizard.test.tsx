@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/react';
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createClient }));
@@ -84,10 +84,9 @@ describe('PlannerWizard share links write nothing until Save', () => {
 
   it('Discard does not re-run step auto-fill (Electives would re-add Finance)', () => {
     storage.setItem(KEY, JSON.stringify(storedPlan));
-    const { container } = render(<PlannerWizard />);
-    // Go to Electives (step 7) with the mobile step dots; this auto-adds Finance once
-    const dots = container.querySelectorAll('.lg\\:hidden button');
-    fireEvent.click(dots[6]);
+    render(<PlannerWizard />);
+    // Go to Electives (step 7) with the phone's step menu; this auto-adds Finance once
+    fireEvent.change(screen.getByLabelText('Go to step'), { target: { value: '6' } });
     expect(JSON.stringify(JSON.parse(storage.getItem(KEY)!))).toContain('finance');
 
     // The visitor removes Finance
@@ -107,7 +106,7 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(storage.getItem(KEY)).toBe(afterRemove);
   });
 
-  it('Save writes the shared plan once and resets the wizard to step 1', () => {
+  it('Save writes the shared plan once and shows it on Review', () => {
     const setItem = vi.spyOn(storage, 'setItem');
     location.hash = LINKS['s='];
     render(<PlannerWizard />);
@@ -115,7 +114,7 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(screen.queryByText(BANNER)).toBeNull();
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(JSON.parse(storage.getItem(KEY)!)[9]).toEqual(['eng-10-h']);
-    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+    expect(screen.getByText('Review Your Plan')).toBeTruthy();
   });
 
   it('asks before replacing a plan another tab saved after this one opened', () => {
@@ -129,9 +128,8 @@ describe('PlannerWizard share links write nothing until Save', () => {
 
   it('releases the Add Course scroll lock while a shared plan is open, without closing the picker', () => {
     storage.setItem(KEY, JSON.stringify(storedPlan));
-    const { container } = render(<PlannerWizard />);
-    const dots = container.querySelectorAll('.lg\\:hidden button');
-    fireEvent.click(dots[dots.length - 1]); // Review step
+    render(<PlannerWizard />);
+    // A saved plan opens on Review
     fireEvent.click(screen.getAllByRole('button', { name: '+ Add Course' })[0]);
     expect(document.body.style.overflow).toBe('hidden');
 
@@ -169,12 +167,63 @@ describe('PlannerWizard share links write nothing until Save', () => {
   });
 });
 
+describe('coming back to the planner', () => {
+  it('an empty device starts at step 1', () => {
+    render(<PlannerWizard />);
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+  });
+
+  it('a saved plan opens on Review; its English step can go on without picking again', () => {
+    storage.setItem(KEY, JSON.stringify({ 9: ['world-lit-h'], 10: ['eng-10'], 11: [], 12: [] }));
+    const setItem = vi.spyOn(storage, 'setItem');
+    render(<PlannerWizard />);
+    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit English' }));
+    expect(screen.getByText('Already in your plan')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next: Math' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('Start Over asks before it erases', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start Over' }));
+    expect(JSON.parse(storage.getItem(KEY)!)).toEqual(storedPlan);
+    fireEvent.click(screen.getByRole('button', { name: 'Erase plan' }));
+    expect(JSON.parse(storage.getItem(KEY)!)).toEqual({ 9: [], 10: [], 11: [], 12: [] });
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+  });
+});
+
+describe('Add to plan from a course page', () => {
+  it('asks for the year, adds once, and drops ?add= on close', () => {
+    history.replaceState(null, '', '/planner?add=ap-chem');
+    const setItem = vi.spyOn(storage, 'setItem');
+    render(<PlannerWizard />);
+    const box = within(screen.getByRole('region', { name: 'Add a course' }));
+    expect(box.getByText(/B or better in Honors Chemistry/)).toBeTruthy();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(box.queryByRole('button', { name: 'Grade 9' })).toBeNull();
+    fireEvent.click(box.getByRole('button', { name: 'Grade 12' }));
+    expect(JSON.parse(storage.getItem(KEY)!)[12]).toEqual(['ap-chem']);
+    expect(box.getByRole('status').textContent).toBe('AP Chemistry was added to grade 12.');
+    fireEvent.click(box.getByRole('button', { name: 'Close' }));
+    expect(location.search).toBe('');
+  });
+
+  it('ignores a course that is not in the catalog', () => {
+    history.replaceState(null, '', '/planner?add=nope');
+    render(<PlannerWizard />);
+    expect(screen.queryByRole('region', { name: 'Add a course' })).toBeNull();
+  });
+});
+
 describe('PlannerWizard with accounts off', () => {
   it('signed-out render makes no Supabase call', () => {
     expect(process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED).not.toBe('true');
     storage.setItem(KEY, JSON.stringify(storedPlan));
     render(<PlannerWizard />);
-    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+    expect(screen.getByText('Review Your Plan')).toBeTruthy();
     expect(screen.queryByText(/Planning for/)).toBeNull();
     expect(createClient).not.toHaveBeenCalled();
   });

@@ -108,7 +108,7 @@ export default async function TrackDetailPage({
                   <span className="text-xs text-text-muted ml-2">{req.notes}</span>
                 </div>
                 <span className="text-sm font-bold whitespace-nowrap" style={{ color: deptMeta.color }}>
-                  {req.credits} credits
+                  {req.credits} credits{req.perYear && " a year"}
                 </span>
               </div>
             ))}

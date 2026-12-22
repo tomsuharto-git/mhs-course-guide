@@ -12,6 +12,8 @@ interface WizardLayoutProps {
   plan: CoursePlan;
   onStepClick: (step: number) => void;
   onStartOver: () => void;
+  /** A child's plan: Start Over leaves Confirmed, graded and finished-year courses. */
+  keepsSettled?: boolean;
   /** Shown above the steps (on a child's plan: who it's for and the save state). */
   banner?: ReactNode;
   lookup?: CourseLookup;
@@ -24,53 +26,46 @@ export function WizardLayout({
   plan,
   onStepClick,
   onStartOver,
+  keepsSettled,
   banner,
   lookup,
   children,
 }: WizardLayoutProps) {
-  const stepDef = WIZARD_STEPS[currentStep];
-
   return (
     <>
       {banner}
       <div className="flex flex-col lg:flex-row gap-6">
         {/* Mobile step indicator */}
-        <div className="lg:hidden">
+        <div className="lg:hidden print:hidden">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-medium text-text-muted uppercase tracking-wider">
               Step {currentStep + 1} of {WIZARD_STEPS.length}
             </span>
           </div>
-          <div className="flex items-center gap-3 mb-4">
-            <h2 className="text-lg font-[family-name:var(--font-heading)] text-text tracking-wide">
-              {stepDef.label}
-            </h2>
-            <div className="flex gap-1.5 ml-auto">
-              {WIZARD_STEPS.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => onStepClick(i)}
-                  className={`w-2 h-2 rounded-full transition-colors ${
-                    i === currentStep
-                      ? 'bg-mountie-blue'
-                      : completedSteps.has(i)
-                      ? 'bg-emerald-400'
-                      : 'bg-border'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
+          <select
+            value={currentStep}
+            onChange={(e) => onStepClick(Number(e.target.value))}
+            aria-label="Go to step"
+            className="w-full px-3 py-2.5 rounded-lg border border-border bg-white text-base font-medium text-text"
+          >
+            {WIZARD_STEPS.map((step, i) => (
+              <option key={step.id} value={i}>
+                {i + 1}. {step.label}
+                {completedSteps.has(i) ? ' ✓' : ''}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Desktop sidebar */}
-        <div className="hidden lg:block w-[220px] shrink-0">
+        <div className="hidden lg:block print:hidden w-[220px] shrink-0">
           <WizardSidebar
             currentStep={currentStep}
             completedSteps={completedSteps}
             plan={plan}
             onStepClick={onStepClick}
             onStartOver={onStartOver}
+            keepsSettled={keepsSettled}
             lookup={lookup}
           />
         </div>

@@ -13,7 +13,7 @@ Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web
 ```sh
 npm run dev      # dev server
 npm run build    # must pass before any commit (generates ~283 static pages)
-npm run lint     # NOT part of the build. Currently fails (2 errors); don't make it worse
+npm run lint     # NOT part of the build. Currently fails (1 error); don't make it worse
 npm test         # unit tests (vitest)
 npm run test:db  # access-rule tests against the local Supabase stack (needs `supabase start`)
 ```
@@ -87,7 +87,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 | `/details` | Scheduling and policy details |
 | `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
 | `/privacy`, `/terms` | Legal. Each has two texts, picked by the accounts flag. Privacy: `PrivacyWithAccounts` and `PrivacyWithoutAccounts` in `src/components/legal/`, chosen in `src/app/privacy/page.tsx`. Terms: both texts switch inline in `src/app/terms/page.tsx`. The flag-off text is what production shows today and is locked by snapshots (`__snapshots__/`); don't edit it. The flag-on date is `ACCOUNTS_POLICY_DATE` in `src/components/legal/dates.ts` (`TODO(launch)`: set it on launch day). Every sentence must stay true of the code: change the policy before changing what is collected |
-| `/api/chat` | Course advisor chat (Claude Haiku), opened from the floating button on every page |
+| `/api/chat` | Course advisor chat (Claude Haiku), opened from the floating button (hidden on phones on `/planner`, `/grades`, `/account`, `/invite`, where it covered controls). `src/lib/chat/guard.ts` checks the messages and limits each visitor (in memory, per server instance: not a hard cap) |
 
 ## Code map
 
@@ -100,14 +100,16 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/lib/journey/`: plan state (`plan-state.ts`), the `usePlan` hook, prerequisite engine, credit calculator.
 - `src/lib/accounts/family.ts`: members, invites, join/leave RPC wrappers, `changedByLabel`, `familyErrorMessage`. `createInvite` returns `{id, url, expiresAt}`. `use-membership.ts`: `useMembership` (role, family and child, loads once, `reload()`).
 - `src/components/account/`: `FamilyPage` (parents: children and members; students: their profile), `FamilyMembers` (members, invites, remove, leave), `InvitePage` (the `/invite` flow), `Confirm` (shared confirm dialog).
-- `src/lib/search.ts`: catalog filtering and URL params.
+- `src/lib/search.ts`: catalog filtering, ranking and URL params. Treats 1 to 5 as Roman numerals and knows a few aliases (APUSH, phys ed).
+- `src/lib/journey/restore-wizard.ts`: works the pathway picks back out of a saved plan. `entry-rules.ts`: Review's missing-course warning and entry rules. `credit-load.ts`: the yearly credit limits.
 - `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
 
 ## How the planner stores data
 
 Signed out (and always in production today):
 
-- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan is saved; the wizard's pathway picks are not, so a return visit reopens at step 1.
+- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan is saved, not the wizard's pathway picks. A return visit opens on Review, with the picks worked out from the plan (`restoreWizard`); a department changed by hand matches no pathway and says so.
+- `/planner?add=<course id>` (the "Add to plan" button on course pages) asks which year, then adds it. Nothing is saved until a year is picked.
 - Share links carry course **ids**: `/planner#s=id,id|…|…|…` (grades 9–12). Older `#p=CODE…` and `#plan=<base64>` links still open; code `1108` (Journalism I and Philosophy & Composition share it in the PDF) asks which course was meant.
 - Opening a link saves nothing. It shows the shared plan read-only with Discard / Save to this device (which asks before replacing a plan) and clears the hash.
 
@@ -137,7 +139,9 @@ Invites and members (Plan 5, migration `20261223000001`):
 - Deleting, browser side (`src/lib/accounts/delete-account.ts`, `DeleteAccount.tsx`): rechecks the preview before removing any photo (photos can't be deleted from SQL, and storage policies need the child row, so they go first), retries a deadlock (40P01/40001) without removing photos again, and treats a user who no longer exists as success. A refusal after photos went tells the parent some photos may be gone. "Download my data" (`export.ts`, `DownloadData.tsx`) is one text file of plans, grades and GPA.
 - Database test files run one at a time (`fileParallelism: false` in `vitest.db.config.ts`): they share one database.
 
-Credit rules in code: 35 cr = a full year (7 periods × 5 cr). Year warnings: below 35 (grades 9–11) or 30 (grade 12), heavy above 32.5, overloaded above 37.5.
+Credit rules in code (`credit-load.ts`): warn below 35 (grades 9–11) or 30 (grade 12), both from the PDF; heavy above 40 (the February 2026 info night said students take 35 to 40); overloaded above 45 (nine periods × 5 cr).
+
+Health & PE is owed every year (`perYear` in `graduation-requirements.ts`): 3.75 credits in each of four years, 15 in all, and extra credits in one year don't cover another. The planner adds one health course and one `pe-year-<grade>` (3.75 cr, `src/data/courses/pe-years.ts`) per year. Those PE years are planner-only: `getCourseById` and `plannableCourses` include them, `allCourses` (the catalog, the 263 count, course pages) doesn't.
 
 ## Data rules
 
@@ -161,4 +165,4 @@ Build planner, student or account features screen by screen against the spec: st
 - Fonts: Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
 - Session notes go in `thoughts/shared/sessions/`, designs in `thoughts/shared/design/`.
 - Deferred work goes in code as `// TODO(category): …`, not in separate notes.
-- Tests: `npm test` (unit, jsdom for components) and `npm run test:db` (access rules, local stack). Both must pass before a commit. Also verify UI changes in a browser (the dev server plus the planner flow), and check the console: the wizard currently logs a nested-button warning from `PathwayCard.tsx`.
+- Tests: `npm test` (unit, jsdom for components) and `npm run test:db` (access rules, local stack). Both must pass before a commit. Also verify UI changes in a browser (the dev server plus the planner flow), and check the console.

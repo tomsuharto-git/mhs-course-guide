@@ -7,7 +7,7 @@ export const graduationRequirements: GraduationRequirement[] = [
   { area: 'Science', credits: 15, notes: '5 credits Biology + 10 credits lab/inquiry-based science' },
   { area: 'World Languages', credits: 5, notes: 'Minimum 1 year' },
   { area: 'Financial Literacy', credits: 2.5, notes: 'See Appendix A for qualifying courses' },
-  { area: 'Health & Physical Education', credits: 3.75, notes: 'Per year of enrollment (150 min/week)' },
+  { area: 'Health & Physical Education', credits: 3.75, perYear: true, notes: '3.75 credits every year of enrollment (150 min/week)' },
   { area: 'Visual & Performing Arts', credits: 5, notes: 'See Appendix A for qualifying courses' },
   { area: '21st Century Life & Careers / CTE', credits: 5, notes: 'See Appendix A for qualifying courses' },
 ];

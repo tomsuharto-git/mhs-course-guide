@@ -24,7 +24,7 @@ export function GraduationProgress({
   const areasToShow = showAllAreas ? progress : activeAreas;
 
   return (
-    <div className="bg-white rounded-xl border border-border shadow-sm p-4">
+    <div className="bg-white rounded-xl border border-border shadow-sm print:shadow-none break-inside-avoid p-4">
       <h3 className="text-sm font-[family-name:var(--font-heading)] text-text tracking-wider uppercase mb-4">
         Graduation Progress
       </h3>
@@ -60,7 +60,7 @@ export function GraduationProgress({
 
       {/* Requirement areas — progressive disclosure */}
       {areasToShow.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-3 print:space-y-0 print:grid print:grid-cols-3 print:gap-x-6 print:gap-y-2">
           {areasToShow.map((req) => {
             const pct = req.required > 0 ? Math.min((req.earned / req.required) * 100, 100) : 0;
             return (

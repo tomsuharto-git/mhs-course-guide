@@ -168,8 +168,15 @@ describe('AccountPlanner', () => {
   it('Start over clears through the child plan (which keeps Confirmed courses)', () => {
     signedIn([sam]);
     render(<AccountPlanner />);
-    fireEvent.click(screen.getAllByRole('button', { name: /Start over/i })[0]);
-    expect(childPlan.current.clearAll).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start Over' }));
+    // Asks first, and says what stays on a child's plan.
+    expect(childPlan.current.clearAll).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog').textContent).toContain('Confirmed courses, courses with grades and finished years stay.');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(childPlan.current.clearAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start Over' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Erase plan' }));
+    expect(childPlan.current.clearAll).toHaveBeenCalledTimes(1);
   });
 
   it('signed in with no children: the device plan, with an add-a-child bar', () => {
@@ -194,9 +201,9 @@ describe('AccountPlanner', () => {
   it('a refused add (over 60 courses) says why', () => {
     signedIn([sam]);
     childPlanWith({ plan: { 9: [], 10: [], 11: [], 12: [] }, addCourse: vi.fn(() => false), lastRefusal: 'limit' });
-    const { container } = render(<AccountPlanner />);
+    render(<AccountPlanner />);
     // Health & PE (step 6) auto-adds its courses on mount; each add is refused
-    fireEvent.click(container.querySelectorAll('.lg\\:hidden button')[5]);
+    goToStep('Health & PE');
     expect(screen.getByRole('alert').textContent).toContain('A child can have up to 60 courses.');
   });
 
@@ -238,15 +245,15 @@ describe('AccountPlanner on a child plan', () => {
 
   it("a junior's 9th and 10th grades are Completed, with no credit warnings there", () => {
     signedIn([{ ...sam, class_of: 2028 } as Child]);
-    // 40 cr in grades 9 and 11: over a 7-period schedule
-    const full = ['world-lit-h', 'geom-h', 'bio-h', 'global-studies-h', 'alg-2-h', 'precalc-h', 'art-foundations', 'drawing', 'painting-1', 'painting-2'];
+    // More than 40 cr in grades 9 and 11
+    const full = ['world-lit-h', 'geom-h', 'bio-h', 'global-studies-h', 'alg-2-h', 'precalc-h', 'art-foundations', 'drawing', 'painting-1', 'painting-2', 'acting-1'];
     childPlanWith({ plan: { 9: full, 10: [], 11: full, 12: [] } });
     const { container } = render(<AccountPlanner />);
     goToStep('Review');
     const states = [...container.querySelectorAll('[data-year-state]')].map((el) => el.getAttribute('data-year-state'));
     expect(states).toEqual(['completed', 'completed', 'in-progress', 'planning']);
     expect(screen.getAllByText('Completed')).toHaveLength(2);
-    expect(screen.getAllByText(/Exceeds a 7-period schedule/)).toHaveLength(1);
+    expect(screen.getAllByText(/Heavy load/)).toHaveLength(1);
   });
 
   it('picking a math pathway keeps a Confirmed grade-10 course and skips that grade', async () => {
@@ -293,6 +300,7 @@ describe('AccountPlanner on a child plan', () => {
     const batchUpdate = vi.fn(() => true);
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
     render(<AccountPlanner />);
+    goToStep('English');
     fireEvent.click(screen.getByText('Honors → AP'));
     batchUpdate.mockClear();
     fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
@@ -335,6 +343,7 @@ describe('Confirmed courses say why a control did nothing', () => {
       batchUpdate,
     });
     render(<AccountPlanner />);
+    goToStep('English');
     fireEvent.click(screen.getByText('Honors → AP'));
     batchUpdate.mockClear();
     expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
@@ -508,6 +517,7 @@ describe('Courses with grades', () => {
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
     render(<AccountPlanner />);
     await flush();
+    goToStep('English');
     fireEvent.click(screen.getByText('Honors → AP'));
     batchUpdate.mockClear();
     fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
@@ -526,6 +536,7 @@ describe('Courses with grades', () => {
     });
     render(<AccountPlanner />);
     await flush();
+    goToStep('English');
     fireEvent.click(screen.getByText('Honors → AP'));
     batchUpdate.mockClear();
     fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
@@ -540,6 +551,7 @@ describe('Courses with grades', () => {
     const batchUpdate = vi.fn(() => true);
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang', { confirmed: true }), batchUpdate });
     render(<AccountPlanner />);
+    goToStep('English');
     fireEvent.click(screen.getByText('Honors → AP'));
     batchUpdate.mockClear();
     fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { allCourses, getCourseById } from "@/data/courses";
+import { allCourses, getCourseById, isCatalogCourse } from "@/data/courses";
 import { DEPARTMENT_META } from "@/data/types";
 import { LevelBadge, GradeBadge, CreditsBadge } from "@/components/shared/Badge";
 import { DepartmentIcon } from "@/components/shared/DepartmentIcon";
@@ -28,7 +28,7 @@ export default async function CourseDetailPage({
 }) {
   const { id } = await params;
   const course = getCourseById(id);
-  if (!course) return notFound();
+  if (!course || !isCatalogCourse(id)) return notFound();
 
   const deptMeta = DEPARTMENT_META[course.department];
 
@@ -89,6 +89,13 @@ export default async function CourseDetailPage({
               </span>
             )}
           </div>
+          {/* A plain link, not next/link: the planner reads ?add= once, as it loads. */}
+          <a
+            href={`/planner?add=${course.id}`}
+            className="btn-hover inline-block mt-5 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark"
+          >
+            Add to plan
+          </a>
         </div>
       </div>
 

@@ -6,6 +6,8 @@ import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { getDependentCourses } from '@/lib/journey/prerequisite-engine';
 import { calculateProgress } from '@/lib/journey/credit-calculator';
 import { graduationRequirements } from '@/data/graduation-requirements';
+import { entryRules } from '@/lib/journey/entry-rules';
+import { joinWithOr } from '@/lib/journey/share-link';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { YearColumn } from '@/components/journey/YearColumn';
 import { CoursePicker } from '@/components/journey/CoursePicker';
@@ -48,6 +50,9 @@ export function ReviewStep({
 
   const progress = calculateProgress(plan, lookup, graduationRequirements);
   const unmet = progress.filter((p) => !p.met);
+  const rules = entryRules(plan, lookup, (g) => child?.yearState(g) === 'completed');
+  const outOfOrder = rules.filter((r) => r.missing.length > 0);
+  const toCheck = rules.filter((r) => r.rule);
 
   const handleRemove = useCallback(
     (grade: number, courseId: string, opts?: RemoveOptions) => {
@@ -68,6 +73,10 @@ export function ReviewStep({
 
   return (
     <div>
+      {/* Print only: the page's own header is hidden */}
+      <p className="hidden print:block mb-2 text-xs text-text-muted">
+        MHS Course Guide. Unofficial, parent-built. Confirm courses and requirements with your school counselor.
+      </p>
       {/* Header */}
       <div className="mb-6">
         <div className="h-1 w-12 rounded-full mb-3 bg-mountie-blue" />
@@ -95,8 +104,21 @@ export function ReviewStep({
         </div>
       )}
 
+      {outOfOrder.length > 0 && (
+        <div className="mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+          <p className="text-sm font-medium mb-1">Missing an earlier course</p>
+          <ul className="space-y-0.5">
+            {outOfOrder.map((r) => (
+              <li key={`${r.grade}:${r.courseId}`}>
+                {r.name} (grade {r.grade}) comes after {joinWithOr(r.missing)}.
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Edit department shortcuts */}
-      <div className="flex flex-wrap gap-2 mb-5">
+      <div className="print:hidden flex flex-wrap gap-2 mb-5">
         {WIZARD_STEPS.slice(0, -1).map((step, i) => (
           <button
             key={step.id}
@@ -109,7 +131,7 @@ export function ReviewStep({
       </div>
 
       {/* 4-year grid (reuses existing YearColumn) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2 mb-6">
         {GRADES.map((grade) => (
           <YearColumn
             key={grade}
@@ -123,10 +145,31 @@ export function ReviewStep({
         ))}
       </div>
 
+      {toCheck.length > 0 && (
+        <details className="mb-6 rounded-xl border border-border bg-white p-4 print:hidden">
+          <summary className="cursor-pointer text-sm font-medium text-text">
+            {toCheck.length} course{toCheck.length === 1 ? ' has' : 's have'} an entry rule to check
+          </summary>
+          <p className="mt-2 text-xs text-text-muted">
+            We can&apos;t see grades or teacher recommendations here. Ask your counselor about these.
+          </p>
+          <ul className="mt-3 space-y-2 text-xs text-text-muted">
+            {toCheck.map((r) => (
+              <li key={`${r.grade}:${r.courseId}`}>
+                <span className="font-medium text-text">
+                  {r.name} (grade {r.grade}):
+                </span>{' '}
+                {r.rule}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {/* Actions (desktop only in review — sidebar has them on other steps) */}
-      <div className="lg:hidden">
+      <div className="lg:hidden print:block">
         <GraduationProgress plan={plan} lookup={lookup} />
-        <div className="mt-4">
+        <div className="mt-4 print:hidden">
           <PlanActions
             plan={plan}
             onShareUrl={shareUrl}
@@ -137,7 +180,7 @@ export function ReviewStep({
         </div>
       </div>
 
-      <div className="hidden lg:block">
+      <div className="hidden lg:block print:hidden">
         <PlanActions
           plan={plan}
           onShareUrl={shareUrl}

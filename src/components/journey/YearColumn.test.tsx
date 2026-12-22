@@ -8,9 +8,9 @@ import { YearColumn } from './YearColumn';
 
 afterEach(cleanup);
 
-// 40 cr in one year: over a 7-period schedule, so the column warns
+// Over 40 cr in one year: more than most students take, so the column warns
 const heavy: CoursePlan = {
-  9: ['world-lit-h', 'geom-h', 'bio-h', 'global-studies-h', 'alg-2-h', 'precalc-h', 'art-foundations', 'drawing', 'painting-1', 'painting-2'],
+  9: ['world-lit-h', 'geom-h', 'bio-h', 'global-studies-h', 'alg-2-h', 'precalc-h', 'art-foundations', 'drawing', 'painting-1', 'painting-2', 'acting-1'],
   10: [], 11: [], 12: [],
 };
 
@@ -34,14 +34,14 @@ describe('YearColumn on a child plan', () => {
     expect(screen.queryByRole('button', { name: /^Confirmed/ })).toBeNull();
     expect(screen.queryByText("Add a course that isn't listed")).toBeNull();
     expect(screen.queryByText('Taking it at Honors level')).toBeNull();
-    expect(screen.getByText(/Exceeds a 7-period schedule/)).toBeTruthy();
+    expect(screen.getByText(/Heavy load/)).toBeTruthy();
   });
 
   it('a completed year says so, reports credits earned and gives no credit warning', () => {
     render(<YearColumn grade={9} plan={heavy} onAdd={() => {}} onRemove={() => {}} child={controls('completed')} />);
     expect(screen.getByText('Completed')).toBeTruthy();
     expect(screen.getByText(/cr earned$/)).toBeTruthy();
-    expect(screen.queryByText(/Exceeds a 7-period schedule/)).toBeNull();
+    expect(screen.queryByText(/Heavy load/)).toBeNull();
     // Still editable
     expect(screen.getAllByRole('button', { name: /^Remove / }).length).toBe(heavy[9].length);
   });
@@ -50,7 +50,7 @@ describe('YearColumn on a child plan', () => {
     for (const [state, label] of [['in-progress', 'In progress'], ['planning', 'Planning']] as const) {
       render(<YearColumn grade={9} plan={heavy} onAdd={() => {}} child={controls(state)} />);
       expect(screen.getByText(label)).toBeTruthy();
-      expect(screen.getByText(/Exceeds a 7-period schedule/)).toBeTruthy();
+      expect(screen.getByText(/Heavy load/)).toBeTruthy();
       cleanup();
     }
   });

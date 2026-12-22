@@ -15,7 +15,7 @@ export function buildCourseContext(): string {
   sections.push("## Graduation Requirements");
   sections.push(`MHS requires ${totalCreditsRequired} total credits (NJ requires 120).`);
   for (const req of graduationRequirements) {
-    sections.push(`- ${req.area}: ${req.credits} credits — ${req.notes}`);
+    sections.push(`- ${req.area}: ${req.credits} credits${req.perYear ? " per year" : ""} — ${req.notes}`);
   }
 
   // Promotion requirements

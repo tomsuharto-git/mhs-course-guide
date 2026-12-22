@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { Course, Department, CourseLevel, DEPARTMENT_META } from "@/data/types";
-import { allCourses } from "@/data/courses";
+import { plannableCourses } from "@/data/courses";
 import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { getAvailableCourses, getTextPrerequisites } from "@/lib/journey/prerequisite-engine";
 import { CoursePlan } from "@/lib/journey/plan-state";
@@ -20,7 +20,7 @@ const ALL_LEVELS: { value: CourseLevel; label: string }[] = [
 const GRADES = [9, 10, 11, 12] as const;
 const GRADE_LABELS: Record<number, string> = { 9: "9th", 10: "10th", 11: "11th", 12: "12th" };
 
-const allCourseIds = new Set(allCourses.map((c) => c.id));
+const allCourseIds = new Set(plannableCourses.map((c) => c.id));
 
 export function CoursePicker({
   initialGrade,
@@ -62,7 +62,7 @@ export function CoursePicker({
   }, [onClose, suspended]);
 
   const available = useMemo(
-    () => getAvailableCourses(plan, activeGrade, allCourses),
+    () => getAvailableCourses(plan, activeGrade, plannableCourses),
     [plan, activeGrade],
   );
 

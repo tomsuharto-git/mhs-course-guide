@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { DEPARTMENT_META } from '@/data/types';
@@ -12,7 +13,53 @@ interface WizardSidebarProps {
   plan: CoursePlan;
   onStepClick: (step: number) => void;
   onStartOver: () => void;
+  /** A child's plan: Start Over leaves Confirmed, graded and finished-year courses. */
+  keepsSettled?: boolean;
   lookup?: CourseLookup;
+}
+
+/** Erases the plan, so it asks first. */
+function StartOverButton({ onStartOver, keepsSettled }: { onStartOver: () => void; keepsSettled: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        className="w-full text-xs text-text-muted hover:text-red-600 transition-colors py-1"
+      >
+        Start Over
+      </button>
+    );
+  }
+  return (
+    <div role="alertdialog" aria-label="Start over?" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs">
+      <p className="text-text">
+        Erase this plan and start again? This can&apos;t be undone.
+        {keepsSettled && ' Confirmed courses, courses with grades and finished years stay.'}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setAsking(false);
+            onStartOver();
+          }}
+          className="px-2.5 py-1.5 rounded-lg bg-red-700 text-white font-medium hover:bg-red-800"
+        >
+          Erase plan
+        </button>
+        <button
+          type="button"
+          autoFocus
+          onClick={() => setAsking(false)}
+          className="px-2.5 py-1.5 rounded-lg font-medium text-text hover:bg-white"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function WizardSidebar({
@@ -21,6 +68,7 @@ export function WizardSidebar({
   plan,
   onStepClick,
   onStartOver,
+  keepsSettled = false,
   lookup = CATALOG_LOOKUP,
 }: WizardSidebarProps) {
   return (
@@ -87,12 +135,7 @@ export function WizardSidebar({
       <GraduationProgress plan={plan} lookup={lookup} />
 
       {/* Start over */}
-      <button
-        onClick={onStartOver}
-        className="w-full text-xs text-text-muted hover:text-red-600 transition-colors py-1"
-      >
-        Start Over
-      </button>
+      <StartOverButton onStartOver={onStartOver} keepsSettled={keepsSettled} />
     </div>
   );
 }

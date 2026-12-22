@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Course } from "@/data/types";
 import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { creditsForGrade } from "@/lib/journey/credit-calculator";
+import { creditLoad, minCredits } from "@/lib/journey/credit-load";
 import { CoursePlan } from "@/lib/journey/plan-state";
 import type { ChildPlanControls, RemoveOptions } from "@/lib/journey/child-plan-controls";
 import { YEAR_STATE_LABELS, type YearState } from "@/lib/journey/year-state";
@@ -73,19 +74,14 @@ export function YearColumn({
     .filter((c): c is Course => c !== undefined);
   const credits = creditsForGrade(plan, grade, lookup);
 
-  // 7 periods × 5 cr = 35 cr is a full schedule; 37.5+ means double-booking
   const hasEnoughCourses = courses.length >= 4;
-  const lowThreshold = grade <= 11 ? 35 : 30;
+  const load = creditLoad(grade, credits);
   // A finished year reports what was earned and stays quiet (spec A2).
   const creditWarning = readOnly || state === "completed"
     ? null
-    : credits > 37.5
-    ? "overloaded"
-    : credits > 32.5
-      ? "heavy"
-      : hasEnoughCourses && credits < lowThreshold
-        ? "low"
-        : null;
+    : load === "ok" || (load === "low" && !hasEnoughCourses)
+      ? null
+      : load;
 
   const creditPill = credits > 0 && (
     <span
@@ -105,7 +101,7 @@ export function YearColumn({
 
   return (
     <div
-      className={`rounded-xl border shadow-sm flex flex-col min-h-[320px] ${state ? STATE_FRAME[state] : "bg-white border-border"}`}
+      className={`rounded-xl border shadow-sm flex flex-col min-h-[320px] print:min-h-0 print:shadow-none break-inside-avoid ${state ? STATE_FRAME[state] : "bg-white border-border"}`}
       data-year-state={state}
     >
       {/* Header */}
@@ -131,13 +127,13 @@ export function YearColumn({
         </div>
         {state && creditPill && <div className="mt-1.5">{creditPill}</div>}
         {creditWarning === "overloaded" && (
-          <p className="text-[11px] text-red-500 mt-1">Exceeds a 7-period schedule — remove some courses</p>
+          <p className="text-[11px] text-red-500 mt-1">More than nine periods can hold. Remove some courses.</p>
         )}
         {creditWarning === "heavy" && (
-          <p className="text-[11px] text-amber-600 mt-1">Heavy load — may not fit in 7 periods</p>
+          <p className="text-[11px] text-amber-600 mt-1">Heavy load. Most students take 35 to 40 credits.</p>
         )}
         {creditWarning === "low" && (
-          <p className="text-[11px] text-red-500 mt-1">Below recommended minimum ({lowThreshold} cr)</p>
+          <p className="text-[11px] text-red-500 mt-1">Below recommended minimum ({minCredits(grade)} cr)</p>
         )}
       </div>
 
@@ -184,7 +180,7 @@ export function YearColumn({
 
       {/* Add button */}
       {!readOnly && (
-      <div className="px-3 pb-3 mt-auto">
+      <div className="px-3 pb-3 mt-auto print:hidden">
         <button
           onClick={onAdd}
           className="w-full py-2 rounded-lg border border-dashed border-border text-sm text-text-muted hover:border-mountie-blue hover:text-mountie-blue hover:bg-mountie-blue/5 transition-colors"

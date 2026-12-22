@@ -8,7 +8,7 @@ import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { DEPARTMENT_META } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
-import { everyGrade, healthAutofillAdds, type GradeOpen } from '@/lib/journey/wizard-edits';
+import { everyGrade, healthAutofillAdds, peAutofillAdds, type GradeOpen } from '@/lib/journey/wizard-edits';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 
@@ -44,17 +44,27 @@ export function AutoFillStep({
   // Auto-add health courses on mount. A child's Completed years are history: skipped.
   useEffect(() => {
     const open: GradeOpen = child ? (g) => child.yearState(g) !== 'completed' : everyGrade;
-    for (const { grade, courseId } of healthAutofillAdds(plan, HEALTH_AUTO_COURSES, open)) {
+    const adds = [...healthAutofillAdds(plan, HEALTH_AUTO_COURSES, open), ...peAutofillAdds(plan, open, lookup)];
+    for (const { grade, courseId } of adds) {
       addCourse(grade, courseId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const entries = Object.entries(HEALTH_AUTO_COURSES).map(([gradeStr, courseId]) => {
+  // Per grade: the health course, then whatever covers PE there (a PE year, activities or dance).
+  const entries = Object.entries(HEALTH_AUTO_COURSES).flatMap(([gradeStr, healthId]) => {
     const grade = Number(gradeStr);
-    const course = lookup.get(courseId);
-    const inPlan = (plan[grade] ?? []).includes(courseId);
-    return { grade, courseId, course, inPlan };
+    const inGrade = plan[grade] ?? [];
+    const pe = inGrade.filter((id) => {
+      const course = lookup.get(id);
+      return course !== undefined && (course.tags.includes('pe') || course.fulfills.includes('PE'));
+    });
+    return [healthId, ...(pe.length > 0 ? pe : [`pe-year-${grade}`])].map((courseId) => ({
+      grade,
+      courseId,
+      course: lookup.get(courseId),
+      inPlan: inGrade.includes(courseId),
+    }));
   });
 
   return (
@@ -62,20 +72,21 @@ export function AutoFillStep({
       <WizardHeader stepIndex={stepIndex} />
 
       <p className="text-sm text-text-muted mb-3">
-        These required Health & PE courses have been added to your plan. Every student takes them.
+        Every student takes Health &amp; PE every year: one quarter of health or driver&apos;s ed and
+        three quarters of PE. We added them to your plan.
       </p>
 
       <div className="mb-5 px-3 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200/60 text-xs text-indigo-800 leading-relaxed">
         <span className="font-semibold">Dance can substitute for PE.</span>{' '}
-        If you plan to take a dance course (5 cr VPA), it can replace a PE quarter (1.25 cr).
-        Your total Health &amp; PE credits will differ, but the graduation requirement is still met.
-        You&apos;ll be able to add dance in the elective step.
+        If you add a dance course in the Electives step, remove that year&apos;s Physical Education
+        on the Review step. Dance is 5 credits as an art or 3.75 as PE, so ask your counselor which
+        one it will count for.
       </div>
 
       <div className="space-y-2">
         {entries.map(({ grade, course, inPlan }) => (
           <div
-            key={grade}
+            key={`${grade}:${course?.id}`}
             className="flex items-center gap-3 p-3 rounded-lg border border-transparent transition-colors"
             style={inPlan ? { backgroundColor: color, borderColor: color } : { borderColor: 'var(--border)' }}
           >

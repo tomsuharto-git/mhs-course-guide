@@ -1,4 +1,4 @@
-import { allCourses, getCourseById } from '@/data/courses';
+import { getCourseById, plannableCourses } from '@/data/courses';
 import type { Course } from '@/data/types';
 
 /**
@@ -21,7 +21,7 @@ export function isCustomKey(key: string): boolean {
 /** Catalog only. The signed-out default. */
 export const CATALOG_LOOKUP: CourseLookup = {
   get: (key) => getCourseById(key),
-  all: allCourses,
+  all: plannableCourses,
 };
 
 /** Catalog plus extra courses. Extra wins on a key clash. */
@@ -29,7 +29,7 @@ export function withExtraCourses(extra: Course[]): CourseLookup {
   const extraMap = new Map(extra.map((c) => [c.id, c]));
   return {
     get: (key) => extraMap.get(key) ?? getCourseById(key),
-    all: [...allCourses.filter((c) => !extraMap.has(c.id)), ...extra],
+    all: [...plannableCourses.filter((c) => !extraMap.has(c.id)), ...extra],
   };
 }
 

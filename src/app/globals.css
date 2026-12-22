@@ -249,3 +249,19 @@ h1 {
   animation: subtle-pulse 8s ease-in-out 4s infinite;
 }
 
+
+/* Printing a plan: landscape, four years on the first page, no page furniture (elements opt out with print:hidden) */
+@media print {
+  @page {
+    size: letter landscape;
+    margin: 0.4in;
+  }
+  main {
+    zoom: 0.75;
+  }
+  body {
+    background: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

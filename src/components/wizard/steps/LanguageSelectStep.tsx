@@ -7,6 +7,8 @@ import { DEPARTMENT_META } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
+import { PlannedCoursesNote } from './PlannedCoursesNote';
+import { departmentCourses } from '@/lib/journey/restore-wizard';
 
 interface LanguageSelectStepProps {
   stepIndex: number;
@@ -35,6 +37,8 @@ export function LanguageSelectStep({
   const selectedEntry = wizard.selections.languageEntry;
   const selectedPathway = wizard.selections['world-languages'];
   const entryPoint = languageEntryPoints.find((e) => e.id === selectedEntry);
+
+  const planned = departmentCourses(plan, 'world-languages').length > 0;
 
   const handleEntrySelect = (entryId: string) => {
     setLanguageEntry(entryId);
@@ -75,6 +79,7 @@ export function LanguageSelectStep({
     return (
       <div>
         <WizardHeader stepIndex={stepIndex} />
+      {!selectedPathway && <PlannedCoursesNote plan={plan} department={'world-languages'} />}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {languageEntryPoints.map((lang) => (
             <button
@@ -99,8 +104,8 @@ export function LanguageSelectStep({
           currentStep={stepIndex}
           onNext={goNext}
           onBack={goBack}
-          canAdvance={false}
-          nextLabel="Select a language above"
+          canAdvance={planned}
+          nextLabel={planned ? undefined : "Select a language above"}
         />
       </div>
     );
@@ -110,6 +115,7 @@ export function LanguageSelectStep({
   return (
     <div>
       <WizardHeader stepIndex={stepIndex} />
+      {!selectedPathway && <PlannedCoursesNote plan={plan} department={'world-languages'} />}
 
       <button
         onClick={() => {
@@ -145,7 +151,7 @@ export function LanguageSelectStep({
         currentStep={stepIndex}
         onNext={goNext}
         onBack={goBack}
-        canAdvance={!!selectedPathway}
+        canAdvance={!!selectedPathway || planned}
       />
     </div>
   );

@@ -78,15 +78,24 @@ describe('Finance autofill', () => {
 });
 
 describe('Health & PE autofill', () => {
-  it('signed out: fills every grade that lacks its course, as before', () => {
+  it('signed out: fills every grade that lacks its course, and a year of PE each', () => {
     expect(renderHealth(empty()).mock.calls).toEqual([
       [9, 'health-9'], [10, 'drivers-ed-10'], [11, 'health-11'], [12, 'health-12'],
+      [9, 'pe-year-9'], [10, 'pe-year-10'], [11, 'pe-year-11'], [12, 'pe-year-12'],
+    ]);
+  });
+
+  it('a year with dance or a PE activity gets no PE year', () => {
+    const plan = { ...empty(), 9: ['intro-dance'], 10: ['pe-yoga'] };
+    expect(renderHealth(plan).mock.calls.filter(([, id]) => id.startsWith('pe-year'))).toEqual([
+      [11, 'pe-year-11'], [12, 'pe-year-12'],
     ]);
   });
 
   it('a sophomore: skips the Completed 9th grade', () => {
     expect(renderHealth(empty(), sophomore).mock.calls).toEqual([
       [10, 'drivers-ed-10'], [11, 'health-11'], [12, 'health-12'],
+      [10, 'pe-year-10'], [11, 'pe-year-11'], [12, 'pe-year-12'],
     ]);
   });
 

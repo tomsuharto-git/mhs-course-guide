@@ -34,6 +34,13 @@ const FULFILLS_TO_AREA: Record<string, string> = {
   '21st Century Life & Career Skills': '21st Century Life & Careers / CTE',
 };
 
+const GRADES = [9, 10, 11, 12] as const;
+
+/** Credits over four years: a per-year requirement is owed in each of them. */
+export function requiredCredits(req: GraduationRequirement): number {
+  return req.perYear ? req.credits * GRADES.length : req.credits;
+}
+
 /**
  * Calculate progress toward each graduation requirement.
  * Each course contributes its credits to the requirement area(s) it fulfills.
@@ -50,33 +57,38 @@ export function calculateProgress(
     earnedByArea[req.area] = 0;
   }
 
-  // Collect all selected courses
-  const selectedCourses = getSelectedCourses(plan, toLookup(allCourses));
+  const perYear = new Map(requirements.filter((r) => r.perYear).map((r) => [r.area, r.credits]));
+  const lookup = toLookup(allCourses);
 
-  for (const course of selectedCourses) {
-    // Custom courses have no fulfills, so they add credits only. A retired course keeps the
-    // fulfills stored with its enrollment (even when its department shows as 'custom').
-    // Find unique areas this course contributes to
-    const areas = new Set<string>();
-    for (const f of course.fulfills) {
-      const area = FULFILLS_TO_AREA[f];
-      if (area && area in earnedByArea) {
-        areas.add(area);
+  for (const grade of GRADES) {
+    const earnedThisYear: Record<string, number> = {};
+    for (const course of coursesInGrade(plan, grade, lookup)) {
+      // Custom courses have no fulfills, so they add credits only. A retired course keeps the
+      // fulfills stored with its enrollment (even when its department shows as 'custom').
+      // Find unique areas this course contributes to
+      const areas = new Set<string>();
+      for (const f of course.fulfills) {
+        const area = FULFILLS_TO_AREA[f];
+        if (area && area in earnedByArea) {
+          areas.add(area);
+        }
+      }
+      // Add credits once per area
+      for (const area of areas) {
+        earnedThisYear[area] = (earnedThisYear[area] ?? 0) + course.credits;
       }
     }
-    // Add credits once per area
-    for (const area of areas) {
-      earnedByArea[area] += course.credits;
+    // A per-year requirement counts at most one year's worth from each year.
+    for (const [area, credits] of Object.entries(earnedThisYear)) {
+      earnedByArea[area] += Math.min(credits, perYear.get(area) ?? Infinity);
     }
   }
 
-  return requirements.map((req) => ({
-    area: req.area,
-    required: req.credits,
-    earned: earnedByArea[req.area] ?? 0,
-    met: (earnedByArea[req.area] ?? 0) >= req.credits,
-    notes: req.notes,
-  }));
+  return requirements.map((req) => {
+    const required = requiredCredits(req);
+    const earned = earnedByArea[req.area] ?? 0;
+    return { area: req.area, required, earned, met: earned >= required, notes: req.notes };
+  });
 }
 
 /** Credits for a specific grade */
@@ -101,14 +113,6 @@ export function totalCredits(plan: CoursePlan, allCourses?: Course[] | CourseLoo
   return total;
 }
 
-/** Get Course objects for all selected IDs in the plan */
-function getSelectedCourses(plan: CoursePlan, lookup: CourseLookup): Course[] {
-  const courses: Course[] = [];
-  for (let g = 9; g <= 12; g++) {
-    for (const id of plan[g] ?? []) {
-      const course = lookup.get(id);
-      if (course) courses.push(course);
-    }
-  }
-  return courses;
+function coursesInGrade(plan: CoursePlan, grade: number, lookup: CourseLookup): Course[] {
+  return (plan[grade] ?? []).map((id) => lookup.get(id)).filter((c): c is Course => c !== undefined);
 }

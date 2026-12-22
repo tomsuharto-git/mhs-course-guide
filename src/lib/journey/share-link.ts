@@ -1,4 +1,4 @@
-import { allCourses } from '@/data/courses';
+import { plannableCourses } from '@/data/courses';
 import type { CoursePlan } from './plan-state';
 
 /** One occurrence of a code shared by several courses. `n` numbers repeats of the same code in one grade. */
@@ -6,11 +6,11 @@ export type AmbiguousCourse = { grade: number; code: string; n: number; candidat
 export type SharedPlan = { plan: CoursePlan; ambiguous: AmbiguousCourse[]; unknownCount: number };
 
 const GRADES = [9, 10, 11, 12];
-const knownIds = new Set(allCourses.map((c) => c.id));
+const knownIds = new Set(plannableCourses.map((c) => c.id));
 
-// code -> every catalog id that uses it, in allCourses order
+// code -> every catalog id that uses it, in plannableCourses order
 const idsByCode = new Map<string, string[]>();
-for (const c of allCourses) {
+for (const c of plannableCourses) {
   const list = idsByCode.get(c.code);
   if (list) list.push(c.id);
   else idsByCode.set(c.code, [c.id]);

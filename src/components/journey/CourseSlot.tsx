@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Course, DEPARTMENT_META } from "@/data/types";
-import { getCourseById } from "@/data/courses";
+import { isCatalogCourse } from "@/data/courses";
 import { LevelBadge } from "@/components/shared/Badge";
 import type { RemoveOptions } from "@/lib/journey/child-plan-controls";
 
@@ -42,7 +42,7 @@ export function CourseSlot({
   const dept = DEPARTMENT_META[course.department] ?? DEPARTMENT_META.custom;
   const isCustom = course.department === "custom";
   // A retired course (no longer in the catalog) has no course page to link to.
-  const linkable = !isCustom && getCourseById(course.id) !== undefined;
+  const linkable = !isCustom && isCatalogCourse(course.id);
   const [armed, setArmed] = useState(false);
   const [asking, setAsking] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -164,7 +164,7 @@ export function CourseSlot({
         )}
       </div>
 
-      <div className="shrink-0 flex items-center">
+      <div className="shrink-0 flex items-center print:hidden">
         {onToggleConfirmed && (
           <button
             type="button"

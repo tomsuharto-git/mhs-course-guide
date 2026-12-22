@@ -39,8 +39,8 @@ export function PathwayCard({
   const color = DEPARTMENT_META[department]?.color ?? '#666';
 
   return (
-    <button
-      onClick={onSelect}
+    // The header is the button, not the card: the year choices inside are buttons themselves.
+    <div
       className={`w-full text-left rounded-xl border-2 transition-all ${
         selected
           ? 'border-current shadow-sm'
@@ -48,9 +48,14 @@ export function PathwayCard({
       }`}
       style={selected ? { borderColor: color } : undefined}
     >
-      <div className="p-4">
+      <div>
         {/* Header row */}
-        <div className="flex items-center gap-2.5 mb-1">
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-pressed={selected}
+          className={`w-full flex items-center gap-2.5 p-4 text-left ${selected ? 'pb-1' : ''}`}
+        >
           {/* Color bar */}
           <div
             className="w-1 h-8 rounded-full shrink-0"
@@ -74,11 +79,11 @@ export function PathwayCard({
               <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
             )}
           </div>
-        </div>
+        </button>
 
         {/* 4-year preview (only when selected) */}
         {selected && (
-          <div className="mt-3 pt-3 border-t border-border/50">
+          <div className="mx-4 mb-4 mt-3 pt-3 border-t border-border/50">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {([9, 10, 11, 12] as const).map((grade) => {
                 const courseId = pathway.courses[grade];
@@ -188,6 +193,6 @@ export function PathwayCard({
           </div>
         )}
       </div>
-    </button>
+    </div>
   );
 }

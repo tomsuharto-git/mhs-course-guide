@@ -7,6 +7,8 @@ import { DEPARTMENT_META } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
+import { PlannedCoursesNote } from './PlannedCoursesNote';
+import { departmentCourses } from '@/lib/journey/restore-wizard';
 
 interface MathEntryStepProps {
   stepIndex: number;
@@ -33,6 +35,8 @@ export function MathEntryStep({
   const selectedEntry = wizard.selections.mathEntry;
   const selectedPathway = wizard.selections.math;
   const entryPoint = mathEntryPoints.find((e) => e.id === selectedEntry);
+
+  const planned = departmentCourses(plan, 'math').length > 0;
 
   const handleEntrySelect = (entryId: string) => {
     setMathEntry(entryId);
@@ -72,6 +76,7 @@ export function MathEntryStep({
     return (
       <div>
         <WizardHeader stepIndex={stepIndex} />
+      {!selectedPathway && <PlannedCoursesNote plan={plan} department={'math'} />}
 
         <p className="text-sm text-text-muted mb-4">
           What was your middle school math level?
@@ -109,8 +114,8 @@ export function MathEntryStep({
           currentStep={stepIndex}
           onNext={goNext}
           onBack={goBack}
-          canAdvance={false}
-          nextLabel="Select an entry point above"
+          canAdvance={planned}
+          nextLabel={planned ? undefined : "Select an entry point above"}
         />
       </div>
     );
@@ -120,6 +125,7 @@ export function MathEntryStep({
   return (
     <div>
       <WizardHeader stepIndex={stepIndex} />
+      {!selectedPathway && <PlannedCoursesNote plan={plan} department={'math'} />}
 
       {/* Back to entry selection */}
       <button
@@ -153,7 +159,7 @@ export function MathEntryStep({
         currentStep={stepIndex}
         onNext={goNext}
         onBack={goBack}
-        canAdvance={!!selectedPathway}
+        canAdvance={!!selectedPathway || planned}
       />
     </div>
   );

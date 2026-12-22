@@ -7,6 +7,8 @@ import { getCourseById, allCourses } from '@/data/courses';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { isPrerequisiteMet } from '@/lib/journey/prerequisite-engine';
 import { calculateProgress, creditsForGrade } from '@/lib/journey/credit-calculator';
+import { SCHEDULE_MAX } from '@/lib/journey/credit-load';
+import { joinWithOr } from '@/lib/journey/share-link';
 import { graduationRequirements } from '@/data/graduation-requirements';
 import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
@@ -83,7 +85,7 @@ export function ElectiveBrowseStep({
 
   const completedByGrade = useMemo(() => {
     const map: Record<number, Set<string>> = {};
-    let cumulative = new Set<string>();
+    const cumulative = new Set<string>();
     for (const grade of [9, 10, 11, 12]) {
       map[grade] = new Set(cumulative);
       for (const id of plan[grade] ?? []) {
@@ -127,8 +129,6 @@ export function ElectiveBrowseStep({
   const track = activeTabData.track;
   const deptColor = activeTabData.color;
 
-  const FULL_THRESHOLD = 35; // 7 periods × 5 cr
-
   const gradeCredits = useMemo(() => {
     const map: Record<number, number> = {};
     for (const g of [9, 10, 11, 12]) {
@@ -142,9 +142,19 @@ export function ElectiveBrowseStep({
     if (!course) return [];
     return course.grades.filter((g) => {
       if (planCourseIds.has(course.id)) return false;
-      if (gradeCredits[g] >= FULL_THRESHOLD) return false;
+      if (gradeCredits[g] + course.credits > SCHEDULE_MAX) return false;
       return isPrerequisiteMet(course, completedByGrade[g] ?? new Set(), allCourseIds);
     });
+  };
+
+  /** Why a course can't be added anywhere yet: an earlier course is missing, or no year has room. */
+  const getBlockReason = (courseId: string): string => {
+    const course = lookup.get(courseId);
+    if (!course) return '';
+    const ready = course.grades.some((g) => isPrerequisiteMet(course, completedByGrade[g] ?? new Set(), allCourseIds));
+    if (ready) return 'No year has room';
+    const names = course.prerequisites.filter((p) => allCourseIds.has(p)).map((p) => getCourseById(p)!.name);
+    return names.length <= 3 ? `Take ${joinWithOr(names)} first` : 'Take an earlier course first';
   };
 
   const handleAdd = (courseId: string, grade: number) => {
@@ -225,6 +235,7 @@ export function ElectiveBrowseStep({
           onRemove={handleRemove}
           blocked={blocked}
           getEligibleGrades={getEligibleGrades}
+          getBlockReason={getBlockReason}
           gradeCredits={gradeCredits}
         />
       </div>
@@ -242,6 +253,7 @@ export function ElectiveBrowseStep({
           onRemove={handleRemove}
           blocked={blocked}
           getEligibleGrades={getEligibleGrades}
+          getBlockReason={getBlockReason}
           gradeCredits={gradeCredits}
         />
       </div>
@@ -277,6 +289,7 @@ interface TableProps {
   onRemove: (grade: number, courseId: string) => void;
   blocked: Blocked | null;
   getEligibleGrades: (courseId: string) => number[];
+  getBlockReason: (courseId: string) => string;
   gradeCredits: Record<number, number>;
 }
 
@@ -291,6 +304,7 @@ function DisciplineTable({
   onRemove,
   blocked,
   getEligibleGrades,
+  getBlockReason,
   gradeCredits,
 }: TableProps) {
   const maxRow = Math.max(...track.nodes.map((n) => n.row));
@@ -351,6 +365,7 @@ function DisciplineTable({
                           inPlan={planCourseIds.has(node.courseId)}
                           isAdding={addingCourse === node.courseId}
                           eligibleGrades={getEligibleGrades(node.courseId)}
+                          blockReason={getBlockReason(node.courseId)}
                           onStartAdd={() => onStartAdd(node.courseId)}
                           onCancelAdd={() => onStartAdd(null)}
                           onAdd={(grade) => onAdd(node.courseId, grade)}
@@ -385,6 +400,7 @@ function DisciplineMobile({
   onRemove,
   blocked,
   getEligibleGrades,
+  getBlockReason,
   gradeCredits,
 }: TableProps) {
   const groups = track.rowGroups ?? [];
@@ -425,6 +441,7 @@ function DisciplineMobile({
                               inPlan={planCourseIds.has(node.courseId)}
                               isAdding={addingCourse === node.courseId}
                               eligibleGrades={getEligibleGrades(node.courseId)}
+                          blockReason={getBlockReason(node.courseId)}
                               onStartAdd={() => onStartAdd(node.courseId)}
                               onCancelAdd={() => onStartAdd(null)}
                               onAdd={(grade) => onAdd(node.courseId, grade)}
@@ -457,6 +474,7 @@ function ElectiveCourseCard({
   inPlan,
   isAdding,
   eligibleGrades,
+  blockReason,
   gradeCredits,
   plan,
   onStartAdd,
@@ -471,6 +489,8 @@ function ElectiveCourseCard({
   inPlan: boolean;
   isAdding: boolean;
   eligibleGrades: number[];
+  /** Shown in place of Add when no grade can take the course. */
+  blockReason: string;
   gradeCredits: Record<number, number>;
   plan: CoursePlan;
   onStartAdd: () => void;
@@ -567,18 +587,19 @@ function ElectiveCourseCard({
     <div className="group px-2 py-1.5 rounded-md border border-border hover:border-border/80 bg-white transition-colors">
       <div className="flex items-start justify-between gap-1">
         <span className="text-xs font-medium text-text leading-tight">{label || course.name}</span>
-        <button
-          onClick={handleStartAdd}
-          disabled={eligibleGrades.length === 0}
-          className={`text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0 transition-colors ${
-            eligibleGrades.length > 0
-              ? 'bg-mountie-blue/10 text-mountie-blue hover:bg-mountie-blue/20'
-              : 'bg-border/30 text-text-muted/40 cursor-not-allowed'
-          }`}
-        >
-          {eligibleGrades.length === 0 ? 'Full' : 'Add'}
-        </button>
+        {eligibleGrades.length > 0 && (
+          <button
+            onClick={handleStartAdd}
+            aria-label={`Add ${course.name}`}
+            className="text-xs font-medium px-2 py-1 rounded shrink-0 transition-colors bg-mountie-blue/10 text-mountie-blue hover:bg-mountie-blue/20"
+          >
+            Add
+          </button>
+        )}
       </div>
+      {eligibleGrades.length === 0 && (
+        <p className="mt-0.5 text-[11px] leading-snug text-text-muted">{blockReason}</p>
+      )}
       <div className="mt-1">
         <LevelBadge level={course.level} deptColor={deptColor} />
       </div>
@@ -590,7 +611,6 @@ function ElectiveCourseCard({
 
 const ELECTIVE_DEPTS = new Set(['visual-performing-arts', 'career-technical']);
 const GRADE_LABELS: Record<number, string> = { 9: 'Grade 9', 10: 'Grade 10', 11: 'Grade 11', 12: 'Grade 12' };
-const FULL_CREDIT_THRESHOLD = 35;
 
 function ElectivesSummary({
   plan,
@@ -661,7 +681,7 @@ function ElectivesSummary({
             {([9, 10, 11, 12] as const).map((grade) => {
               const courses = byGrade[grade];
               const credits = gradeCredits[grade] ?? 0;
-              const isFull = credits >= FULL_CREDIT_THRESHOLD;
+              const isFull = credits >= SCHEDULE_MAX;
 
               return (
                 <div key={grade}>
