@@ -13,6 +13,7 @@ import { YearColumn } from '@/components/journey/YearColumn';
 import { CoursePicker } from '@/components/journey/CoursePicker';
 import { GraduationProgress } from '@/components/journey/GraduationProgress';
 import { PlanActions } from '@/components/journey/PlanActions';
+import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 
 const GRADES = [9, 10, 11, 12] as const;
@@ -31,6 +32,12 @@ interface ReviewStepProps {
   lookup?: CourseLookup;
   /** A child's plan (signed in): year states, Confirmed, custom courses. */
   child?: ChildPlanControls;
+  /** Signed out, once the student's grade is set. */
+  yearState?: (grade: number) => YearState;
+  /** Signed out: asks the grade again. */
+  onSetGrade?: () => void;
+  /** 10th to 12th grade: opens "What have you already taken?". */
+  onEditTaken?: () => void;
 }
 
 export function ReviewStep({
@@ -44,13 +51,16 @@ export function ReviewStep({
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
+  yearState = child?.yearState,
+  onSetGrade,
+  onEditTaken,
 }: ReviewStepProps) {
   const [pickerGrade, setPickerGrade] = useState<number | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
 
   const progress = calculateProgress(plan, lookup, graduationRequirements);
   const unmet = progress.filter((p) => !p.met);
-  const rules = entryRules(plan, lookup, (g) => child?.yearState(g) === 'completed');
+  const rules = entryRules(plan, lookup, (g) => yearState?.(g) === 'completed');
   const outOfOrder = rules.filter((r) => r.missing.length > 0);
   const toCheck = rules.filter((r) => r.rule);
 
@@ -119,6 +129,24 @@ export function ReviewStep({
 
       {/* Edit department shortcuts */}
       <div className="print:hidden flex flex-wrap gap-2 mb-5">
+        {onSetGrade && (
+          <button
+            type="button"
+            onClick={onSetGrade}
+            className="text-[11px] px-2.5 py-1 rounded-full border border-mountie-blue text-mountie-blue hover:bg-mountie-blue/5 transition-colors"
+          >
+            {yearState ? 'Change grade' : 'Set grade'}
+          </button>
+        )}
+        {onEditTaken && (
+          <button
+            type="button"
+            onClick={onEditTaken}
+            className="text-[11px] px-2.5 py-1 rounded-full border border-mountie-blue text-mountie-blue hover:bg-mountie-blue/5 transition-colors"
+          >
+            Edit what you took
+          </button>
+        )}
         {WIZARD_STEPS.slice(0, -1).map((step, i) => (
           <button
             key={step.id}
@@ -141,6 +169,7 @@ export function ReviewStep({
             onRemove={(courseId, opts) => handleRemove(grade, courseId, opts)}
             lookup={lookup}
             child={child}
+            yearState={yearState}
           />
         ))}
       </div>
@@ -199,6 +228,7 @@ export function ReviewStep({
           onClose={() => setPickerGrade(null)}
           suspended={suspended}
           lookup={lookup}
+          showAll={(g) => yearState !== undefined && yearState(g) !== 'planning'}
         />
       )}
     </div>

@@ -65,6 +65,8 @@ export interface WizardState {
   blockedByCompleted?: boolean;
   /** The refusal was for a course with grades. */
   blockedByGrades?: boolean;
+  /** The last course swap on this step, for "Switching to … closes …". */
+  lastChange?: { department: string; grade: number; from: string; to: string };
 }
 
 export const INITIAL_WIZARD_STATE: WizardState = {

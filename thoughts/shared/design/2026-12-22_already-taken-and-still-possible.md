@@ -1,6 +1,6 @@
 # Already taken, and Still possible: short design
 
-Status: waiting for Tom's approval. Revises the locked spec's A1 (grade question) by adding a screen after it; builds A1 for signed-out visitors, which was never done.
+Status: approved by Tom 2026-12-22. Revises the locked spec's A1 (grade question) by adding a screen after it; builds A1 for signed-out visitors, which was never done.
 
 ## Why
 
@@ -20,7 +20,7 @@ Found on 2026-12-22:
 
 **Grade question (spec A1).** Signed out, first visit with no saved plan: "What grade are you in?" 9, 10, 11, 12, Not yet at MHS. Skippable. Stores the class year in localStorage (`mhs-class-of`), never the grade. A returning visitor with a plan isn't interrupted: Review has a "Set grade" link. Signed in, the child's Class of answers it, so it isn't asked.
 
-**The screen.** Grades 10 to 12 only. One column per finished year plus the current year; on phones, one year at a time.
+**The screen.** Grades 10 to 12 only. One column per finished year plus the current year; on phones the years stack.
 - Rows: English, Math, Science, Social Studies, World Language. Each is a list of every course offered in that grade, with no prerequisite filter. A second course can be added to a row.
 - Health & PE: one ticked box per year, "Took health and gym".
 - "Add an elective" opens the course picker, also unfiltered. "Not listed" is the existing custom course, signed in only.
@@ -43,7 +43,8 @@ Changing a course adds what changed: "Switching to Geometry closes AP Calculus B
 
 - Lists AP and High Honors courses only.
 - Worked out from the catalog's prerequisites and grade levels: walk forward from the courses in the plan, one course a year in that subject. Always says "at one class a year", because doubling up can reopen a door.
-- "Possible" is about the course order only. The line ends "Grades and recommendations also count", and entry rules stay on Review.
+- "Possible" is about the course order only. The line ends "This only checks the usual order of courses. Many also need a minimum grade or a teacher's recommendation, and families can ask the school to move a student up a level." (Tom asked what the first wording meant, 2026-12-22.) Entry rules stay on Review.
+- Some courses need two earlier courses (AP Biology: Honors Biology and Honors Chemistry), but `prerequisites` means "any one of". The walk needs the "both" rules from the Program of Studies too.
 - Nothing is typed by hand, so next year's catalog updates it.
 
 Checked against the Program of Studies: regular Geometry in 9th still reaches AP Calculus AB (Algebra II Honors, then Precalculus Honors or AP Precalculus). It does not reach BC, which needs AP Precalculus/Intro. to Calculus or AP Calculus AB first.

@@ -4,6 +4,8 @@ import { PathwayOption } from '@/data/wizard/types';
 import { getCourseById } from '@/data/courses';
 import { DEPARTMENT_META, Department } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
+import { courseLabel } from '@/lib/journey/course-label';
+import type { SettledYears } from '@/lib/journey/from-taken';
 import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
 
 const GRADE_LABELS: Record<number, string> = {
@@ -23,6 +25,8 @@ interface PathwayCardProps {
   blockedByCompleted?: boolean;
   /** The refusal was for a course with grades. */
   blockedByGrades?: boolean;
+  /** Years already taken: shown as they were, not as the pathway has them. */
+  settledYears?: SettledYears;
 }
 
 export function PathwayCard({
@@ -35,6 +39,7 @@ export function PathwayCard({
   confirmedBlock,
   blockedByCompleted = false,
   blockedByGrades = false,
+  settledYears = {},
 }: PathwayCardProps) {
   const color = DEPARTMENT_META[department]?.color ?? '#666';
 
@@ -86,6 +91,21 @@ export function PathwayCard({
           <div className="mx-4 mb-4 mt-3 pt-3 border-t border-border/50">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {([9, 10, 11, 12] as const).map((grade) => {
+                const settled = settledYears[grade];
+                if (settled) {
+                  return (
+                    <div key={grade} className="min-w-0">
+                      <div className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1">
+                        {GRADE_LABELS[grade]}
+                      </div>
+                      <div className="rounded-lg bg-warm-gray px-2 py-1.5 text-[11px] leading-tight text-text-muted">
+                        {settled.length > 0
+                          ? settled.map((id) => courseLabel(getCourseById(id)!)).join(', ')
+                          : 'Not entered'}
+                      </div>
+                    </div>
+                  );
+                }
                 const courseId = pathway.courses[grade];
                 const choices = pathway.choices?.[grade];
                 const choiceKey = `${department}-${grade}`;

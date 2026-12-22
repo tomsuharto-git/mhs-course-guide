@@ -49,6 +49,7 @@ export function YearColumn({
   lookup = CATALOG_LOOKUP,
   children,
   child,
+  yearState,
 }: {
   grade: number;
   plan: CoursePlan;
@@ -65,9 +66,11 @@ export function YearColumn({
    * courses. Omitted signed out, where the column looks as it always has.
    */
   child?: ChildPlanControls;
+  /** Signed out, once the student's grade is set. A child's plan has its own. */
+  yearState?: (grade: number) => YearState;
 }) {
   const [addingCustom, setAddingCustom] = useState(false);
-  const state = child?.yearState(grade);
+  const state = (child?.yearState ?? yearState)?.(grade);
   const selectedIds = plan[grade] ?? [];
   const courses = selectedIds
     .map((id) => lookup.get(id))

@@ -23,6 +23,17 @@ export function departmentCourses(plan: CoursePlan, department: string): { grade
   );
 }
 
+/** Every pathway a department's step offers, across its starting points. */
+export function pathwaysFor(department: string): { pathway: PathwayOption; entryId?: string; entryLabel?: string }[] {
+  const entryPoints =
+    department === 'math' ? mathEntryPoints : department === 'world-languages' ? languageEntryPoints : null;
+  if (entryPoints) {
+    return entryPoints.flatMap((e) => e.pathways.map((pathway) => ({ pathway, entryId: e.id, entryLabel: e.label })));
+  }
+  const step = WIZARD_STEPS.find((s) => s.department === department);
+  return (PATHWAY_MAP[step?.id ?? ''] ?? []).map((pathway) => ({ pathway }));
+}
+
 /**
  * The course the plan holds in each grade where the pathway offers one, or null when the plan
  * isn't this pathway: a year is missing, swapped for something else, or has an extra course.
@@ -58,16 +69,13 @@ export function restoreWizard(plan: CoursePlan): WizardState {
   const selections: WizardState['selections'] = {};
   const gradeChoices: Record<string, string> = {};
   for (const department of DEPARTMENTS) {
-    const entryPoints =
-      department === 'math' ? mathEntryPoints : department === 'world-languages' ? languageEntryPoints : null;
-    const step = WIZARD_STEPS.find((s) => s.department === department);
-    const pathways = entryPoints ? entryPoints.flatMap((e) => e.pathways) : (PATHWAY_MAP[step?.id ?? ''] ?? []);
-    const match = bestMatch(pathways, plan, department);
+    const offered = pathwaysFor(department);
+    const match = bestMatch(offered.map((o) => o.pathway), plan, department);
     if (!match) continue;
     selections[department] = match.pathway.id;
-    const entry = entryPoints?.find((e) => e.pathways.includes(match.pathway));
-    if (department === 'math') selections.mathEntry = entry?.id;
-    if (department === 'world-languages') selections.languageEntry = entry?.id;
+    const entryId = offered.find((o) => o.pathway === match.pathway)?.entryId;
+    if (department === 'math') selections.mathEntry = entryId;
+    if (department === 'world-languages') selections.languageEntry = entryId;
     for (const [grade, id] of Object.entries(match.picked)) gradeChoices[`${department}-${grade}`] = id;
   }
   return { currentStep: WIZARD_STEPS.length - 1, selections, gradeChoices };

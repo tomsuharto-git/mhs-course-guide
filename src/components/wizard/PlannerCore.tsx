@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
+import type { Grade } from '@/lib/school-year';
 import { usePlan } from '@/lib/journey/use-plan';
 import { useSharedPlan } from '@/lib/journey/use-shared-plan';
 import { isPlanEmpty } from '@/lib/journey/share-link';
@@ -9,13 +10,19 @@ import { SharedPlanView } from '@/components/journey/SharedPlanView';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { AddFromCatalog, readAddParam } from './AddFromCatalog';
+import { AlreadyTaken } from './steps/AlreadyTaken';
+import { GradeQuestion } from './steps/GradeQuestion';
+import type { TakenControls } from './taken-context';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
+import { getCourseById } from '@/data/courses';
+import { useDeviceGrade, type DeviceGrade } from '@/lib/journey/device-grade';
+import type { YearState } from '@/lib/journey/year-state';
 import type { CourseLookup } from '@/lib/journey/course-lookup';
 import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 import { departmentCourses, restoreWizard } from '@/lib/journey/restore-wizard';
-import { departmentClearChanges, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
+import { departmentClearChanges, type GradeOpen, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
 // signed-out /planner page.
@@ -34,6 +41,9 @@ export interface PlanSource {
   shareUrl: () => string;
   /** A child's plan only: year states, Confirmed, Honors by contract, custom courses. */
   child?: ChildPlanControls;
+  /** Signed out: the grade set on this device, if any, and the year states it gives. */
+  deviceGrade?: DeviceGrade;
+  yearState?: (grade: number) => YearState;
 }
 
 const keepNothing: KeepEntry = () => false;
@@ -63,7 +73,9 @@ export function DevicePlanner({
   saveSharedAsChild?: SaveSharedAsChild;
 }) {
   const device = usePlan();
-  return <PlannerCore source={device} device={device} banner={banner} saveSharedAsChild={saveSharedAsChild} />;
+  const { loaded: gradeLoaded, yearState, ...deviceGrade } = useDeviceGrade();
+  const source: PlanSource = { ...device, loaded: device.loaded && gradeLoaded, deviceGrade, yearState };
+  return <PlannerCore source={source} device={device} banner={banner} saveSharedAsChild={saveSharedAsChild} />;
 }
 
 export function PlannerCore({
@@ -78,19 +90,40 @@ export function PlannerCore({
   banner?: ReactNode;
   saveSharedAsChild?: SaveSharedAsChild;
 }) {
-  const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child } = source;
-  // Wizard autofill never removes or replaces a Confirmed course (spec A3), any course in a
-  // Completed year (what the student actually took), or a course with grades (removing it
-  // deletes them).
-  const keep: KeepEntry = useMemo(
-    () =>
-      child
-        ? (grade, key) =>
-            child.isConfirmed(grade, key) ||
-            child.yearState(grade) === 'completed' ||
-            child.hasGrades?.(grade, key) === true
-        : keepNothing,
+  const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child, deviceGrade } = source;
+  const yearState = child?.yearState ?? source.yearState;
+  // Finished years, then this year, for a 10th to 12th grader. Empty for everyone else, and
+  // then the planner works as if the grade weren't known.
+  const takenYears = useMemo(() => {
+    const now = [10, 11, 12].find((g) => yearState?.(g) === 'in-progress');
+    return now ? [9, 10, 11, 12].filter((g) => g <= now) : [];
+  }, [yearState]);
+  // This year's courses a pathway filled in during this visit ("10:alg-2-h"): still a
+  // suggestion, so another pathway may replace them. Everything else this year is settled.
+  const [suggested, setSuggested] = useState<ReadonlySet<string>>(new Set());
+  const settled: KeepEntry = useCallback(
+    (grade, key) =>
+      yearState?.(grade) === 'completed' || (takenYears.includes(grade) && !suggested.has(`${grade}:${key}`)),
+    [yearState, takenYears, suggested]
+  );
+  const locked: KeepEntry = useCallback(
+    (grade, key) => child?.isConfirmed(grade, key) === true || child?.hasGrades?.(grade, key) === true,
     [child]
+  );
+  // Autofill never removes or replaces a Confirmed course (spec A3), what the student has
+  // taken or is taking, or a course with grades (removing it deletes them).
+  const keep: KeepEntry = useMemo(
+    () => (yearState ? (grade, key) => locked(grade, key) || settled(grade, key) : keepNothing),
+    [yearState, locked, settled]
+  );
+  // Nor does it add to a finished year: that holds only what was really taken.
+  const open: GradeOpen = useCallback((grade) => yearState?.(grade) !== 'completed', [yearState]);
+  const noteSuggested = useCallback(
+    (adds: PlanChange[]) => {
+      const now = adds.filter((a) => takenYears.includes(a.grade));
+      if (now.length > 0) setSuggested((prev) => new Set([...prev, ...now.map((a) => `${a.grade}:${a.courseId}`)]));
+    },
+    [takenYears]
   );
   const loaded = source.loaded && device.loaded;
   const { replacePlan } = device;
@@ -100,6 +133,8 @@ export function PlannerCore({
   // not on a blank step 1. Set during render, so step 1 never flashes. Writes nothing.
   const [restored, setRestored] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
+  // A question shown before the steps (or over them, from Review).
+  const [intro, setIntro] = useState<'grade' | 'taken' | null>(null);
   if (loaded && !restored) {
     setRestored(true);
     const add = readAddParam();
@@ -107,6 +142,11 @@ export function PlannerCore({
     const start = restoreWizard(plan);
     // Adding a course from its page happens on Review, where the four years are.
     setWizard(add ? { ...start, currentStep: WIZARD_STEPS.length - 1 } : start);
+    // Only an empty plan is asked: a returning visitor isn't interrupted.
+    if (!add && isPlanEmpty(plan)) {
+      if (deviceGrade && !deviceGrade.answered) setIntro('grade');
+      else if (takenYears.length > 0) setIntro('taken');
+    }
   }
   const closeAdding = useCallback(() => {
     setAdding(null);
@@ -119,6 +159,7 @@ export function PlannerCore({
       ...prev,
       currentStep: Math.max(0, Math.min(step, WIZARD_STEPS.length - 1)),
       confirmedBlock: undefined,
+      lastChange: undefined,
     }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -128,6 +169,7 @@ export function PlannerCore({
       ...prev,
       currentStep: Math.min(prev.currentStep + 1, WIZARD_STEPS.length - 1),
       confirmedBlock: undefined,
+      lastChange: undefined,
     }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -137,6 +179,7 @@ export function PlannerCore({
       ...prev,
       currentStep: Math.max(prev.currentStep - 1, 0),
       confirmedBlock: undefined,
+      lastChange: undefined,
     }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -156,8 +199,13 @@ export function PlannerCore({
   const applyPathway = useCallback(
     (department: string, pathwayId: string, courses: Record<number, string>) => {
       // A Confirmed course stays, and the pathway's course for its grade isn't added.
-      const { removes, adds } = pathwayChanges(plan, department, courses, keep);
+      const { removes, adds } = pathwayChanges(plan, department, courses, keep, open);
       batchUpdate(removes, adds);
+      noteSuggested(adds);
+      // The first year the pathway changes, for "Switching to … closes …".
+      const swapped = adds
+        .map(({ grade, courseId }) => ({ grade, to: courseId, from: removes.find((x) => x.grade === grade)?.courseId }))
+        .find(({ from, to }) => from && from !== to);
       setWizard((prev) => {
         // Clear stale gradeChoices for this department so PathwayCard
         // previews show the new pathway's courses, not leftovers.
@@ -172,20 +220,21 @@ export function PlannerCore({
           selections: { ...prev.selections, [department]: pathwayId },
           gradeChoices: newGradeChoices,
           confirmedBlock: undefined,
+          lastChange: swapped?.from ? { department, grade: swapped.grade, from: swapped.from, to: swapped.to } : undefined,
         };
       });
     },
-    [plan, batchUpdate, keep]
+    [plan, batchUpdate, keep, open, noteSuggested]
   );
 
   // Swap a single grade's course within a department
   const setGradeChoice = useCallback(
     (key: string, courseId: string, grade: number, department: string) => {
-      const changes = gradeChoiceChanges(plan, grade, department, courseId, keep);
+      const completed = !open(grade);
+      const changes = completed ? null : gradeChoiceChanges(plan, grade, department, courseId, keep);
       // A Confirmed or graded course (or a Completed year) holds this grade: the choice
       // changes nothing, and the card says why.
       if (!changes) {
-        const completed = child?.yearState(grade) === 'completed';
         // The grades note only when a course that actually blocked the choice (this
         // department, this grade) has grades and isn't Confirmed: for a Confirmed one,
         // "Unlock it" is the first step whatever its grades.
@@ -198,13 +247,34 @@ export function PlannerCore({
         return;
       }
       batchUpdate(changes.removes, changes.adds);
+      noteSuggested(changes.adds);
+      const from = changes.removes[0]?.courseId;
       setWizard((prev) => ({
         ...prev,
         gradeChoices: { ...prev.gradeChoices, [key]: courseId },
         confirmedBlock: undefined,
+        lastChange: from && from !== courseId ? { department, grade, from, to: courseId } : undefined,
       }));
     },
-    [plan, batchUpdate, keep, child]
+    [plan, batchUpdate, keep, open, child, noteSuggested]
+  );
+
+  // "Pick each year yourself": one year's course, matching no pathway in particular.
+  const setYearCourse = useCallback(
+    (department: string, grade: number, courseId: string | null) => {
+      if (!open(grade)) return;
+      const here = (plan[grade] ?? []).filter((id) => getCourseById(id)?.department === department);
+      if (here.some((id) => keep(grade, id))) return;
+      const adds = courseId ? [{ grade, courseId }] : [];
+      batchUpdate(here.map((id) => ({ grade, courseId: id })), adds);
+      noteSuggested(adds);
+      setWizard((prev) => ({
+        ...prev,
+        selections: { ...prev.selections, [department]: undefined },
+        lastChange: here[0] && courseId && here[0] !== courseId ? { department, grade, from: here[0], to: courseId } : undefined,
+      }));
+    },
+    [plan, batchUpdate, keep, open, noteSuggested]
   );
 
   const setMathEntry = useCallback((entryId: string) => {
@@ -227,6 +297,7 @@ export function PlannerCore({
       if (!replacePlan(next)) return false;
       // Review shows what was saved and has no auto-fill, so this adds no writes
       setWizard(restoreWizard(next));
+      setIntro(null);
       dismiss();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return true;
@@ -242,7 +313,9 @@ export function PlannerCore({
   const handleStartOver = useCallback(() => {
     clearAll();
     setWizard(INITIAL_WIZARD_STATE);
-  }, [clearAll]);
+    setSuggested(new Set());
+    if (takenYears.length > 0) setIntro('taken');
+  }, [clearAll, takenYears]);
 
   // Determine which steps have been "completed"
   const completedSteps = new Set<number>();
@@ -257,7 +330,36 @@ export function PlannerCore({
     completedSteps.add(5);
   }
 
-  const finishedYears = child ? [9, 10, 11, 12].filter((g) => child.yearState(g) === 'completed') : [];
+  const emptyYears = takenYears.filter((g) => yearState?.(g) === 'completed' && (plan[g] ?? []).length === 0);
+
+  // Changed on "Already taken": no longer a pathway's suggestion.
+  const settle = (grade: number, key: string) =>
+    setSuggested((prev) => new Set([...prev].filter((k) => k !== `${grade}:${key}`)));
+  const closeIntro = (saved: boolean) => {
+    if (saved) setSuggested(new Set());
+    // The answers may have changed what the plan matches; stay on the same step.
+    setWizard((prev) => ({ ...restoreWizard(plan), currentStep: prev.currentStep }));
+    setIntro(null);
+    window.scrollTo({ top: 0 });
+  };
+  const answerGrade = (grade: Grade | null) => {
+    deviceGrade?.setGrade(grade);
+    setIntro(grade !== null && grade >= 10 ? 'taken' : null);
+    window.scrollTo({ top: 0 });
+  };
+  const taken: TakenControls | undefined =
+    takenYears.length > 0
+      ? {
+          settled,
+          finished: (grade) => !open(grade),
+          locked,
+          setYearCourse,
+          edit: () => {
+            setIntro('taken');
+            window.scrollTo({ top: 0 });
+          },
+        }
+      : undefined;
 
   if (!loaded) return <PlannerSpinner />;
 
@@ -282,7 +384,38 @@ export function PlannerCore({
         {adding && (
           <AddFromCatalog courseId={adding} plan={plan} onAdd={(grade) => addCourse(grade, adding)} onClose={closeAdding} />
         )}
-        <WizardLayout
+        {intro && (
+          <>
+            {banner}
+            {intro === 'grade' ? (
+              <GradeQuestion
+                current={deviceGrade?.grade ?? null}
+                onAnswer={answerGrade}
+                onCancel={deviceGrade?.answered || !isPlanEmpty(plan) ? () => setIntro(null) : undefined}
+              />
+            ) : (
+              <AlreadyTaken
+                plan={plan}
+                years={takenYears}
+                finished={(grade) => !open(grade)}
+                locked={locked}
+                addCourse={(grade, id) => {
+                  settle(grade, id);
+                  addCourse(grade, id);
+                }}
+                removeCourse={(grade, id) => {
+                  settle(grade, id);
+                  removeCourse(grade, id);
+                }}
+                onDone={closeIntro}
+                suspended={!!shared}
+                lookup={lookup}
+                child={child}
+              />
+            )}
+          </>
+        )}
+        {!intro && <WizardLayout
           currentStep={wizard.currentStep}
           completedSteps={completedSteps}
           plan={plan}
@@ -292,13 +425,13 @@ export function PlannerCore({
           banner={banner}
           lookup={lookup}
         >
-          {finishedYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
+          {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
             <p className="mb-5 px-3 py-2.5 rounded-lg bg-white border border-border text-xs text-text-muted leading-relaxed">
-              <span className="font-semibold text-text">
-                Grade {finishedYears.join(' and ').replace(/ and (?=.* and )/g, ', ')}{' '}
-                {finishedYears.length === 1 ? 'is' : 'are'} already finished.
-              </span>{' '}
-              Picking a pathway fills in a typical year. On Review, change it to what was really taken.
+              Grade {emptyYears.join(' and ').replace(/ and (?=.* and )/g, ', ')}{' '}
+              {emptyYears.length === 1 ? 'is' : 'are'} finished but empty.{' '}
+              <button type="button" onClick={taken?.edit} className="font-medium text-mountie-blue hover:underline">
+                Add what was taken
+              </button>
             </p>
           )}
           <WizardContent
@@ -306,7 +439,10 @@ export function PlannerCore({
             plan={plan}
             addCourse={addCourse}
             removeCourse={removeCourse}
-            clearAll={clearAll}
+            clearAll={() => {
+              clearAll();
+              setSuggested(new Set());
+            }}
             shareUrl={shareUrl}
             applyPathway={applyPathway}
             setGradeChoice={setGradeChoice}
@@ -320,8 +456,11 @@ export function PlannerCore({
             suspended={!!shared}
             lookup={lookup}
             child={child}
+            yearState={yearState}
+            taken={taken}
+            onSetGrade={deviceGrade ? () => setIntro('grade') : undefined}
           />
-        </WizardLayout>
+        </WizardLayout>}
       </div>
     </>
   );

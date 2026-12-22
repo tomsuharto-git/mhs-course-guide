@@ -29,6 +29,9 @@ export function CoursePicker({
   onClose,
   suspended = false,
   lookup = CATALOG_LOOKUP,
+  showAll,
+  grades = GRADES,
+  exclude,
 }: {
   initialGrade: number;
   plan: CoursePlan;
@@ -38,6 +41,12 @@ export function CoursePicker({
   suspended?: boolean;
   /** Resolves plan keys already in the plan (custom courses included); the picker itself lists the catalog only. */
   lookup?: CourseLookup;
+  /** Grades whose list ignores prerequisites: the course was really taken. */
+  showAll?: (grade: number) => boolean;
+  /** The grade tabs to offer. */
+  grades?: readonly number[];
+  /** Courses to leave out. */
+  exclude?: (course: Course) => boolean;
 }) {
   const [activeGrade, setActiveGrade] = useState(initialGrade);
   const [search, setSearch] = useState("");
@@ -61,9 +70,14 @@ export function CoursePicker({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose, suspended]);
 
+  const ignorePrerequisites = showAll?.(activeGrade) ?? false;
   const available = useMemo(
-    () => getAvailableCourses(plan, activeGrade, plannableCourses),
-    [plan, activeGrade],
+    () => {
+      if (!ignorePrerequisites) return getAvailableCourses(plan, activeGrade, plannableCourses);
+      const listed = new Set(grades.flatMap((g) => plan[g] ?? []));
+      return plannableCourses.filter((c) => c.grades.includes(activeGrade) && !listed.has(c.id) && !exclude?.(c));
+    },
+    [plan, activeGrade, ignorePrerequisites, grades, exclude],
   );
 
   const filtered = useMemo(() => {
@@ -164,7 +178,7 @@ export function CoursePicker({
 
           {/* Grade tabs */}
           <div className="flex gap-1 mb-3 bg-warm-gray rounded-lg p-1">
-            {GRADES.map((g) => (
+            {grades.map((g) => (
               <button
                 key={g}
                 onClick={() => setActiveGrade(g)}

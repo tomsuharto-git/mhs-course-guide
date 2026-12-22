@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { mathEntryPoints } from '@/data/wizard/math-pathways';
@@ -9,6 +10,10 @@ import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
 import { PlannedCoursesNote } from './PlannedCoursesNote';
 import { departmentCourses } from '@/lib/journey/restore-wizard';
+import { settledYears } from '@/lib/journey/from-taken';
+import type { TakenControls } from '../taken-context';
+import { FromTaken } from './FromTaken';
+import { StillPossible } from './StillPossible';
 
 interface MathEntryStepProps {
   stepIndex: number;
@@ -19,6 +24,8 @@ interface MathEntryStepProps {
   setMathEntry: (entryId: string) => void;
   goNext: () => void;
   goBack: () => void;
+  /** Set once the student is known to be in 10th to 12th grade. */
+  taken?: TakenControls;
 }
 
 export function MathEntryStep({
@@ -30,6 +37,7 @@ export function MathEntryStep({
   setMathEntry,
   goNext,
   goBack,
+  taken,
 }: MathEntryStepProps) {
   const color = DEPARTMENT_META.math.color;
   const selectedEntry = wizard.selections.mathEntry;
@@ -37,6 +45,8 @@ export function MathEntryStep({
   const entryPoint = mathEntryPoints.find((e) => e.id === selectedEntry);
 
   const planned = departmentCourses(plan, 'math').length > 0;
+  const [showAll, setShowAll] = useState(false);
+  const years = taken ? settledYears(plan, 'math', taken.settled, taken.finished) : {};
 
   const handleEntrySelect = (entryId: string) => {
     setMathEntry(entryId);
@@ -70,6 +80,24 @@ export function MathEntryStep({
   const handleGradeChoice = (key: string, courseId: string, grade: number) => {
     setGradeChoice(key, courseId, grade, 'math');
   };
+
+  if (taken && !showAll && Object.values(years).some((ids) => ids && ids.length > 0)) {
+    return (
+      <FromTaken
+        stepIndex={stepIndex}
+        department={'math'}
+        wizard={wizard}
+        plan={plan}
+        years={years}
+        taken={taken}
+        applyPathway={applyPathway}
+        setGradeChoice={setGradeChoice}
+        onShowAll={() => setShowAll(true)}
+        goNext={goNext}
+        goBack={goBack}
+      />
+    );
+  }
 
   // Phase 1: Entry point selection
   if (!selectedEntry) {
@@ -151,9 +179,17 @@ export function MathEntryStep({
             confirmedBlock={wizard.confirmedBlock}
             blockedByCompleted={wizard.blockedByCompleted}
             blockedByGrades={wizard.blockedByGrades}
+            settledYears={years}
           />
         ))}
       </div>
+
+      <StillPossible
+        plan={plan}
+        department={'math'}
+        nextGrade={[9, 10, 11, 12].find((g) => !(g in years)) ?? 13}
+        lastChange={wizard.lastChange}
+      />
 
       <WizardNavButtons
         currentStep={stepIndex}

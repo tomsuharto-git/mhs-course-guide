@@ -41,7 +41,7 @@ describe('privacy policy', () => {
     const t = text(render(PrivacyPage, undefined));
     expect(t).toContain('This site has no accounts');
     expect(t).toContain('No accounts, sign-ins, or passwords');
-    expect(t).toContain('Last updated September 1, 2026');
+    expect(t).toContain('Last updated December 22, 2026');
   });
 
   test('accounts on: it lists every kind of data stored', () => {
@@ -69,7 +69,7 @@ describe('privacy policy', () => {
     expect(t).not.toMatch(/no database/i);
     expect(t).not.toMatch(/never asks for your name/i);
     expect(t).not.toMatch(/no sign-up, no login/i);
-    expect(t).not.toContain('September 1, 2026');
+    expect(t).not.toMatch(/September 1, 2026|December 22, 2026/);
   });
 
   test('accounts on: it states 13 or older, four years and 8 weeks', () => {
@@ -146,6 +146,6 @@ describe('terms', () => {
     expect(t).toMatch(/invite links? private/i);
     expect(t).toContain('not school records');
     expect(t).toContain('This is not an official school website.');
-    expect(t).not.toContain('September 1, 2026');
+    expect(t).not.toMatch(/September 1, 2026|December 22, 2026/);
   });
 });

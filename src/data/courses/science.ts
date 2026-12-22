@@ -342,7 +342,7 @@ export const scienceCourses: Course[] = [
     duration: 'full-year',
     description:
       'Equivalent to a first-semester college course in algebra-based physics, and the start of a two-year sequence for students with exceptional math/science skills. Covers Newtonian mechanics (including rotational dynamics and angular momentum), work, linear momentum, universal gravitation, energy, power, oscillations, fluids, and fluid mechanics. Emphasis on trigonometry, algebra, geometry, and graphical analysis to solve problems and analyze data. Strong math and problem-solving skills are an absolute necessity. Students produce informal and formal lab reports.',
-    prerequisites: ['chem-h'],
+    prerequisites: ['chem-h', 'physics-h'],
     tags: ['core', 'ap'],
     fulfills: ['Science'],
     notes:
@@ -375,7 +375,7 @@ export const scienceCourses: Course[] = [
     duration: 'full-year',
     description:
       'A two-year calculus-based physics sequence equivalent to the first semester of an introductory college physics course for physics/engineering majors. Topics include measurement, motion, force, momentum, energy, work, angular motion, angular inertia, oscillations, and universal gravitation. Emphasis on calculus, trigonometry, algebra, and geometry to solve problems and analyze data. Strong math and problem-solving skills are an absolute necessity. Required foundational skills include trigonometry, differentiation, and basic integration.',
-    prerequisites: ['ap-physics-1'],
+    prerequisites: ['ap-precalc-calc', 'ap-calc-ab', 'ap-calc-bc'],
     tags: ['core', 'ap'],
     fulfills: ['Science'],
     notes:
@@ -392,7 +392,7 @@ export const scienceCourses: Course[] = [
     duration: 'full-year',
     description:
       'The second semester of calculus-based college physics, covering electric forces, electric fields, magnetism, electromagnetism, electricity, and circuits. Builds on skills from AP Physics C Part I. Emphasis on calculus, trigonometry, algebra, and geometry. Since the ability to perform integration is a necessity, students should first complete an upper-level calculus course. Students produce informal and formal lab reports.',
-    prerequisites: ['ap-physics-c1'],
+    prerequisites: ['ap-physics-c1', 'ap-physics-1'],
     tags: ['core', 'ap'],
     fulfills: ['Science'],
     notes:

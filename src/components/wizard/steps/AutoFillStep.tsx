@@ -7,6 +7,7 @@ import { HEALTH_AUTO_COURSES } from '@/data/wizard/health-auto';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { DEPARTMENT_META } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
+import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { everyGrade, healthAutofillAdds, peAutofillAdds, type GradeOpen } from '@/lib/journey/wizard-edits';
 import { WizardHeader } from '../WizardHeader';
@@ -27,6 +28,8 @@ interface AutoFillStepProps {
   lookup?: CourseLookup;
   /** A child's plan: Completed years get no autofill. */
   child?: ChildPlanControls;
+  /** Signed out, once the student's grade is set. */
+  yearState?: (grade: number) => YearState;
 }
 
 export function AutoFillStep({
@@ -38,12 +41,13 @@ export function AutoFillStep({
   goBack,
   lookup = CATALOG_LOOKUP,
   child,
+  yearState = child?.yearState,
 }: AutoFillStepProps) {
   const color = DEPARTMENT_META['health-pe'].color;
 
-  // Auto-add health courses on mount. A child's Completed years are history: skipped.
+  // Auto-add health courses on mount. Completed years are history: skipped.
   useEffect(() => {
-    const open: GradeOpen = child ? (g) => child.yearState(g) !== 'completed' : everyGrade;
+    const open: GradeOpen = yearState ? (g) => yearState(g) !== 'completed' : everyGrade;
     const adds = [...healthAutofillAdds(plan, HEALTH_AUTO_COURSES, open), ...peAutofillAdds(plan, open, lookup)];
     for (const { grade, courseId } of adds) {
       addCourse(grade, courseId);

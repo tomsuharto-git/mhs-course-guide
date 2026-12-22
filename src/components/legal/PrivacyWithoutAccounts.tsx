@@ -14,7 +14,7 @@ export function PrivacyWithoutAccounts() {
           data.
         </p>
         <p className="text-xs text-text-muted/70 mt-3">
-          Last updated September 1, 2026
+          Last updated December 22, 2026
         </p>
       </div>
 
@@ -59,6 +59,11 @@ export function PrivacyWithoutAccounts() {
             Because it lives in your browser, the plan disappears if you clear
             your browsing data, use private browsing, or switch to a different
             browser or device.
+          </p>
+          <p>
+            If you tell the planner what grade you are in, your graduation year
+            is saved in the same place. Clearing your browser&rsquo;s site data
+            for this site removes it.
           </p>
           <p>
             The share feature builds a link that contains your course selections

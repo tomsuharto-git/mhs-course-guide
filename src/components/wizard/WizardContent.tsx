@@ -5,6 +5,8 @@ import { WizardState } from '@/data/wizard/types';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
+import type { YearState } from '@/lib/journey/year-state';
+import type { TakenControls } from './taken-context';
 import { CreditSummaryBar } from './CreditSummaryBar';
 import { PathwaySelectStep } from './steps/PathwaySelectStep';
 import { MathEntryStep } from './steps/MathEntryStep';
@@ -35,6 +37,11 @@ interface WizardContentProps {
   lookup?: CourseLookup;
   /** A child's plan (signed in): year states, Confirmed, custom courses. */
   child?: ChildPlanControls;
+  /** Set once the student's grade is known. */
+  yearState?: (grade: number) => YearState;
+  /** Set for a 10th to 12th grader. */
+  taken?: TakenControls;
+  onSetGrade?: () => void;
 }
 
 export function WizardContent({
@@ -56,6 +63,9 @@ export function WizardContent({
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
+  yearState,
+  taken,
+  onSetGrade,
 }: WizardContentProps) {
   const step = WIZARD_STEPS[wizard.currentStep];
 
@@ -72,7 +82,9 @@ export function WizardContent({
       return (
         <>
           <PathwaySelectStep
+            key={step.id}
             {...sharedProps}
+            taken={taken}
             applyPathway={applyPathway}
             setGradeChoice={setGradeChoice}
           />
@@ -85,6 +97,7 @@ export function WizardContent({
         <>
           <MathEntryStep
             {...sharedProps}
+            taken={taken}
             applyPathway={applyPathway}
             setGradeChoice={setGradeChoice}
             setMathEntry={setMathEntry}
@@ -98,6 +111,7 @@ export function WizardContent({
         <>
           <LanguageSelectStep
             {...sharedProps}
+            taken={taken}
             applyPathway={applyPathway}
             setGradeChoice={setGradeChoice}
             setLanguageEntry={setLanguageEntry}
@@ -115,6 +129,7 @@ export function WizardContent({
             addCourse={addCourse}
             lookup={lookup}
             child={child}
+            yearState={yearState}
           />
           <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
@@ -129,6 +144,7 @@ export function WizardContent({
             removeCourse={removeCourse}
             lookup={lookup}
             child={child}
+            yearState={yearState}
           />
           <CreditSummaryBar plan={plan} lookup={lookup} />
         </>
@@ -147,6 +163,9 @@ export function WizardContent({
           suspended={suspended}
           lookup={lookup}
           child={child}
+          yearState={yearState}
+          onSetGrade={onSetGrade}
+          onEditTaken={taken?.edit}
         />
       );
 

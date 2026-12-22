@@ -102,16 +102,21 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/components/account/`: `FamilyPage` (parents: children and members; students: their profile), `FamilyMembers` (members, invites, remove, leave), `InvitePage` (the `/invite` flow), `Confirm` (shared confirm dialog).
 - `src/lib/search.ts`: catalog filtering, ranking and URL params. Treats 1 to 5 as Roman numerals and knows a few aliases (APUSH, phys ed).
 - `src/lib/journey/restore-wizard.ts`: works the pathway picks back out of a saved plan. `entry-rules.ts`: Review's missing-course warning and entry rules. `credit-load.ts`: the yearly credit limits.
+- `src/lib/journey/still-possible.ts`: "Still possible by 12th grade" (`stillPossible`, `choiceEffect`, `canTake`). `src/data/courses/prerequisite-rules.ts` holds what `prerequisites` can't say (that field means "any one of"): `NEEDS_ALL` and `NOT_AFTER`. Update it with the catalog each year.
+- `src/lib/journey/from-taken.ts`: which pathways follow on from the courses already taken. `device-grade.ts`: the signed-out grade.
 - `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
 
 ## How the planner stores data
 
 Signed out (and always in production today):
 
-- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan is saved, not the wizard's pathway picks. A return visit opens on Review, with the picks worked out from the plan (`restoreWizard`); a department changed by hand matches no pathway and says so.
+- One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan (and the grade, below) is saved, not the wizard's pathway picks. A return visit opens on Review, with the picks worked out from the plan (`restoreWizard`); a department changed by hand matches no pathway and says so.
+- The student's grade is kept as a class year in `mhs-class-of` (or `skipped`), asked once when the plan is empty and changed from Review. Signed in, the child's Class of answers it.
 - `/planner?add=<course id>` (the "Add to plan" button on course pages) asks which year, then adds it. Nothing is saved until a year is picked.
 - Share links carry course **ids**: `/planner#s=id,id|…|…|…` (grades 9–12). Older `#p=CODE…` and `#plan=<base64>` links still open; code `1108` (Journalism I and Philosophy & Composition share it in the PDF) asks which course was meant.
 - Opening a link saves nothing. It shows the shared plan read-only with Discard / Save to this device (which asks before replacing a plan) and clears the hash.
+
+Already taken (10th to 12th grade, signed out and in): `AlreadyTaken` takes the courses for finished years and this year, with no prerequisite filter. After that autofill and pathways never add to, remove from or change a finished year, and leave this year's courses alone except ones a pathway filled in during the same visit (`suggested` in `PlannerCore`). Subject steps then show `FromTaken`. With no grade set, or in 9th grade, the steps work as they always did.
 
 Signed in (Plan 3), each child's plan lives in the database, not the browser:
 

@@ -39,13 +39,15 @@ export function departmentClearChanges(plan: CoursePlan, department: string, kee
 
 /**
  * Swaps the department's courses for a pathway's. A kept course stays, and the pathway's
- * course for that grade is not added: the kept one already fills the slot.
+ * course for that grade is not added: the kept one already fills the slot. Nothing is added
+ * to a grade that isn't `open` (a finished year holds only what was really taken).
  */
 export function pathwayChanges(
   plan: CoursePlan,
   department: string,
   courses: Record<number, string>,
   keep: KeepEntry = keepNothing,
+  open: GradeOpen = everyGrade,
 ): PlanBatch {
   const ids = departmentIds(department);
   const removes: PlanChange[] = [];
@@ -59,7 +61,7 @@ export function pathwayChanges(
   }
   const adds = Object.entries(courses)
     .map(([g, courseId]) => ({ grade: Number(g), courseId }))
-    .filter(({ grade }) => !blocked.has(grade));
+    .filter(({ grade }) => open(grade) && !blocked.has(grade));
   return { removes, adds };
 }
 
@@ -94,7 +96,7 @@ export function gradeChoiceChanges(
   return { removes: inGrade.map((id) => ({ grade, courseId: id })), adds: [{ grade, courseId }] };
 }
 
-/** Whether the mount-time autofill may write to a grade. Signed out: every grade. */
+/** Whether autofill may write to a grade. With no grade level known: every grade. */
 export type GradeOpen = (grade: number) => boolean;
 export const everyGrade: GradeOpen = () => true;
 

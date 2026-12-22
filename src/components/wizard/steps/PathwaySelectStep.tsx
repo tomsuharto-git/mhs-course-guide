@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
@@ -10,6 +11,10 @@ import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
 import { PlannedCoursesNote } from './PlannedCoursesNote';
 import { departmentCourses } from '@/lib/journey/restore-wizard';
+import { settledYears } from '@/lib/journey/from-taken';
+import type { TakenControls } from '../taken-context';
+import { FromTaken } from './FromTaken';
+import { StillPossible } from './StillPossible';
 
 interface PathwaySelectStepProps {
   stepIndex: number;
@@ -19,6 +24,8 @@ interface PathwaySelectStepProps {
   setGradeChoice: (key: string, courseId: string, grade: number, department: string) => void;
   goNext: () => void;
   goBack: () => void;
+  /** Set once the student is known to be in 10th to 12th grade. */
+  taken?: TakenControls;
 }
 
 export function PathwaySelectStep({
@@ -29,6 +36,7 @@ export function PathwaySelectStep({
   setGradeChoice,
   goNext,
   goBack,
+  taken,
 }: PathwaySelectStepProps) {
   const step = WIZARD_STEPS[stepIndex];
   const department = step.department as Department;
@@ -36,6 +44,8 @@ export function PathwaySelectStep({
   const selectedId = wizard.selections[department as keyof typeof wizard.selections];
 
   const planned = departmentCourses(plan, department).length > 0;
+  const [showAll, setShowAll] = useState(false);
+  const years = taken ? settledYears(plan, department, taken.settled, taken.finished) : {};
 
   const handleSelect = (pathwayId: string) => {
     const pathway = pathways.find((p) => p.id === pathwayId);
@@ -62,6 +72,24 @@ export function PathwaySelectStep({
     setGradeChoice(key, courseId, grade, department);
   };
 
+  if (taken && !showAll && Object.values(years).some((ids) => ids && ids.length > 0)) {
+    return (
+      <FromTaken
+        stepIndex={stepIndex}
+        department={department}
+        wizard={wizard}
+        plan={plan}
+        years={years}
+        taken={taken}
+        applyPathway={applyPathway}
+        setGradeChoice={setGradeChoice}
+        onShowAll={() => setShowAll(true)}
+        goNext={goNext}
+        goBack={goBack}
+      />
+    );
+  }
+
   return (
     <div>
       <WizardHeader stepIndex={stepIndex} />
@@ -80,9 +108,17 @@ export function PathwaySelectStep({
             confirmedBlock={wizard.confirmedBlock}
             blockedByCompleted={wizard.blockedByCompleted}
             blockedByGrades={wizard.blockedByGrades}
+            settledYears={years}
           />
         ))}
       </div>
+
+      <StillPossible
+        plan={plan}
+        department={department}
+        nextGrade={[9, 10, 11, 12].find((g) => !(g in years)) ?? 13}
+        lastChange={wizard.lastChange}
+      />
 
       <WizardNavButtons
         currentStep={stepIndex}

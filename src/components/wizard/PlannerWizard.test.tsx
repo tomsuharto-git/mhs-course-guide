@@ -168,7 +168,11 @@ describe('PlannerWizard share links write nothing until Save', () => {
 });
 
 describe('coming back to the planner', () => {
-  it('an empty device starts at step 1', () => {
+  it('an empty device asks the grade once; Skip starts at step 1 and stays skipped', () => {
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+    cleanup();
     render(<PlannerWizard />);
     expect(screen.getByText(/Step 1 of/)).toBeTruthy();
   });
@@ -192,6 +196,178 @@ describe('coming back to the planner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Erase plan' }));
     expect(JSON.parse(storage.getItem(KEY)!)).toEqual({ 9: [], 10: [], 11: [], 12: [] });
     expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+  });
+});
+
+describe('a 10th to 12th grader', () => {
+  const saved = () => JSON.parse(storage.getItem(KEY)!);
+  const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const step = (i: number) => change('Go to step', String(i));
+  const start = (grade: number) => {
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${grade}Class of`) }));
+  };
+  const enterMath = () => {
+    start(10);
+    change('Grade 9 Mathematics', 'geom-h');
+    change('Grade 10 Mathematics', 'alg-2-h');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  };
+
+  it('a 9th grader goes straight to step 1', () => {
+    start(9);
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+  });
+
+  it('enters what was taken, health and gym included, and math follows on from it', () => {
+    enterMath();
+    expect(saved()).toEqual({
+      9: ['geom-h', 'health-9', 'pe-year-9'], 10: ['alg-2-h', 'drivers-ed-10', 'pe-year-10'], 11: [], 12: [],
+    });
+    step(1);
+    expect(screen.queryByText('What was your middle school math level?')).toBeNull();
+    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    expect(saved()[9]).toContain('geom-h');
+    expect(saved()[10]).toContain('alg-2-h');
+    expect([saved()[11], saved()[12]]).toEqual([['precalc-h'], ['calc-h']]);
+    const note = within(screen.getByRole('complementary', { name: 'Still possible' }));
+    expect(note.getByText(/Still possible by 12th grade/).parentElement!.textContent).toMatch(/AP Calculus \(AB\)/);
+  });
+
+  it('Skip leaves finished years empty through every step, and says so', () => {
+    start(11);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(screen.getByText(/Grade 9 and 10 are finished but empty/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Honors → AP'));
+    for (const i of [5, 6]) step(i);
+    expect(saved()[9]).toEqual([]);
+    expect(saved()[10]).toEqual([]);
+    expect(saved()[11].length).toBeGreaterThan(0);
+  });
+
+  it("this year's blank subject: a second pathway replaces the first one's suggestion", () => {
+    start(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    step(1);
+    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
+    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    expect(saved()[10]).toEqual(['alg-2-h']);
+    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    expect(saved()[10]).toEqual(['alg-2']);
+  });
+
+  it('courses no pathway follows: each year can be picked from what can come next', () => {
+    start(11);
+    change('Grade 9 Mathematics', 'alg-2-h');
+    change('Grade 10 Mathematics', 'ap-precalc');
+    change('Grade 11 Mathematics', 'ap-stats');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    step(1);
+    expect(screen.getByText(/None of our pathways follow on/)).toBeTruthy();
+    const list = screen.getByLabelText(/^Grade 12/) as HTMLSelectElement;
+    const options = [...list.options].map((o) => o.value);
+    expect(options).toContain('ap-calc-ab');
+    expect(options).not.toContain('ap-calc-bc');
+    fireEvent.change(list, { target: { value: 'ap-calc-ab' } });
+    expect(saved()[12]).toEqual(['ap-calc-ab']);
+  });
+
+  it('backing out of Change grade keeps the grade', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    storage.setItem('mhs-class-of', String(new Date().getFullYear() + 2));
+    const before = storage.getItem('mhs-class-of');
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: /^(Change|Set) grade$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(storage.getItem('mhs-class-of')).toBe(before);
+    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+  });
+
+  it('the elective list leaves out gym, which has its own box', () => {
+    start(10);
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Add an elective' })[0]);
+    fireEvent.change(screen.getByPlaceholderText('Search courses...'), { target: { value: 'basketball' } });
+    expect(screen.getByText('No courses match your search')).toBeTruthy();
+  });
+
+  it('a gym activity already in the year stays, and health is added next to it', () => {
+    storage.setItem(KEY, JSON.stringify({ ...storedPlan, 9: ['geom-h', 'pe-yoga'] }));
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set grade' }));
+    fireEvent.click(screen.getByRole('button', { name: /^10Class of/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(saved()[9]).toEqual(['geom-h', 'pe-yoga', 'health-9']);
+  });
+
+  it("this year's suggestion becomes settled once Continue is pressed", () => {
+    start(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    step(1);
+    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
+    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    step(7);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit what you took' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    step(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all pathways' }));
+    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
+    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    expect(saved()[10]).toContain('alg-2-h');
+    expect(saved()[10]).not.toContain('alg-2');
+  });
+
+  it('with two courses in a subject, a change stays in its own list', () => {
+    start(10);
+    change('Grade 9 Mathematics', 'geom-h');
+    fireEvent.click(screen.getByRole('button', { name: 'Add another grade 9 Mathematics course' }));
+    change('Grade 9 Mathematics, course 2', 'alg-2-h');
+    change('Grade 9 Mathematics', 'geom');
+    expect((screen.getByLabelText('Grade 9 Mathematics') as HTMLSelectElement).value).toBe('geom');
+    expect(saved()[9].sort()).toEqual(['alg-2-h', 'geom']);
+  });
+
+  it('a course planned for later moves when it was really taken now', () => {
+    storage.setItem(KEY, JSON.stringify({ 9: ['geom-h'], 10: [], 11: ['alg-2-h'], 12: [] }));
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set grade' }));
+    fireEvent.click(screen.getByRole('button', { name: /^10Class of/ }));
+    change('Grade 10 Mathematics', 'alg-2-h');
+    expect([saved()[10], saved()[11]]).toEqual([['alg-2-h'], []]);
+  });
+
+  it('changing 12th grade keeps the Still possible note', () => {
+    enterMath();
+    step(1);
+    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText('AP Statistics'));
+    expect(saved()[12]).toEqual(['ap-stats']);
+    expect(screen.getByRole('complementary', { name: 'Still possible' })).toBeTruthy();
+  });
+
+  it('a share link shows first, not the grade question', () => {
+    location.hash = LINKS['s='];
+    render(<PlannerWizard />);
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    expect(screen.getByText('What grade are you in?').closest('[hidden]')).toBeTruthy();
+  });
+
+  it('a saved plan is not interrupted; the grade is set from Review', () => {
+    storage.setItem(KEY, JSON.stringify(storedPlan));
+    render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set grade' }));
+    fireEvent.click(screen.getByRole('button', { name: /^10Class of/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(saved()).toEqual(storedPlan);
+    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    expect(screen.getByText('Completed')).toBeTruthy();
+  });
+
+  it('the grade works for the visit when storage is blocked', () => {
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    start(10);
+    expect(screen.getByText('What have you already taken?')).toBeTruthy();
   });
 });
 

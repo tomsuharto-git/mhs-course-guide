@@ -66,6 +66,11 @@ export function PrivacyWithAccounts() {
             browser or device.
           </p>
           <p>
+            If you tell the planner what grade you are in, your graduation year
+            is saved in the same place. Clearing your browser&rsquo;s site data
+            for this site removes it.
+          </p>
+          <p>
             The share feature builds a link that contains your course selections
             encoded in the web address itself. Nothing is stored on a server when
             you share. Anyone you send that link to can see the plan it

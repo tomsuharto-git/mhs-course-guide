@@ -13,6 +13,7 @@ import { graduationRequirements } from '@/data/graduation-requirements';
 import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
 import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
+import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { everyGrade, FINANCE_ID, financeAutofillGrade, type GradeOpen } from '@/lib/journey/wizard-edits';
 import { WizardHeader } from '../WizardHeader';
@@ -45,6 +46,8 @@ interface ElectiveBrowseStepProps {
   lookup?: CourseLookup;
   /** A child's plan: a Confirmed course isn't removed here, and the card says so. */
   child?: ChildPlanControls;
+  /** Signed out, once the student's grade is set. */
+  yearState?: (grade: number) => YearState;
 }
 
 export function ElectiveBrowseStep({
@@ -57,6 +60,7 @@ export function ElectiveBrowseStep({
   goBack,
   lookup = CATALOG_LOOKUP,
   child,
+  yearState = child?.yearState,
 }: ElectiveBrowseStepProps) {
   const [activeTab, setActiveTab] = useState<Tab>('vpa');
   const [addingCourse, setAddingCourse] = useState<string | null>(null);
@@ -106,9 +110,9 @@ export function ElectiveBrowseStep({
     if (!hasFinLit && !financeAutoAdded.current) {
       const finCourse = getCourseById(FINANCE_ID);
       if (finCourse) {
-        // A child's Completed years are history: Finance goes to the first year still
+        // Completed years are history: Finance goes to the first year still
         // ahead, or nowhere if none is.
-        const open: GradeOpen = child ? (g) => child.yearState(g) !== 'completed' : everyGrade;
+        const open: GradeOpen = yearState ? (g) => yearState(g) !== 'completed' : everyGrade;
         const grade = financeAutofillGrade(plan, finCourse.grades, open);
         if (grade !== null) addCourse(grade, FINANCE_ID);
         financeAutoAdded.current = true;

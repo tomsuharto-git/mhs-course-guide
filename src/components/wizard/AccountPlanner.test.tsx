@@ -60,7 +60,7 @@ function asRole(role: 'parent' | 'student' | null, loading = false) {
 }
 
 import AccountPlanner from './AccountPlanner';
-import { COMPLETED_NOTE, CONFIRMED_NOTE, GRADED_NOTE } from '@/components/shared/ConfirmedNote';
+import { CONFIRMED_NOTE, GRADED_NOTE } from '@/components/shared/ConfirmedNote';
 import { GRADED_REMOVE_QUESTION } from '@/components/journey/CourseSlot';
 import { CoursesNotSavedError, deviceOfferKey, partialImportKey } from '@/lib/accounts/import-plan';
 import { SAVE_MESSAGES } from '@/lib/accounts/enrollments';
@@ -195,6 +195,8 @@ describe('AccountPlanner', () => {
     render(<AccountPlanner />);
     expect(screen.queryByText(/Planning for/)).toBeNull();
     expect(screen.queryByText(/Add a child/)).toBeNull();
+    expect(screen.getByText('What grade are you in?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText(/Step 1 of/)).toBeTruthy();
   });
 
@@ -202,6 +204,7 @@ describe('AccountPlanner', () => {
     signedIn([sam]);
     childPlanWith({ plan: { 9: [], 10: [], 11: [], 12: [] }, addCourse: vi.fn(() => false), lastRefusal: 'limit' });
     render(<AccountPlanner />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     // Health & PE (step 6) auto-adds its courses on mount; each add is refused
     goToStep('Health & PE');
     expect(screen.getByRole('alert').textContent).toContain('A child can have up to 60 courses.');
@@ -275,38 +278,35 @@ describe('AccountPlanner on a child plan', () => {
     expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
   });
 
-  it("picking a math pathway never touches a Completed year's courses", async () => {
-    // A sophomore: 9th grade is Completed.
+  it('a pathway leaves finished years and this year alone, and fills only what is left', async () => {
+    // A sophomore: 9th grade is Completed, 10th is this year.
     signedIn([sam]);
     const batchUpdate = vi.fn(() => true);
     childPlanWith({
-      plan: { 9: ['geom-h'], 10: ['alg-2-h'], 11: [], 12: [] },
-      meta: { ...meta(9, 'geom-h'), ...meta(10, 'alg-2-h') },
+      plan: { 9: ['geom-h'], 10: ['alg-2-h'], 11: ['precalc-h'], 12: [] },
+      meta: { ...meta(9, 'geom-h'), ...meta(10, 'alg-2-h'), ...meta(11, 'precalc-h') },
       batchUpdate,
     });
     render(<AccountPlanner />);
     await settleGrades();
     goToStep('Math');
-    fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show pathways that fit' }));
+    // Only the pathway through both courses is offered.
+    expect(screen.queryByText('Geometry → Algebra II → Precalculus → Prob & Stats')).toBeNull();
+    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
-    expect(removes).toEqual([{ grade: 10, courseId: 'alg-2-h' }]);
-    expect(adds.map((a) => a.grade)).toEqual([10, 11, 12]);
+    expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
+    expect(adds.map((a) => a.grade)).toEqual([11, 12]);
   });
 
-  it('a grade choice in a Completed year changes nothing and says why', () => {
+  it('a finished year shows what was taken, not a choice', () => {
     // A senior: 9th to 11th grade are Completed.
     signedIn([{ ...sam, class_of: 2027 } as Child]);
-    const batchUpdate = vi.fn(() => true);
-    childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
+    childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang') });
     render(<AccountPlanner />);
     goToStep('English');
-    fireEvent.click(screen.getByText('Honors → AP'));
-    batchUpdate.mockClear();
-    fireEvent.click(screen.getByText(getCourseById('eng-11-h')!.name));
-    expect(batchUpdate).not.toHaveBeenCalled();
-    expect(screen.getByText(COMPLETED_NOTE)).toBeTruthy();
-    expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
+    expect(screen.getByText('Grade 11:').parentElement!.textContent).toContain(getCourseById('ap-eng-lang')!.name);
+    expect(screen.queryByText(getCourseById('eng-11-h')!.name)).toBeNull();
   });
 
   it('removing a Confirmed course on Review takes a second tap, then unconfirms and removes it', async () => {
@@ -490,8 +490,8 @@ describe('Courses with grades', () => {
     expect(removeCourse).toHaveBeenCalledWith(10, 'alg-2-h', undefined);
   });
 
-  it('a math pathway keeps a graded course in an In progress year and skips that grade', async () => {
-    signedIn([sam]);
+  it('a math pathway keeps a graded course and skips that grade', async () => {
+    signedIn([{ ...sam, class_of: 2030 } as Child]);
     gradedEnrollmentIds.mockResolvedValue(new Set(['10-alg-2-h']));
     const batchUpdate = vi.fn(() => true);
     childPlanWith({
@@ -511,7 +511,7 @@ describe('Courses with grades', () => {
   });
 
   it('a grade choice on a grade held by a graded course changes nothing and says why', async () => {
-    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    signedIn([{ ...sam, class_of: 2030 } as Child]);
     gradedEnrollmentIds.mockResolvedValue(new Set(['11-ap-eng-lang']));
     const batchUpdate = vi.fn(() => true);
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang'), batchUpdate });
@@ -526,7 +526,7 @@ describe('Courses with grades', () => {
   });
 
   it('a choice blocked by a Confirmed course says Confirmed, even with a graded course of another department in that grade', async () => {
-    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    signedIn([{ ...sam, class_of: 2030 } as Child]);
     gradedEnrollmentIds.mockResolvedValue(new Set(['11-precalc-h']));
     const batchUpdate = vi.fn(() => true);
     childPlanWith({
@@ -546,7 +546,7 @@ describe('Courses with grades', () => {
   });
 
   it('while the graded set is unknown, a Confirmed block still says Confirmed', async () => {
-    signedIn([{ ...sam, class_of: 2028 } as Child]);
+    signedIn([{ ...sam, class_of: 2030 } as Child]);
     gradedEnrollmentIds.mockReturnValue(new Promise(() => {}));
     const batchUpdate = vi.fn(() => true);
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang', { confirmed: true }), batchUpdate });
