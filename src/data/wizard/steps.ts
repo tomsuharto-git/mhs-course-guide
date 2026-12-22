@@ -7,7 +7,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'English',
     shortLabel: 'Eng',
     type: 'pathway-select',
-    subtitle: 'Choose your English pathway for all four years',
+    subtitle: '20 credits to graduate: English every year.',
   },
   {
     id: 'math',
@@ -15,7 +15,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'Math',
     shortLabel: 'Math',
     type: 'math-entry',
-    subtitle: 'Start from your 8th grade math level',
+    subtitle: '15 credits to graduate.',
   },
   {
     id: 'science',
@@ -23,7 +23,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'Science',
     shortLabel: 'Sci',
     type: 'pathway-select',
-    subtitle: 'Choose your Science pathway',
+    subtitle: '15 credits to graduate, 5 of them Biology.',
   },
   {
     id: 'social-studies',
@@ -31,7 +31,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'Social Studies',
     shortLabel: 'SS',
     type: 'pathway-select',
-    subtitle: 'Choose your Social Studies pathway',
+    subtitle: '15 credits to graduate: 5 of World History and 10 of U.S. History.',
   },
   {
     id: 'world-languages',
@@ -39,7 +39,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'World Languages',
     shortLabel: 'Lang',
     type: 'language-select',
-    subtitle: 'Pick a language and choose your track',
+    subtitle: '5 credits to graduate, which is one year.',
   },
   {
     id: 'health-pe',
@@ -47,7 +47,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'Health & PE',
     shortLabel: 'H&PE',
     type: 'auto-fill',
-    subtitle: 'Required courses auto-added to your plan',
+    subtitle: '3.75 credits every year, 15 in all.',
   },
   {
     id: 'electives',
@@ -55,7 +55,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     label: 'Electives',
     shortLabel: 'Elec',
     type: 'elective-browse',
-    subtitle: 'Browse Visual & Performing Arts and Career & Technical Ed',
+    subtitle: '5 credits of Visual & Performing Arts, 5 of Career & Technical Ed and 2.5 of Financial Literacy to graduate.',
   },
   {
     id: 'review',

@@ -62,7 +62,7 @@ function SignedOut() {
   const [open, setOpen] = useState(false);
   return (
     <div className="max-w-md">
-      <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+      <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text">
         Sign in to save plans for your children
       </h1>
       <ul className="mt-4 list-disc pl-5 space-y-1 text-[15px] text-text-muted">
@@ -70,7 +70,7 @@ function SignedOut() {
         <li>Marking period grades and a GPA estimate</li>
         <li>The same plans for a co-parent, and for your student</li>
       </ul>
-      <p className="mt-4 text-sm text-text-muted">
+      <p className="mt-4 text-[15px] text-text-muted">
         It&apos;s free. The planner and the course guide work without signing in.
       </p>
       {open ? (
@@ -81,7 +81,7 @@ function SignedOut() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-6 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+          className="mt-6 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
         >
           Sign in
         </button>
@@ -157,26 +157,26 @@ function Family({ userId }: { userId: string }) {
 
   return (
     <>
-      <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+      <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text">
         {isStudent ? "Your profile" : "Your family"}
       </h1>
 
       {notice && (
-        <p role="status" className="mt-4 rounded-lg border border-border bg-warm-gray px-4 py-3 text-sm text-text">
+        <p role="status" className="mt-4 rounded-lg border border-border bg-warm-gray px-4 py-3 text-[15px] text-text">
           {notice}
         </p>
       )}
 
       {loadError || roleError ? (
         <div className="mt-6" role="alert">
-          <p className="text-sm text-red-700">{loadError ?? "Couldn't load your family. Check your connection."}</p>
+          <p className="text-[15px] text-red-700">{loadError ?? "Couldn't load your family. Check your connection."}</p>
           <button
             type="button"
             onClick={() => {
               if (loadError) load();
               if (roleError) void reloadRole();
             }}
-            className="mt-2 px-3 py-1.5 rounded-lg border border-border text-sm font-medium hover:bg-warm-gray"
+            className="mt-2 px-3 py-1.5 rounded-lg border border-border text-[15px] font-medium hover:bg-warm-gray"
           >
             Try again
           </button>
@@ -233,7 +233,7 @@ function Family({ userId }: { userId: string }) {
                       setNotice(null);
                       setEditing({ kind: "add" });
                     }}
-                    className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+                    className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
                   >
                     Add a child
                   </button>
@@ -248,7 +248,7 @@ function Family({ userId }: { userId: string }) {
           <section className="mt-10 border-t border-border pt-6" aria-labelledby="your-data-heading">
             <h2
               id="your-data-heading"
-              className="text-2xl font-[family-name:var(--font-heading)] text-text tracking-wide"
+              className="text-2xl font-[family-name:var(--font-heading)] text-text"
             >
               Your data
             </h2>
@@ -299,7 +299,7 @@ function UnlinkLogin({ childName }: { childName: string | null }) {
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="px-3 py-1.5 rounded-lg border border-border text-sm font-medium text-text hover:bg-warm-gray"
+          className="px-3 py-1.5 rounded-lg border border-border text-[15px] font-medium text-text hover:bg-warm-gray"
         >
           Unlink my login
         </button>

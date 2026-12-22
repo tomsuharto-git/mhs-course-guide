@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { LevelBadge } from '@/components/shared/Badge';
+import { LEVEL_LABELS } from "@/components/shared/Level";
 import type { CourseLevel } from '@/data/types';
 import type { Term } from '@/lib/accounts/enrollments';
 import type { GradingFields } from '@/lib/accounts/grades';
@@ -85,20 +85,20 @@ export function CourseGradeRow({
     <li className="py-3 border-t border-border first:border-t-0">
       <div className={GRADE_GRID}>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-text truncate">{course.name}</p>
-          <p className="text-xs text-text-muted">
+          <p className="text-[15px] font-medium text-text truncate">{course.name}</p>
+          <p className="text-[13px] text-text-muted">
             {TERM_LABEL[course.term]} · {course.credits} cr
           </p>
         </div>
         <div className="justify-self-end sm:justify-self-start">
-          <LevelBadge level={level} />
+          <span className="text-[13px] text-text-muted">{LEVEL_LABELS[level]}</span>
         </div>
 
         {course.term === 'quarter' ? (
           // A quarter course: which marking period it ran in, then one box for it. The
           // picker stays so a wrong pick can be corrected; a grade left in the old period
           // is then hidden and not counted (periodsForTerm).
-          <div className="col-span-2 sm:col-span-4 flex items-center gap-2 text-xs text-text-muted">
+          <div className="col-span-2 sm:col-span-4 flex items-center gap-2 text-[13px] text-text-muted">
             <label htmlFor={`qp-${course.id}`}>Quarter:</label>
             <select
               id={`qp-${course.id}`}
@@ -111,7 +111,7 @@ export function CourseGradeRow({
                   setGrading(course.id, { quarterPeriod: p });
                 }
               }}
-              className="px-2 py-1 rounded-md border border-border bg-white text-sm text-text"
+              className="px-2 py-1 rounded-md border border-border bg-white text-[15px] text-text"
             >
               {!grading.quarterPeriod && <option value="">Pick one</option>}
               {PERIODS.map((p) => (
@@ -150,11 +150,11 @@ export function CourseGradeRow({
           </div>
         )}
 
-        <div className="text-sm">
+        <div className="text-[15px]">
           <span className="font-semibold text-text">{final ? `${final.percent} ${final.letter}` : '—'}</span>
-          {final?.fromGenesis && <span className="block text-[11px] text-text-muted">from Genesis</span>}
+          {final?.fromGenesis && <span className="block text-[13px] text-text-muted">from Genesis</span>}
         </div>
-        <label className="flex items-center gap-2 text-xs text-text-muted justify-self-end sm:justify-self-start">
+        <label className="flex items-center gap-2 text-[13px] text-text-muted justify-self-end sm:justify-self-start">
           <input
             type="checkbox"
             checked={grading.countsInGpa}
@@ -168,7 +168,7 @@ export function CourseGradeRow({
       </div>
 
       {hasError && (
-        <p role="alert" className="mt-1 text-xs text-red-700">{PERCENT_ERROR}</p>
+        <p role="alert" className="mt-1 text-[13px] text-red-700">{PERCENT_ERROR}</p>
       )}
 
       <button
@@ -176,12 +176,12 @@ export function CourseGradeRow({
         aria-expanded={moreOpen}
         aria-controls={moreId}
         onClick={() => setMoreOpen((o) => !o)}
-        className="mt-1 text-xs font-medium text-mountie-blue hover:underline"
+        className="mt-1 text-[13px] font-medium text-mountie-blue hover:underline"
       >
         {moreOpen ? '▾' : '▸'} More
       </button>
       {/* Hidden, not unmounted: closing More keeps a bad value's text with its error. */}
-      <div id={moreId} hidden={!moreOpen} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-text-muted">
+      <div id={moreId} hidden={!moreOpen} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-text-muted">
         <label className="flex items-center gap-2">
           <span>Type the final grade from Genesis</span>
           <PercentBox
@@ -273,7 +273,7 @@ function PercentBox({
           commit();
         }
       }}
-      className={`w-[4.25rem] px-2 py-1 rounded-md border text-sm text-text bg-white tabular-nums disabled:opacity-60 ${
+      className={`w-[4.25rem] px-2 py-1 rounded-md border text-[15px] text-text bg-white tabular-nums disabled:opacity-60 ${
         bad ? 'border-red-500' : 'border-border'
       }`}
     />

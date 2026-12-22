@@ -20,7 +20,8 @@ export interface WizardStepDef {
 export interface PathwayOption {
   id: string;
   label: string;
-  description: string;
+  /** Only what the course names can't say. The card lists the courses itself. */
+  description?: string;
   level: CourseLevel;
   courses: Record<number, string>;       // grade → default courseId
   choices?: Record<number, string[]>;    // grade → [courseId options] when student picks

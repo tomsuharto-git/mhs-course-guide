@@ -42,13 +42,13 @@ export function DownloadData({ onDownloaded }: { onDownloaded?: () => void }) {
         onClick={run}
         disabled={busy}
         aria-busy={busy}
-        className="px-3 py-1.5 rounded-lg border border-border text-sm font-medium text-text hover:bg-warm-gray disabled:opacity-60"
+        className="px-3 py-1.5 rounded-lg border border-border text-[15px] font-medium text-text hover:bg-warm-gray disabled:opacity-60"
       >
         {busy ? "Preparing…" : "Download my data"}
       </button>
-      <p className="mt-2 text-sm text-text-muted">Plans, grades and GPA as a text file. Photos aren&apos;t included.</p>
+      <p className="mt-2 text-[15px] text-text-muted">Plans, grades and GPA as a text file. Photos aren&apos;t included.</p>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-[15px] text-red-700">
           {error}
         </p>
       )}

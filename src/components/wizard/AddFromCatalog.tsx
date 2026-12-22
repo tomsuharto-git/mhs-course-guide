@@ -35,19 +35,19 @@ export function AddFromCatalog({
   return (
     <section
       aria-label="Add a course"
-      className="mb-5 rounded-xl border border-mountie-blue/30 bg-mountie-blue/5 p-4 print:hidden"
+      className="mb-5 rounded-lg border border-mountie-blue/30 bg-mountie-blue/5 p-4 print:hidden"
     >
       {inGrade !== undefined ? (
-        <p role="status" className="text-sm text-text">
+        <p role="status" className="text-[15px] text-text">
           <span className="font-semibold">{course.name}</span>{' '}
           {addedTo === inGrade ? 'was added to' : 'is already in'} grade {inGrade}.
         </p>
       ) : (
         <>
-          <p className="text-sm text-text">
+          <p className="text-[15px] text-text">
             Add <span className="font-semibold">{course.name}</span> to which year?
           </p>
-          {rule && <p className="mt-1 text-xs text-text-muted">{rule}</p>}
+          {rule && <p className="mt-1 text-[13px] text-text-muted">{rule}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {course.grades.map((g) => (
               <button
@@ -57,7 +57,7 @@ export function AddFromCatalog({
                   setAddedTo(g);
                   onAdd(g);
                 }}
-                className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+                className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
               >
                 Grade {g}
               </button>
@@ -65,7 +65,7 @@ export function AddFromCatalog({
           </div>
         </>
       )}
-      <button type="button" onClick={onClose} className="mt-3 text-sm font-medium text-mountie-blue hover:underline">
+      <button type="button" onClick={onClose} className="mt-3 text-[15px] font-medium text-mountie-blue hover:underline">
         {inGrade !== undefined ? 'Close' : 'Cancel'}
       </button>
     </section>

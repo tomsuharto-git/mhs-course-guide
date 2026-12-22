@@ -12,19 +12,19 @@ export default function TermsPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
       <div className="mb-10">
-        <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+        <h1 className="text-5xl leading-none font-[family-name:var(--font-heading)]">
           Terms of Use
         </h1>
-        <p className="text-[15px] text-text-muted mt-2 max-w-lg">
+        <p className="mt-3 max-w-xl text-text-muted">
           What this site is, what it is not, and the terms you accept by using
           it.
         </p>
-        <p className="text-xs text-text-muted/70 mt-3">
+        <p className="text-[13px] text-text-muted mt-3">
           {`Last updated ${accounts ? ACCOUNTS_POLICY_DATE : "September 1, 2026"}`}
         </p>
       </div>
 
-      <div className="mb-10 px-4 py-3.5 rounded-lg bg-amber-50 border border-amber-200/70 text-sm text-amber-900 leading-relaxed">
+      <div className="mb-10 px-4 py-3.5 rounded-lg bg-warn-bg text-[15px] text-warn leading-relaxed">
         <span className="font-semibold">
           This is not an official school website.
         </span>{" "}

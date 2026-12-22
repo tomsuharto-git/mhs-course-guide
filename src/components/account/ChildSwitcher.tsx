@@ -63,8 +63,8 @@ export function ChildSwitcher({
           >
             <ChildAvatar child={c} />
             <span className="min-w-0">
-              <span className="block text-sm font-medium text-text truncate">{c.display_name}</span>
-              <span className="block text-xs text-text-muted truncate">{gradeLabel(c.class_of, today)}</span>
+              <span className="block text-[15px] font-medium text-text truncate">{c.display_name}</span>
+              <span className="block text-[13px] text-text-muted truncate">{gradeLabel(c.class_of, today)}</span>
             </span>
           </button>
         </li>
@@ -76,7 +76,7 @@ export function ChildSwitcher({
             setOpen(false);
             onPicked?.();
           }}
-          className="block px-2 py-2 rounded-lg text-sm font-medium text-mountie-blue hover:bg-warm-gray"
+          className="block px-2 py-2 rounded-lg text-[15px] font-medium text-mountie-blue hover:bg-warm-gray"
         >
           {student ? "Your profile" : "Manage family"}
         </Link>
@@ -87,7 +87,7 @@ export function ChildSwitcher({
   if (variant === "mobile") {
     return (
       <div className="pt-1">
-        <p className="px-3 pt-1 pb-1 text-xs font-medium text-text-muted uppercase tracking-wider">Planning for</p>
+        <p className="px-3 pt-1 pb-1 text-[13px] font-medium text-text-muted">Planning for</p>
         {list}
       </div>
     );
@@ -107,14 +107,14 @@ export function ChildSwitcher({
       >
         <ChildAvatar child={active} size="sm" />
         <span className="text-left leading-tight">
-          <span className="block text-sm font-medium text-text max-w-[9rem] truncate">{active.display_name}</span>
-          <span className="block text-[11px] text-text-muted max-w-[9rem] truncate">
+          <span className="block text-[15px] font-medium text-text max-w-[11rem] truncate">{active.display_name}</span>
+          <span className="block text-[13px] text-text-muted max-w-[11rem] truncate">
             {gradeLabel(active.class_of, today)}
           </span>
         </span>
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-border bg-white shadow-lg p-2 z-50">
+        <div className="absolute right-0 top-full mt-2 w-64 rounded-lg border border-border bg-white shadow-lg p-2 z-50">
           {list}
         </div>
       )}
@@ -140,7 +140,7 @@ export function ChildAvatar({ child, size = "md" }: { child: Child; size?: "sm" 
   }, [child, photoKey]);
 
   const url = photoKey && photo?.key === photoKey && failedKey !== photoKey ? photo.url : null;
-  const box = size === "sm" ? "w-7 h-7 text-xs" : "w-8 h-8 text-sm";
+  const box = size === "sm" ? "w-7 h-7 text-[13px]" : "w-8 h-8 text-[15px]";
   if (url) {
     return (
       // Signed storage URLs aren't in next.config images; a plain img keeps this self-contained.

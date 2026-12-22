@@ -18,8 +18,8 @@ const GradesPage =
 export default function Page() {
   if (!GradesPage) notFound();
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
-      <h1 className="mb-6 text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+      <h1 className="mb-6 text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text">
         Grades
       </h1>
       <GradesPage />

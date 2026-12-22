@@ -5,17 +5,11 @@ import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { HEALTH_AUTO_COURSES } from '@/data/wizard/health-auto';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
-import { DEPARTMENT_META } from '@/data/types';
-import { LevelBadge } from '@/components/shared/Badge';
 import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { everyGrade, healthAutofillAdds, peAutofillAdds, type GradeOpen } from '@/lib/journey/wizard-edits';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
-
-const GRADE_LABELS: Record<number, string> = {
-  9: 'Freshman', 10: 'Sophomore', 11: 'Junior', 12: 'Senior',
-};
 
 interface AutoFillStepProps {
   stepIndex: number;
@@ -43,8 +37,6 @@ export function AutoFillStep({
   child,
   yearState = child?.yearState,
 }: AutoFillStepProps) {
-  const color = DEPARTMENT_META['health-pe'].color;
-
   // Auto-add health courses on mount. Completed years are history: skipped.
   useEffect(() => {
     const open: GradeOpen = yearState ? (g) => yearState(g) !== 'completed' : everyGrade;
@@ -75,51 +67,27 @@ export function AutoFillStep({
     <div>
       <WizardHeader stepIndex={stepIndex} />
 
-      <p className="text-sm text-text-muted mb-3">
+      <p className="text-[15px] text-text-muted mb-3">
         Every student takes Health &amp; PE every year: one quarter of health or driver&apos;s ed and
         three quarters of PE. We added them to your plan.
       </p>
 
-      <div className="mb-5 px-3 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200/60 text-xs text-indigo-800 leading-relaxed">
+      <div className="mb-5 max-w-2xl text-[15px] leading-relaxed text-text-muted">
         <span className="font-semibold">Dance can substitute for PE.</span>{' '}
         If you add a dance course in the Electives step, remove that year&apos;s Physical Education
         on the Review step. Dance is 5 credits as an art or 3.75 as PE, so ask your counselor which
         one it will count for.
       </div>
 
-      <div className="space-y-2">
+      <ul className="mt-6 max-w-2xl border-t-2 border-text">
         {entries.map(({ grade, course, inPlan }) => (
-          <div
-            key={`${grade}:${course?.id}`}
-            className="flex items-center gap-3 p-3 rounded-lg border border-transparent transition-colors"
-            style={inPlan ? { backgroundColor: color, borderColor: color } : { borderColor: 'var(--border)' }}
-          >
-            {/* Check indicator */}
-            <div
-              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                inPlan ? 'bg-white/20' : 'bg-border/60'
-              }`}
-            >
-              {inPlan && (
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                  <path d="M2 5l2.5 2.5L8 3" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <div className={`text-sm font-medium ${inPlan ? 'text-white' : 'text-text'}`}>{course?.name ?? 'Unknown'}</div>
-              <div className={`text-[11px] ${inPlan ? 'text-white/70' : 'text-text-muted'}`}>
-                {GRADE_LABELS[grade]} ({grade}th) &middot; {course?.credits} credits
-              </div>
-            </div>
-
-            {course && (
-              <LevelBadge level={course.level} deptColor={color} inverted={inPlan} />
-            )}
-          </div>
+          <li key={`${grade}:${course?.id}`} className="flex items-baseline gap-4 border-b border-border py-2.5 text-[15px]">
+            <span className="min-w-0 flex-1">{course?.name ?? 'Unknown'}</span>
+            <span className="text-text-muted tabular-nums">{course?.credits} credits</span>
+            <span className={`w-20 text-right ${inPlan ? 'font-medium text-green-800' : 'text-text-muted'}`}>{inPlan ? 'In plan' : 'Not in plan'}</span>
+          </li>
         ))}
-      </div>
+      </ul>
 
       <WizardNavButtons
         currentStep={stepIndex}

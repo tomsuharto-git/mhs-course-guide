@@ -86,7 +86,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 | `/invite` | Flag-gated (404 when off), not signed-in only: signed-out visitors land here and are asked to sign in. Preview and accept a family invite; the token is in the URL fragment, so the server never sees it |
 | `/details` | Scheduling and policy details |
 | `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
-| `/privacy`, `/terms` | Legal. Each has two texts, picked by the accounts flag. Privacy: `PrivacyWithAccounts` and `PrivacyWithoutAccounts` in `src/components/legal/`, chosen in `src/app/privacy/page.tsx`. Terms: both texts switch inline in `src/app/terms/page.tsx`. The flag-off text is what production shows today and is locked by snapshots (`__snapshots__/`); don't edit it. The flag-on date is `ACCOUNTS_POLICY_DATE` in `src/components/legal/dates.ts` (`TODO(launch)`: set it on launch day). Every sentence must stay true of the code: change the policy before changing what is collected |
+| `/privacy`, `/terms` | Legal. Each has two texts, picked by the accounts flag. Privacy: `PrivacyWithAccounts` and `PrivacyWithoutAccounts` in `src/components/legal/`, chosen in `src/app/privacy/page.tsx`. Terms: both texts switch inline in `src/app/terms/page.tsx`. The flag-off text is what production shows today and is locked by snapshots (`__snapshots__/`); don't edit it. (Styling may change: check that only `class` attributes differ before updating a snapshot.) The flag-on date is `ACCOUNTS_POLICY_DATE` in `src/components/legal/dates.ts` (`TODO(launch)`: set it on launch day). Every sentence must stay true of the code: change the policy before changing what is collected |
 | `/api/chat` | Course advisor chat (Claude Haiku). The button shows only when `NEXT_PUBLIC_CHAT_ENABLED` is exactly `true`; on in Production since 2026-12-21. The key is on prepaid Anthropic credit; if that runs out, visitors see an error, so unset the flag and redeploy. `ReplyText.tsx` renders the replies' bold, headings and lists. Opened from the floating button (hidden on phones on `/planner`, `/grades`, `/account`, `/invite`, where it covered controls). `src/lib/chat/guard.ts` checks the messages and limits each visitor (in memory, per server instance: not a hard cap) |
 
 ## Code map
@@ -96,7 +96,8 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/data/graduation-requirements.ts`: credit requirements and GPA table.
 - `src/data/wizard/`: wizard step definitions (`steps.ts`) and pathways (math, languages, `health-auto.ts`). `languages.ts` is unused leftover.
 - `src/components/wizard/`: the planner UI. `PlannerWizard` → `WizardContent` → `steps/*`. Eight steps: English, Math, Science, Social Studies, World Languages, Health & PE (auto-filled), Electives, Review.
-- `src/components/journey/`: year columns, course picker, graduation progress, share/print actions. `JourneyPlanner.tsx` is unused (the wizard replaced it).
+- `src/components/journey/`: `PlanTable` (the four-year plan on Review, in shared links and on paper: a subject-by-grade table on a wide screen, a list per grade on a phone, one markup, laid out by `.plan` in `globals.css`), course picker, graduation progress, share/print actions.
+- `src/components/shared/`: `DeptDot` (the only place a department color appears) and `LevelNote` (a level only when the course name doesn't say it).
 - `src/lib/journey/`: plan state (`plan-state.ts`), the `usePlan` hook, prerequisite engine, credit calculator.
 - `src/lib/accounts/family.ts`: members, invites, join/leave RPC wrappers, `changedByLabel`, `familyErrorMessage`. `createInvite` returns `{id, url, expiresAt}`. `use-membership.ts`: `useMembership` (role, family and child, loads once, `reload()`).
 - `src/components/account/`: `FamilyPage` (parents: children and members; students: their profile), `FamilyMembers` (members, invites, remove, leave), `InvitePage` (the `/invite` flow), `Confirm` (shared confirm dialog).
@@ -168,6 +169,8 @@ Build planner, student or account features screen by screen against the spec: st
 
 ## Conventions
 
+- **Look: follow `DESIGN.md`** (approved 2026-12-22). Lines not boxes, blue only for things you can click, department colors only as dots.
+- Year labels read Finished / This year / Planned (`YEAR_STATE_LABELS`), a deliberate change from the locked spec's Completed / In progress / Planning.
 - Fonts (files in `src/app/fonts`, not fetched from Google): Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
 - Session notes go in `thoughts/shared/sessions/`, designs in `thoughts/shared/design/`.
 - Deferred work goes in code as `// TODO(category): …`, not in separate notes.

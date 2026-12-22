@@ -4,14 +4,13 @@ import { useState, useCallback } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
 import { getDependentCourses } from '@/lib/journey/prerequisite-engine';
-import { calculateProgress } from '@/lib/journey/credit-calculator';
-import { graduationRequirements } from '@/data/graduation-requirements';
+import { calculateProgress, totalCredits, type RequirementProgress } from '@/lib/journey/credit-calculator';
+import { graduationRequirements, totalCreditsRequired } from '@/data/graduation-requirements';
 import { entryRules } from '@/lib/journey/entry-rules';
-import { WIZARD_STEPS } from '@/data/wizard/steps';
-import { YearColumn } from '@/components/journey/YearColumn';
+import type { Department } from '@/data/types';
+import { PlanTable, slotKey } from '@/components/journey/PlanTable';
 import { CoursePicker } from '@/components/journey/CoursePicker';
-import { GraduationProgress } from '@/components/journey/GraduationProgress';
-import { PlanActions } from '@/components/journey/PlanActions';
+import { ClearAll, PlanActions } from '@/components/journey/PlanActions';
 import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 
@@ -24,7 +23,6 @@ interface ReviewStepProps {
   clearAll: () => void;
   shareUrl: () => string;
   goToStep: (step: number) => void;
-  completedSteps: Set<number>;
   /** True while the wizard is hidden under a shared-plan view. */
   suspended?: boolean;
   /** Resolves plan keys to courses; defaults to the catalog. */
@@ -46,7 +44,6 @@ export function ReviewStep({
   clearAll,
   shareUrl,
   goToStep,
-  completedSteps,
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
@@ -54,13 +51,14 @@ export function ReviewStep({
   onSetGrade,
   onEditTaken,
 }: ReviewStepProps) {
-  const [pickerGrade, setPickerGrade] = useState<number | null>(null);
+  const [picker, setPicker] = useState<{ grade: number; department?: Department } | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
 
   const progress = calculateProgress(plan, lookup, graduationRequirements);
   const unmet = progress.filter((p) => !p.met);
+  const finLit = unmet.find((r) => r.area === 'Financial Literacy');
   const rules = entryRules(plan, lookup, (g) => yearState?.(g) === 'completed');
-  const outOfOrder = rules.filter((r) => r.problem);
+  const problems = new Map(rules.flatMap((r) => (r.problem ? [[slotKey(r.grade, r.courseId), r.problem] as const] : [])));
   const toCheck = rules.filter((r) => r.rule);
 
   const handleRemove = useCallback(
@@ -83,108 +81,87 @@ export function ReviewStep({
   return (
     <div>
       {/* Print only: the page's own header is hidden */}
-      <p className="hidden print:block mb-2 text-xs text-text-muted">
+      <p className="mb-2 hidden text-[13px] text-text-muted print:block">
         MHS Course Guide. Unofficial, parent-built. Confirm courses and requirements with your school counselor.
       </p>
-      {/* Header */}
-      <div className="mb-6">
-        <div className="h-1 w-12 rounded-full mb-3 bg-mountie-blue" />
-        <h2 className="text-2xl font-[family-name:var(--font-heading)] text-text tracking-wide">
-          Review Your Plan
-        </h2>
-        <p className="text-sm text-text-muted mt-1">
-          Your complete 4-year schedule. Make any final adjustments.
-        </p>
+
+      <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+        <div>
+          <h2 className="font-[family-name:var(--font-heading)] text-4xl leading-none">Review your plan</h2>
+          {isEmpty ? (
+            <p className="mt-3 text-text-muted">Nothing planned yet. {totalCreditsRequired} credits are needed to graduate.</p>
+          ) : (
+            <p className="mt-3 text-[17px] leading-relaxed">
+              {totalCredits(plan, lookup)} credits planned, {totalCreditsRequired} needed.{' '}
+              {unmet.length > 0 && (
+                <mark className="box-decoration-clone rounded bg-warn-bg px-1.5 py-0.5 font-semibold text-warn">
+                  Still to add:{' '}
+                  {unmet.length <= 3 ? (
+                    stillToAdd(unmet)
+                  ) : (
+                    <>
+                      <span className="min-[860px]:hidden print:hidden">credits in {unmet.length} areas</span>
+                      <span className="hidden min-[860px]:inline print:inline">
+                        credits in {unmet.length - (finLit ? 1 : 0)} subjects, marked below
+                        {/* The one area without a row of its own */}
+                        {finLit && `, and ${finLit.required - finLit.earned} of Financial Literacy`}
+                      </span>
+                    </>
+                  )}
+                </mark>
+              )}{' '}
+              {problems.size > 0 && (
+                <mark className="box-decoration-clone rounded bg-warn-bg px-1.5 py-0.5 font-semibold text-warn">
+                  Check the order of {problems.size === 1 ? '1 course' : `${problems.size} courses`}, marked below
+                </mark>
+              )}
+            </p>
+          )}
+          {/* The table marks each subject; a phone has no such column, so it gets the list. */}
+          {!isEmpty && unmet.length > 3 && (
+            <p className="mt-2 text-[15px] leading-snug text-text-muted min-[860px]:hidden print:hidden">{stillToAdd(unmet)}</p>
+          )}
+        </div>
+        <PlanActions plan={plan} onShareUrl={shareUrl} isEmpty={isEmpty} lookup={lookup} />
       </div>
 
-      {/* Unmet requirements warning */}
-      {unmet.length > 0 && !isEmpty && (
-        <div className="mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-          <div className="text-sm font-medium text-amber-800 mb-1">
-            {unmet.length} graduation requirement{unmet.length !== 1 ? 's' : ''} not yet met
-          </div>
-          <div className="text-xs text-amber-700 space-y-0.5">
-            {unmet.map((req) => (
-              <div key={req.area}>
-                {req.area}: {req.earned}/{req.required} credits
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <PlanTable
+        plan={plan}
+        lookup={lookup}
+        onAdd={(grade, department) => setPicker({ grade, department })}
+        onRemove={handleRemove}
+        onEditStep={goToStep}
+        problems={problems}
+        child={child}
+        yearState={yearState}
+      />
 
-      {outOfOrder.length > 0 && (
-        <div className="mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-          <p className="text-sm font-medium mb-1">Check the course order</p>
-          <ul className="space-y-0.5">
-            {outOfOrder.map((r) => (
-              <li key={`${r.grade}:${r.courseId}`}>
-                Grade {r.grade}: {r.problem}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Edit department shortcuts */}
-      <div className="print:hidden flex flex-wrap gap-2 mb-5">
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-1 text-[15px] print:hidden">
         {onSetGrade && (
-          <button
-            type="button"
-            onClick={onSetGrade}
-            className="text-[11px] px-2.5 py-1 rounded-full border border-mountie-blue text-mountie-blue hover:bg-mountie-blue/5 transition-colors"
-          >
+          <button type="button" onClick={onSetGrade} className="py-2 font-semibold text-mountie-blue hover:underline">
             {yearState ? 'Change grade' : 'Set grade'}
           </button>
         )}
         {onEditTaken && (
-          <button
-            type="button"
-            onClick={onEditTaken}
-            className="text-[11px] px-2.5 py-1 rounded-full border border-mountie-blue text-mountie-blue hover:bg-mountie-blue/5 transition-colors"
-          >
+          <button type="button" onClick={onEditTaken} className="py-2 font-semibold text-mountie-blue hover:underline">
             Edit what you took
           </button>
         )}
-        {WIZARD_STEPS.slice(0, -1).map((step, i) => (
-          <button
-            key={step.id}
-            onClick={() => goToStep(i)}
-            className="text-[11px] px-2.5 py-1 rounded-full border border-border text-text-muted hover:border-mountie-blue hover:text-mountie-blue transition-colors"
-          >
-            Edit {step.label}
-          </button>
-        ))}
-      </div>
-
-      {/* 4-year grid (reuses existing YearColumn) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2 mb-6">
-        {GRADES.map((grade) => (
-          <YearColumn
-            key={grade}
-            grade={grade}
-            plan={plan}
-            onAdd={() => setPickerGrade(grade)}
-            onRemove={(courseId, opts) => handleRemove(grade, courseId, opts)}
-            lookup={lookup}
-            child={child}
-            yearState={yearState}
-          />
-        ))}
+        <ClearAll onClearAll={clearAll} isEmpty={isEmpty} />
       </div>
 
       {toCheck.length > 0 && (
-        <details className="mb-6 rounded-xl border border-border bg-white p-4 print:hidden">
-          <summary className="cursor-pointer text-sm font-medium text-text">
+        <details className="mt-6 border-t border-border pt-4 print:hidden">
+          <summary className="cursor-pointer font-semibold">
             {toCheck.length} course{toCheck.length === 1 ? ' has' : 's have'} an entry rule to check
           </summary>
-          <p className="mt-2 text-xs text-text-muted">
+          <p className="mt-2 text-[15px] text-text-muted">
             We can&apos;t see grades or teacher recommendations here. Ask your counselor about these.
           </p>
-          <ul className="mt-3 space-y-2 text-xs text-text-muted">
+          <ul className="mt-3 space-y-2 text-[15px] text-text-muted">
             {toCheck.map((r) => (
               <li key={`${r.grade}:${r.courseId}`}>
-                <span className="font-medium text-text">
+                <span className="font-semibold text-text">
                   {r.name} (grade {r.grade}):
                 </span>{' '}
                 {r.rule}
@@ -194,37 +171,14 @@ export function ReviewStep({
         </details>
       )}
 
-      {/* Actions (desktop only in review — sidebar has them on other steps) */}
-      <div className="lg:hidden print:block">
-        <GraduationProgress plan={plan} lookup={lookup} />
-        <div className="mt-4 print:hidden">
-          <PlanActions
-            plan={plan}
-            onShareUrl={shareUrl}
-            onClearAll={clearAll}
-            isEmpty={isEmpty}
-            lookup={lookup}
-          />
-        </div>
-      </div>
-
-      <div className="hidden lg:block print:hidden">
-        <PlanActions
-          plan={plan}
-          onShareUrl={shareUrl}
-          onClearAll={clearAll}
-          isEmpty={isEmpty}
-          lookup={lookup}
-        />
-      </div>
-
       {/* Course picker modal */}
-      {pickerGrade !== null && (
+      {picker !== null && (
         <CoursePicker
-          initialGrade={pickerGrade}
+          initialGrade={picker.grade}
+          initialDepartment={picker.department}
           plan={plan}
           onAdd={addCourse}
-          onClose={() => setPickerGrade(null)}
+          onClose={() => setPicker(null)}
           suspended={suspended}
           lookup={lookup}
           showAll={(g) => yearState !== undefined && yearState(g) !== 'planning'}
@@ -232,4 +186,10 @@ export function ReviewStep({
       )}
     </div>
   );
+}
+
+/** "2.5 credits of Visual & Performing Arts and 5 of World Languages". */
+function stillToAdd(unmet: RequirementProgress[]): string {
+  const parts = unmet.map((r, i) => `${r.required - r.earned}${i === 0 ? ' credits' : ''} of ${r.area}`);
+  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { mathEntryPoints } from '@/data/wizard/math-pathways';
-import { DEPARTMENT_META } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
@@ -39,7 +38,6 @@ export function MathEntryStep({
   goBack,
   taken,
 }: MathEntryStepProps) {
-  const color = DEPARTMENT_META.math.color;
   const selectedEntry = wizard.selections.mathEntry;
   const selectedPathway = wizard.selections.math;
   const entryPoint = mathEntryPoints.find((e) => e.id === selectedEntry);
@@ -106,7 +104,7 @@ export function MathEntryStep({
         <WizardHeader stepIndex={stepIndex} />
       {!selectedPathway && <PlannedCoursesNote plan={plan} department={'math'} />}
 
-        <p className="text-sm text-text-muted mb-4">
+        <p className="mb-3 font-semibold">
           What was your middle school math level?
         </p>
 
@@ -115,23 +113,15 @@ export function MathEntryStep({
             <button
               key={entry.id}
               onClick={() => handleEntrySelect(entry.id)}
-              className="w-full text-left rounded-xl border-2 border-border hover:border-border/80 hover:shadow-sm transition-all p-4"
+              className="block w-full rounded-lg border border-border bg-white p-4 text-left hover:border-mountie-blue"
             >
-              <div className="flex items-center gap-2.5">
-                <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                <div>
-                  <div className="text-[15px] font-semibold text-text">{entry.label}</div>
-                  <div className="text-xs text-text-muted mt-0.5">{entry.description}</div>
-                </div>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="ml-auto shrink-0 text-text-muted">
-                  <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
+              <span className="block font-semibold text-text">{entry.label}</span>
+              <span className="block text-[15px] text-text-muted">{entry.description}</span>
             </button>
           ))}
         </div>
 
-        <div className="mt-4 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-text-muted leading-relaxed">
+        <div className="mt-4 max-w-2xl text-[15px] leading-relaxed text-text-muted">
           <span className="font-semibold text-text">Want to accelerate?</span>{' '}
           Students starting in Algebra I can double up later (e.g. Geometry H + Algebra II H
           concurrently) to reach Calculus by senior year. Talk to your counselor about whether
@@ -158,11 +148,8 @@ export function MathEntryStep({
       {/* Back to entry selection */}
       <button
         onClick={() => setMathEntry('')}
-        className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors mb-4"
+        className="mb-4 text-[15px] font-semibold text-mountie-blue hover:underline"
       >
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
         Change: {entryPoint?.label}
       </button>
 

@@ -7,7 +7,7 @@ import { Department, CourseLevel } from "@/data/types";
 import { filterCourses, parseFiltersFromParams, filtersToParams } from "@/lib/search";
 import { SearchBar } from "./SearchBar";
 import { FilterBar } from "./FilterBar";
-import { CourseCard } from "./CourseCard";
+import { CourseRow } from "./CourseRow";
 
 function CourseCatalogInner() {
   const router = useRouter();
@@ -68,7 +68,7 @@ function CourseCatalogInner() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <SearchBar value={filters.q} onChange={setQuery} />
       <FilterBar
         departments={filters.departments}
@@ -83,18 +83,18 @@ function CourseCatalogInner() {
 
       {filtered.length === 0 ? (
         <div className="text-center py-12">
-          <p className="text-text-muted text-sm">No courses match your filters.</p>
+          <p className="text-text-muted text-[15px]">No courses match your filters.</p>
           <button
             onClick={clearFilters}
-            className="mt-2 text-sm text-mountie-blue hover:underline"
+            className="mt-2 text-[15px] text-mountie-blue hover:underline"
           >
             Clear all filters
           </button>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="border-t-2 border-text">
           {filtered.map((course) => (
-            <CourseCard key={course.id} course={course} />
+            <CourseRow key={course.id} course={course} />
           ))}
         </div>
       )}
@@ -104,7 +104,7 @@ function CourseCatalogInner() {
 
 export function CourseCatalog() {
   return (
-    <Suspense fallback={<div className="text-sm text-text-muted">Loading...</div>}>
+    <Suspense fallback={<div className="text-[15px] text-text-muted">Loading...</div>}>
       <CourseCatalogInner />
     </Suspense>
   );

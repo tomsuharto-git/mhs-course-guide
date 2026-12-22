@@ -15,7 +15,7 @@ export function ConfirmedNote({
   graded?: boolean;
 }) {
   return (
-    <span role="status" className={`block text-[11px] font-medium text-amber-800 ${className}`}>
+    <span role="status" className={`block text-[13px] font-medium text-warn ${className}`}>
       {completed ? COMPLETED_NOTE : graded ? GRADED_NOTE : CONFIRMED_NOTE}
     </span>
   );

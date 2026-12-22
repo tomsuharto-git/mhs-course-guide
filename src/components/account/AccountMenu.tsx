@@ -116,8 +116,8 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
 
   const panelClass =
     variant === "desktop"
-      ? "absolute right-0 top-full mt-2 w-64 rounded-xl border border-border bg-white shadow-lg p-3 z-50"
-      : "mt-1 rounded-xl border border-border bg-white p-3";
+      ? "absolute right-0 top-full mt-2 w-64 rounded-lg border border-border bg-white shadow-lg p-3 z-50"
+      : "mt-1 rounded-lg border border-border bg-white p-3";
 
   if (!session) {
     return (
@@ -128,8 +128,8 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
           aria-expanded={open}
           className={
             variant === "desktop"
-              ? "px-3 py-1.5 rounded-md text-sm font-medium text-white bg-mountie-blue hover:bg-mountie-dark transition-colors"
-              : "w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-mountie-blue hover:bg-warm-gray"
+              ? "py-2 text-[15px] font-semibold text-mountie-blue hover:underline"
+              : "w-full text-left px-3 py-2.5 rounded-lg text-[15px] font-medium text-mountie-blue hover:bg-warm-gray"
           }
         >
           Sign in
@@ -159,7 +159,7 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
           className={
             variant === "desktop"
               ? "flex items-center rounded-full focus-visible:outline-2"
-              : "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+              : "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[15px] font-medium text-text hover:bg-warm-gray"
           }
         >
           <Avatar url={avatarUrl} name={name} />
@@ -167,18 +167,18 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
         </button>
         {open && (
           <div className={panelClass}>
-            {name && <p className="px-2 pb-2 text-xs text-text-muted truncate">{name}</p>}
+            {name && <p className="px-2 pb-2 text-[13px] text-text-muted truncate">{name}</p>}
             <Link
               href="/account"
               onClick={() => setOpen(false)}
-              className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+              className="block px-2 py-2 rounded-lg text-[15px] font-medium text-text hover:bg-warm-gray"
             >
               {isStudent ? "Your profile" : "Your family"}
             </Link>
             <Link
               href="/grades"
               onClick={() => setOpen(false)}
-              className="block px-2 py-2 rounded-lg text-sm font-medium text-text hover:bg-warm-gray"
+              className="block px-2 py-2 rounded-lg text-[15px] font-medium text-text hover:bg-warm-gray"
             >
               Grades
             </Link>
@@ -186,12 +186,12 @@ export default function AccountMenu({ variant = "desktop" }: { variant?: Variant
               type="button"
               onClick={signOut}
               disabled={busy}
-              className="w-full text-left px-2 py-2 rounded-lg text-sm font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
+              className="w-full text-left px-2 py-2 rounded-lg text-[15px] font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
             >
               Sign out
             </button>
             {signOutFailed && (
-              <p role="alert" className="px-2 pt-1 text-xs text-red-700">
+              <p role="alert" className="px-2 pt-1 text-[13px] text-red-700">
                 Couldn&apos;t sign out. Please try again.
               </p>
             )}
@@ -221,7 +221,7 @@ function Avatar({ url, name }: { url?: string; name: string }) {
     );
   }
   return (
-    <span className="w-8 h-8 rounded-full bg-mountie-blue text-white text-sm font-medium flex items-center justify-center">
+    <span className="w-8 h-8 rounded-full bg-mountie-blue text-white text-[15px] font-medium flex items-center justify-center">
       {initial}
     </span>
   );

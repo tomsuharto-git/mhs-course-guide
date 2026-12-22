@@ -426,7 +426,7 @@ export function PlannerCore({
           lookup={lookup}
         >
           {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
-            <p className="mb-5 px-3 py-2.5 rounded-lg bg-white border border-border text-xs text-text-muted leading-relaxed">
+            <p className="mb-5 px-3 py-2.5 rounded-lg bg-white border border-border text-[13px] text-text-muted leading-relaxed">
               Grade {emptyYears.join(' and ').replace(/ and (?=.* and )/g, ', ')}{' '}
               {emptyYears.length === 1 ? 'is' : 'are'} finished but empty.{' '}
               <button type="button" onClick={taken?.edit} className="font-medium text-mountie-blue hover:underline">
@@ -452,7 +452,6 @@ export function PlannerCore({
             goNext={goNext}
             goBack={goBack}
             goToStep={goToStep}
-            completedSteps={completedSteps}
             suspended={!!shared}
             lookup={lookup}
             child={child}

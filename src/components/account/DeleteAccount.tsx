@@ -120,12 +120,12 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
             type="button"
             onClick={open}
             disabled={opening}
-            className="text-sm font-medium text-text-muted underline underline-offset-2 hover:text-red-700 disabled:opacity-60"
+            className="text-[15px] font-medium text-text-muted underline underline-offset-2 hover:text-red-700 disabled:opacity-60"
           >
             Delete my account
           </button>
           {openError && (
-            <p role="alert" className="mt-2 text-sm text-red-700">
+            <p role="alert" className="mt-2 text-[15px] text-red-700">
               {openError}
             </p>
           )}
@@ -146,15 +146,15 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
       }}
       className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4"
     >
-      <p id={textId} className="text-sm text-text">
+      <p id={textId} className="text-[15px] text-text">
         {mainCopy(role, preview, childCount)}
       </p>
       {showStudents && (
-        <p id={studentsId} className="mt-2 text-sm text-text">
+        <p id={studentsId} className="mt-2 text-[15px] text-text">
           {studentsCopy(preview.studentLogins)}
         </p>
       )}
-      <p id={backupsId} className="mt-2 text-sm text-text-muted">
+      <p id={backupsId} className="mt-2 text-[15px] text-text-muted">
         {BACKUPS}
       </p>
 
@@ -162,7 +162,7 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
         <DownloadData />
       </div>
 
-      <label htmlFor={fieldId} className="mt-4 block text-sm font-medium text-text">
+      <label htmlFor={fieldId} className="mt-4 block text-[15px] font-medium text-text">
         Type delete to confirm
       </label>
       <input
@@ -178,11 +178,11 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
         onKeyDown={(e) => {
           if (e.key === "Enter") void run();
         }}
-        className="mt-1 w-full max-w-xs rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text disabled:opacity-60"
+        className="mt-1 w-full max-w-xs rounded-lg border border-border bg-white px-3 py-1.5 text-[15px] text-text disabled:opacity-60"
       />
 
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-[15px] text-red-700">
           {error}
         </p>
       )}
@@ -192,7 +192,7 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
           type="button"
           onClick={run}
           disabled={busy || !confirmed}
-          className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800 disabled:opacity-60"
+          className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-[15px] font-medium hover:bg-red-800 disabled:opacity-60"
         >
           {busy ? "Deleting…" : "Delete permanently"}
         </button>
@@ -200,7 +200,7 @@ export function DeleteAccount({ role, childCount }: { role: Role; childCount: nu
           type="button"
           onClick={close}
           disabled={busy}
-          className="px-3 py-1.5 rounded-lg text-sm font-medium text-text hover:bg-white"
+          className="px-3 py-1.5 rounded-lg text-[15px] font-medium text-text hover:bg-white"
         >
           Cancel
         </button>

@@ -8,7 +8,6 @@ export const englishPathways: PathwayOption[] = [
   {
     id: 'english-honors-ap',
     label: 'Honors → AP',
-    description: 'Honors track with AP options in junior and senior year',
     level: 'honors',
     courses: { 9: 'world-lit-h', 10: 'eng-10-h', 11: 'ap-eng-lang', 12: 'ap-eng-lit' },
     choices: {
@@ -19,7 +18,6 @@ export const englishPathways: PathwayOption[] = [
   {
     id: 'english-academic',
     label: 'Academic',
-    description: 'College-prep English across all four years',
     level: 'academic',
     courses: { 9: 'world-lit-h', 10: 'eng-10', 11: 'eng-11', 12: 'eng-12' },
     choices: {
@@ -45,7 +43,6 @@ export const sciencePathways: PathwayOption[] = [
   {
     id: 'science-honors-ap',
     label: 'Honors → AP',
-    description: 'Honors sciences with AP options in senior year',
     level: 'honors',
     courses: { 9: 'bio-h', 10: 'geosci-h', 11: 'chem-h', 12: 'ap-chem' },
     choices: {
@@ -55,7 +52,6 @@ export const sciencePathways: PathwayOption[] = [
   {
     id: 'science-academic',
     label: 'Academic',
-    description: 'College-prep science sequence',
     level: 'academic',
     courses: { 9: 'bio-h', 10: 'geosci', 11: 'chem', 12: 'physics' },
     choices: {
@@ -84,7 +80,6 @@ export const socialStudiesPathways: PathwayOption[] = [
   {
     id: 'ss-ap',
     label: 'AP Track',
-    description: 'High Honors US History I → AP US History → AP electives',
     level: 'ap',
     courses: { 9: 'global-studies-h', 10: 'us-hist-1-hh', 11: 'ap-us-hist', 12: 'ap-euro-hist' },
     choices: {
@@ -97,7 +92,6 @@ export const socialStudiesPathways: PathwayOption[] = [
   {
     id: 'ss-honors',
     label: 'Honors',
-    description: 'Honors sequence with senior elective choices',
     level: 'honors',
     courses: { 9: 'global-studies-h', 10: 'us-hist-1-h', 11: 'us-hist-2-h', 12: 'holocaust-genocide' },
     choices: {
@@ -112,7 +106,6 @@ export const socialStudiesPathways: PathwayOption[] = [
   {
     id: 'ss-academic',
     label: 'Academic',
-    description: 'College-prep sequence with senior elective choices',
     level: 'academic',
     courses: { 9: 'global-studies-h', 10: 'us-hist-1', 11: 'us-hist-2', 12: 'holocaust-genocide' },
     choices: {

@@ -46,10 +46,10 @@ export function SyncStatus({
   if (status !== 'failed') {
     return (
       <span className="flex flex-wrap items-center gap-2">
-        {notice && <span role="alert" className="text-xs text-amber-800">{notice}</span>}
+        {notice && <span role="alert" className="text-[13px] text-warn">{notice}</span>}
         <span
           role="status"
-          className={`text-xs font-medium ${status === 'retrying' ? 'text-amber-700' : 'text-text-muted'}`}
+          className={`text-[13px] font-medium ${status === 'retrying' ? 'text-warn' : 'text-text-muted'}`}
         >
           {LABEL[status]}
         </span>
@@ -58,7 +58,7 @@ export function SyncStatus({
   }
 
   return (
-    <span role="alert" className="flex flex-wrap items-center gap-2 text-xs text-red-700">
+    <span role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-red-700">
       <span>{error ?? 'Not saved.'}</span>
       <button
         type="button"

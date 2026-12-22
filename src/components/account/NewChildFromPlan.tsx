@@ -87,15 +87,15 @@ export function NewChildFromPlan({
 
   if (partial) {
     return (
-      <div role="alert" className="bg-white border border-border rounded-xl p-5 sm:p-6">
-        <p className="text-sm text-red-700">{partial.message}</p>
-        {retryError && <p className="mt-2 text-sm text-red-700">{retryError}</p>}
+      <div role="alert" className="bg-white border border-border rounded-lg p-5 sm:p-6">
+        <p className="text-[15px] text-red-700">{partial.message}</p>
+        {retryError && <p className="mt-2 text-[15px] text-red-700">{retryError}</p>}
         <div className="mt-4 flex gap-2">
           <button
             type="button"
             onClick={() => void retry()}
             disabled={retrying}
-            className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
+            className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
           >
             {retrying ? 'Saving…' : 'Try again'}
           </button>
@@ -103,7 +103,7 @@ export function NewChildFromPlan({
             type="button"
             onClick={onCancel}
             disabled={retrying}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-text-muted hover:bg-warm-gray"
+            className="px-4 py-2 rounded-lg text-[15px] font-medium text-text-muted hover:bg-warm-gray"
           >
             Close
           </button>
@@ -114,7 +114,7 @@ export function NewChildFromPlan({
 
   return (
     <div>
-      <p className="mb-2 text-sm text-text-muted">
+      <p className="mb-2 text-[15px] text-text-muted">
         {courses === 1 ? '1 course comes along.' : `${courses} courses come along.`}
         {skipped > 0 &&
           (skipped === 1

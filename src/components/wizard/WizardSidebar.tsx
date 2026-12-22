@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
-import { DEPARTMENT_META } from '@/data/types';
 import { GraduationProgress } from '@/components/journey/GraduationProgress';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 
@@ -26,14 +25,14 @@ function StartOverButton({ onStartOver, keepsSettled }: { onStartOver: () => voi
       <button
         type="button"
         onClick={() => setAsking(true)}
-        className="w-full text-xs text-text-muted hover:text-red-600 transition-colors py-1"
+        className="py-1 text-[15px] font-semibold text-mountie-blue hover:underline"
       >
         Start Over
       </button>
     );
   }
   return (
-    <div role="alertdialog" aria-label="Start over?" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs">
+    <div role="alertdialog" aria-label="Start over?" className="rounded-lg border border-red-200 bg-red-50 p-3 text-[13px]">
       <p className="text-text">
         Erase this plan and start again? This can&apos;t be undone.
         {keepsSettled && ' Confirmed courses, courses with grades and finished years stay.'}
@@ -72,69 +71,40 @@ export function WizardSidebar({
   lookup = CATALOG_LOOKUP,
 }: WizardSidebarProps) {
   return (
-    <div className="sticky top-20 self-start space-y-4">
-      {/* Step navigation */}
-      <nav className="bg-white rounded-xl border border-border shadow-sm p-3">
-        <div className="space-y-0.5">
+    <div className="sticky top-20 space-y-8 self-start">
+      <nav aria-label="Planner steps">
+        <ol>
           {WIZARD_STEPS.map((step, i) => {
             const isCurrent = i === currentStep;
-            const isCompleted = completedSteps.has(i);
-            const dept = step.department !== 'review' ? DEPARTMENT_META[step.department] : null;
-            const color = dept?.color ?? 'var(--color-mountie-blue)';
-
             return (
-              <button
-                key={step.id}
-                onClick={() => onStepClick(i)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${
-                  isCurrent
-                    ? 'bg-warm-gray'
-                    : 'hover:bg-warm-gray/50'
-                }`}
-              >
-                {/* Step indicator */}
-                <div
-                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold transition-colors ${
-                    isCompleted
-                      ? 'bg-emerald-500 text-white'
-                      : isCurrent
-                      ? 'text-white'
-                      : 'bg-border/60 text-text-muted'
-                  }`}
-                  style={isCurrent && !isCompleted ? { backgroundColor: color } : undefined}
-                >
-                  {isCompleted ? (
-                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                      <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  ) : (
-                    i + 1
-                  )}
-                </div>
-
-                {/* Label */}
-                <span
-                  className={`text-[13px] leading-tight ${
+              <li key={step.id}>
+                <button
+                  type="button"
+                  onClick={() => onStepClick(i)}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`flex w-full items-baseline gap-2.5 py-1.5 text-left text-[15px] hover:text-mountie-blue ${
                     isCurrent ? 'font-semibold text-text' : 'text-text-muted'
                   }`}
                 >
+                  <span className="w-4 shrink-0 tabular-nums">
+                    {completedSteps.has(i) ? (
+                      <svg width="12" height="12" viewBox="0 0 10 10" fill="none" role="img" aria-label="Done" className="inline text-green-800">
+                        <path d="M1.5 5.2l2.4 2.4L8.5 2.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : (
+                      i + 1
+                    )}
+                  </span>
                   {step.label}
-                </span>
-
-                {/* Current indicator */}
-                {isCurrent && (
-                  <div className="ml-auto w-1 h-4 rounded-full" style={{ backgroundColor: color }} />
-                )}
-              </button>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </nav>
 
-      {/* Graduation progress */}
       <GraduationProgress plan={plan} lookup={lookup} />
 
-      {/* Start over */}
       <StartOverButton onStartOver={onStartOver} keepsSettled={keepsSettled} />
     </div>
   );

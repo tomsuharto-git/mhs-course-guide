@@ -18,47 +18,32 @@ const NAV_ITEMS = [
 export function Header() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const isHome = pathname === "/";
 
   return (
-    <header className={`print:hidden sticky top-0 z-50 backdrop-blur-md ${isHome ? "bg-white/80 border-b border-border/50" : "bg-white border-b border-border"}`}>
+    <header className="sticky top-0 z-50 border-b border-border bg-white print:hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-14">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
-            <span className="text-mountie-blue font-bold text-xl font-[family-name:var(--font-heading)]" style={{ letterSpacing: '0.08em' }}>
+            <span className="font-[family-name:var(--font-heading)] text-2xl leading-none text-text">
               MHS
             </span>
-            <span className="text-border hidden sm:block">|</span>
-            <span className="text-text-muted text-xs tracking-wide hidden sm:inline uppercase">
+            <span className="ml-2 hidden text-sm text-text-muted sm:inline">
               The Unofficial Course Guide
             </span>
           </Link>
 
           {/* Desktop nav: from 1100px, where the links, the child switcher and the account button all fit */}
-          <nav className="hidden min-[1100px]:flex items-center gap-0.5">
+          <nav className="hidden min-[1100px]:flex items-center">
             {NAV_ITEMS.map((item) => {
               const active = pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`nav-link relative px-3 py-1.5 rounded-md text-sm font-medium transition-colors duration-200 ${
-                    active
-                      ? "text-mountie-blue"
-                      : "text-text-muted hover:text-text hover:bg-warm-gray"
-                  }`}
+                  aria-current={active ? "page" : undefined}
+                  className={`px-3 py-2 text-[15px] last:-mr-3 ${active ? "font-semibold text-text" : "text-text-muted hover:text-text"}`}
                 >
                   {item.label}
-                  <span
-                    className={`absolute bottom-0 left-1/2 h-0.5 bg-mountie-blue rounded-full transition-all duration-200 ${
-                      active
-                        ? "w-[calc(100%-24px)] -translate-x-1/2"
-                        : "w-0 -translate-x-1/2 group-hover:w-1/2"
-                    }`}
-                    style={{
-                      transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                    }}
-                  />
                 </Link>
               );
             })}
@@ -90,11 +75,7 @@ export function Header() {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
-                className={`block px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  pathname.startsWith(item.href)
-                    ? "text-mountie-blue bg-mountie-blue/5"
-                    : "text-text-muted hover:bg-warm-gray"
-                }`}
+                className={`block py-2.5 text-base ${pathname.startsWith(item.href) ? "font-semibold text-text" : "text-text-muted"}`}
               >
                 {item.label}
               </Link>

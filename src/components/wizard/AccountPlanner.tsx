@@ -35,11 +35,11 @@ export default function AccountPlanner() {
     // Not the device plan: a parent would think they were editing their child's.
     return (
       <div role="alert" className="py-10">
-        <p className="text-sm text-red-700">Couldn&apos;t load your family. Check your connection.</p>
+        <p className="text-[15px] text-red-700">Couldn&apos;t load your family. Check your connection.</p>
         <button
           type="button"
           onClick={() => void refresh()}
-          className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+          className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
         >
           Try again
         </button>
@@ -116,7 +116,7 @@ function SignedInPlanner({
 
 function AddChildBar() {
   return (
-    <div className="mb-5 px-4 py-2.5 rounded-lg border border-border bg-warm-gray text-sm text-text">
+    <div className="mb-5 px-4 py-2.5 rounded-lg border border-border bg-warm-gray text-[15px] text-text">
       <Link href="/account" className="font-medium text-mountie-blue hover:underline">
         Add a child to save this plan to your account
       </Link>
@@ -265,14 +265,14 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
   }, [reloadCp, reloadGraded]);
 
   const banner = (
-    <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl border border-border bg-white shadow-sm">
+    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border pb-4">
       <div className="flex items-center gap-2.5 min-w-0">
         <ChildAvatar child={child} />
-        <p className="text-sm text-text truncate">
+        <p className="text-[15px] text-text truncate">
           Planning for <span className="font-semibold">{child.display_name}</span>
         </p>
       </div>
-      <Link href="/grades" className="text-sm font-medium text-mountie-blue hover:underline">
+      <Link href="/grades" className="text-[15px] font-medium text-mountie-blue hover:underline">
         Grades
       </Link>
       <div className="ml-auto">
@@ -292,11 +292,11 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       <>
         {banner}
         <div role="alert" className="py-10">
-          <p className="text-sm text-red-700">Couldn&apos;t load this plan.</p>
+          <p className="text-[15px] text-red-700">Couldn&apos;t load this plan.</p>
           <button
             type="button"
             onClick={cp.retryLoad}
-            className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+            className="mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
           >
             Retry
           </button>
@@ -311,7 +311,7 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       {limitHit && (
         <div
           role="alert"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg bg-text text-white text-sm shadow-lg"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg bg-text text-white text-[15px] shadow-lg"
         >
           {LIMIT_MESSAGE}
           <button

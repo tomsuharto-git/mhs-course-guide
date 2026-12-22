@@ -13,9 +13,7 @@ import {
   type AmbiguousCourse,
   type SharedPlan,
 } from '@/lib/journey/share-link';
-import { YearColumn } from './YearColumn';
-
-const GRADES = [9, 10, 11, 12] as const;
+import { PlanTable } from './PlanTable';
 
 
 function AmbiguousPicker({
@@ -34,15 +32,15 @@ function AmbiguousPicker({
 }) {
   const courseName = (id: string) => lookup.get(id)?.name ?? id;
   const btn = (selected: boolean) =>
-    `text-[12px] px-2.5 py-1 rounded-md border transition-colors text-left ${
+    `text-[13px] px-2.5 py-1 rounded-md border transition-colors text-left ${
       selected
         ? 'bg-mountie-blue text-white border-mountie-blue'
         : 'border-border text-text hover:border-mountie-blue hover:text-mountie-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:text-text'
     }`;
 
   return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
-      <p className="text-[12px] font-medium text-amber-900 mb-2">
+    <div className="rounded-lg bg-warn-bg p-2.5">
+      <p className="text-[13px] font-medium text-warn mb-2">
         {joinWithOr(item.candidates.map(courseName))}: pick one
       </p>
       <div className="flex flex-wrap gap-1.5">
@@ -136,8 +134,8 @@ export function SharedPlanView({
   return (
     <div>
       {/* Banner */}
-      <div className="mb-5 p-4 rounded-xl border border-mountie-blue/30 bg-mountie-blue/5">
-        <p className="text-sm text-text">
+      <div className="mb-5 p-4 rounded-lg border border-mountie-blue/30 bg-mountie-blue/5">
+        <p className="text-[15px] text-text">
           You&apos;re viewing a shared plan. Nothing has been saved. Your own plan is untouched.
         </p>
 
@@ -147,21 +145,21 @@ export function SharedPlanView({
           </div>
         ) : confirming ? (
           <div role="alertdialog" aria-label="Replace saved plan" className="mt-3 p-3 rounded-lg bg-white border border-border">
-            <p className="text-sm text-text mb-3">
+            <p className="text-[15px] text-text mb-3">
               This replaces the plan saved on this device. Replace it?
             </p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={save}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
+                className="px-3 py-1.5 rounded-lg text-[15px] font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
               >
                 Replace
               </button>
               <button
                 type="button"
                 onClick={() => setConfirming(false)}
-                className="px-3 py-1.5 rounded-lg text-sm border border-border text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
+                className="px-3 py-1.5 rounded-lg text-[15px] border border-border text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
               >
                 Cancel
               </button>
@@ -172,7 +170,7 @@ export function SharedPlanView({
             <button
               type="button"
               onClick={onDiscard}
-              className="px-3 py-1.5 rounded-lg text-sm border border-border bg-white text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
+              className="px-3 py-1.5 rounded-lg text-[15px] border border-border bg-white text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
             >
               Discard
             </button>
@@ -180,7 +178,7 @@ export function SharedPlanView({
               type="button"
               onClick={handleSave}
               disabled={!canSave}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium bg-mountie-blue text-white hover:bg-mountie-dark transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 rounded-lg text-[15px] font-medium bg-mountie-blue text-white hover:bg-mountie-dark transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Save to this device
             </button>
@@ -189,7 +187,7 @@ export function SharedPlanView({
                 type="button"
                 onClick={() => setAsChild(true)}
                 disabled={!canSave}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-mountie-blue bg-white text-mountie-blue hover:bg-mountie-blue/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 rounded-lg text-[15px] font-medium border border-mountie-blue bg-white text-mountie-blue hover:bg-mountie-blue/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Save as a new child
               </button>
@@ -198,41 +196,39 @@ export function SharedPlanView({
         )}
 
         {saveFailed && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 text-[15px] text-red-700">
             Couldn&apos;t save on this device. Your browser may be blocking storage.
           </p>
         )}
       </div>
 
       {n > 0 && (
-        <p className="mb-5 text-sm text-amber-800 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p className="mb-5 text-[15px] text-warn p-3 bg-warn-bg rounded-lg">
           {n === 1
             ? "1 course in this link isn't in the current catalog and was left out."
             : `${n} courses in this link aren't in the current catalog and were left out.`}
         </p>
       )}
 
-      {/* 4-year grid (same layout as ReviewStep) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {GRADES.map((grade) => {
-          const pickers = shared.ambiguous.filter((a) => a.grade === grade);
-          return (
-            <YearColumn key={grade} grade={grade} plan={preview} readOnly lookup={lookup}>
-              {pickers.length > 0 &&
-                pickers.map((a) => (
-                  <AmbiguousPicker
-                    lookup={lookup}
-                    key={ambiguousKey(a)}
-                    item={a}
-                    choice={choices[ambiguousKey(a)]}
-                    unavailable={unavailableChoices(shared, choices, a)}
-                    onChoose={(value) => choose(ambiguousKey(a), value)}
-                  />
-                ))}
-            </YearColumn>
-          );
-        })}
-      </div>
+      <PlanTable
+        plan={preview}
+        readOnly
+        lookup={lookup}
+        extra={(grade) =>
+          shared.ambiguous
+            .filter((a) => a.grade === grade)
+            .map((a) => (
+              <AmbiguousPicker
+                lookup={lookup}
+                key={ambiguousKey(a)}
+                item={a}
+                choice={choices[ambiguousKey(a)]}
+                unavailable={unavailableChoices(shared, choices, a)}
+                onChoose={(value) => choose(ambiguousKey(a), value)}
+              />
+            ))
+        }
+      />
     </div>
   );
 }

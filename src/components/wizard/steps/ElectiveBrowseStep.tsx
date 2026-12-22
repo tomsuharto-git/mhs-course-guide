@@ -9,8 +9,9 @@ import { canTake, needsText, ruledOutBy, unmetNeeds } from '@/lib/journey/prereq
 import { calculateProgress, creditsForGrade } from '@/lib/journey/credit-calculator';
 import { SCHEDULE_MAX } from '@/lib/journey/credit-load';
 import { graduationRequirements } from '@/data/graduation-requirements';
-import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
-import { LevelBadge } from '@/components/shared/Badge';
+import type { Course, Department, Track } from '@/data/types';
+import { DeptDot } from '@/components/shared/DeptDot';
+import { LevelNote } from '@/components/shared/Level';
 import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
 import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
@@ -28,9 +29,9 @@ interface Blocked {
   graded: boolean;
 }
 
-const TABS: { id: Tab; label: string; color: string; track: Track }[] = [
-  { id: 'vpa', label: 'Visual & Performing Arts', color: DEPARTMENT_META['visual-performing-arts'].color, track: vpaTrack },
-  { id: 'cte', label: 'Career & Technical Ed', color: DEPARTMENT_META['career-technical'].color, track: careerTechnicalTrack },
+const TABS: { id: Tab; label: string; department: Department; track: Track }[] = [
+  { id: 'vpa', label: 'Visual & Performing Arts', department: 'visual-performing-arts' as const, track: vpaTrack },
+  { id: 'cte', label: 'Career & Technical Ed', department: 'career-technical' as const, track: careerTechnicalTrack },
 ];
 
 interface ElectiveBrowseStepProps {
@@ -129,7 +130,6 @@ export function ElectiveBrowseStep({
 
   const activeTabData = TABS.find((t) => t.id === activeTab)!;
   const track = activeTabData.track;
-  const deptColor = activeTabData.color;
 
   const gradeCredits = useMemo(() => {
     const map: Record<number, number> = {};
@@ -172,19 +172,19 @@ export function ElectiveBrowseStep({
       <WizardHeader stepIndex={stepIndex} />
 
       {/* Scheduling info callout */}
-      <div className="mb-5 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-text-muted leading-relaxed">
+      <div className="mb-5 max-w-2xl text-[15px] leading-relaxed text-text-muted">
         <span className="font-semibold text-text">No study halls for freshmen.</span>{' '}
         All nine periods must be filled with courses. When you submit course requests in Genesis,
         you&apos;ll be asked to <span className="font-semibold text-text">rank 6 elective choices</span> so
         the scheduler has alternates if your first picks don&apos;t fit.
       </div>
 
-      {/* Requirement badges */}
-      <div className="flex flex-wrap gap-2 mb-5">
-        <RequirementBadge label="VPA" earned={vpaProgress?.earned ?? 0} required={vpaProgress?.required ?? 5} met={vpaProgress?.met ?? false} />
-        <RequirementBadge label="CTE" earned={cteProgress?.earned ?? 0} required={cteProgress?.required ?? 5} met={cteProgress?.met ?? false} />
-        <RequirementBadge label="Financial Lit" earned={finLitProgress?.earned ?? 0} required={finLitProgress?.required ?? 2.5} met={finLitProgress?.met ?? false} />
-      </div>
+      {/* What electives still owe */}
+      <ul className="mb-6 flex flex-wrap gap-x-6 gap-y-1 text-[15px]">
+        <Requirement label="Visual & Performing Arts" progress={vpaProgress} />
+        <Requirement label="Career & Technical Ed" progress={cteProgress} />
+        <Requirement label="Financial Literacy" progress={finLitProgress} />
+      </ul>
 
       {/* Elective selections summary */}
       <ElectivesSummary
@@ -198,7 +198,7 @@ export function ElectiveBrowseStep({
 
       {/* Finance auto-add callout */}
       {financeAutoAdded.current && planCourseIds.has('finance') && (
-        <div className="mb-5 px-3 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200/60 text-xs text-indigo-800 leading-relaxed">
+        <div className="mb-5 max-w-2xl text-[15px] leading-relaxed text-text-muted">
           <span className="font-semibold">Finance</span> was automatically added to your plan.
           New Jersey requires 2.5 credits of Financial Literacy to graduate. Since your Social Studies
           pathway doesn&apos;t include Microeconomics or Macroeconomics, this CTE course covers the requirement.
@@ -207,20 +207,20 @@ export function ElectiveBrowseStep({
       )}
 
       {/* Department toggle */}
-      <div className="flex gap-2 mb-5">
+      <div className="mb-5 flex flex-wrap gap-x-7 border-b border-border">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              type="button"
+              aria-pressed={isActive}
               onClick={() => { setActiveTab(tab.id); setAddingCourse(null); }}
-              className={`flex-1 py-3 px-4 rounded-lg text-lg font-[family-name:var(--font-heading)] uppercase tracking-wider transition-all ${
-                isActive
-                  ? 'text-white shadow-sm'
-                  : 'text-text-muted bg-warm-gray hover:bg-border/50'
+              className={`-mb-px flex items-center gap-2.5 border-b-2 py-2.5 font-semibold ${
+                isActive ? 'border-text text-text' : 'border-transparent text-mountie-blue hover:underline'
               }`}
-              style={isActive ? { backgroundColor: tab.color } : undefined}
             >
+              <DeptDot department={tab.department} />
               {tab.label}
             </button>
           );
@@ -231,7 +231,6 @@ export function ElectiveBrowseStep({
       <div className="hidden md:block overflow-x-auto">
         <DisciplineTable
           track={track}
-          deptColor={deptColor}
           plan={plan}
           planCourseIds={planCourseIds}
           addingCourse={addingCourse}
@@ -249,7 +248,6 @@ export function ElectiveBrowseStep({
       <div className="md:hidden">
         <DisciplineMobile
           track={track}
-          deptColor={deptColor}
           plan={plan}
           planCourseIds={planCourseIds}
           addingCourse={addingCourse}
@@ -275,17 +273,8 @@ export function ElectiveBrowseStep({
 
 // ─── Desktop Table ──────────────────────────────────────────────────────────
 
-function ChevronRight() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-border shrink-0">
-      <path d="m9 18 6-6-6-6" />
-    </svg>
-  );
-}
-
 interface TableProps {
   track: Track;
-  deptColor: string;
   plan: CoursePlan;
   planCourseIds: Set<string>;
   addingCourse: string | null;
@@ -300,7 +289,6 @@ interface TableProps {
 
 function DisciplineTable({
   track,
-  deptColor,
   plan,
   planCourseIds,
   addingCourse,
@@ -316,22 +304,13 @@ function DisciplineTable({
   const allRows = Array.from({ length: maxRow + 1 }, (_, i) => i);
 
   return (
-    <table className="w-full border-collapse text-sm" style={{ tableLayout: 'fixed' }}>
+    <table className="w-full border-collapse text-[15px] leading-snug" style={{ tableLayout: 'fixed' }}>
       <thead>
-        <tr>
-          <th className="text-left px-3 py-2.5 text-xs font-semibold text-text-muted uppercase tracking-wider bg-warm-gray border border-border w-36">
-            {track.rowGroupHeader || 'Discipline'}
-          </th>
-          {track.columns.map((col, i) => (
-            <th
-              key={col}
-              className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider border border-border"
-              style={{ backgroundColor: `${deptColor}0a`, color: deptColor }}
-            >
-              <div className="flex items-center justify-center gap-1.5">
-                {i > 0 && <ChevronRight />}
-                <span>{col}</span>
-              </div>
+        <tr className="border-b-2 border-text text-left">
+          <th className="w-32 py-2 pr-4 font-normal text-text-muted">{track.rowGroupHeader || 'Discipline'}</th>
+          {track.columns.map((col) => (
+            <th key={col} className="py-2 pr-4 font-normal text-text-muted">
+              {col}
             </th>
           ))}
         </tr>
@@ -345,28 +324,25 @@ function DisciplineTable({
           const isGroupStart = isFirstInGroup && rowIdx > 0;
 
           return (
-            <tr key={rowIdx} className={isGroupStart ? 'border-t-2 border-border' : ''}>
+            <tr key={rowIdx} className={isGroupStart ? 'border-t border-border' : ''}>
               {isFirstInGroup && (
                 <td
                   rowSpan={groupSpan}
-                  className="px-3 py-3 border border-border align-middle text-center bg-warm-gray"
+                  className="whitespace-pre-line py-3 pr-4 align-top font-semibold"
                 >
-                  <span className="text-xs font-bold text-text uppercase tracking-wider whitespace-pre-line leading-relaxed">
                     {group!.label}
-                  </span>
                 </td>
               )}
               {track.columns.map((_, colIdx) => {
                 const cellNodes = rowNodes.filter((n) => n.col === colIdx);
                 return (
-                  <td key={colIdx} className="px-2 py-2 border border-border align-top">
-                    <div className="space-y-1">
+                  <td key={colIdx} className="py-3 pr-4 align-top">
+                    <div className="space-y-3">
                       {cellNodes.map((node) => (
                         <ElectiveCourseCard
                           key={`${node.courseId}-${node.row}-${node.col}`}
                           courseId={node.courseId}
                           label={node.label}
-                          deptColor={deptColor}
                           inPlan={planCourseIds.has(node.courseId)}
                           isAdding={addingCourse === node.courseId}
                           eligibleGrades={getEligibleGrades(node.courseId)}
@@ -396,7 +372,6 @@ function DisciplineTable({
 
 function DisciplineMobile({
   track,
-  deptColor,
   plan,
   planCourseIds,
   addingCourse,
@@ -411,15 +386,13 @@ function DisciplineMobile({
   const groups = track.rowGroups ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-7">
       {groups.map((group) => (
-        <div key={group.label} className="bg-white border border-border rounded-xl overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-border" style={{ backgroundColor: `${deptColor}08` }}>
-            <p className="text-xs font-bold uppercase tracking-wider whitespace-pre-line" style={{ color: deptColor }}>
+        <div key={group.label}>
+          <h3 className="whitespace-pre-line border-b-2 border-text pb-1.5 font-semibold">
               {group.label}
-            </p>
-          </div>
-          <div className="divide-y divide-border/60">
+          </h3>
+          <div className="divide-y divide-border">
             {Array.from(
               { length: group.endRow - group.startRow + 1 },
               (_, i) => group.startRow + i
@@ -427,22 +400,21 @@ function DisciplineMobile({
               const rowNodes = track.nodes.filter((n) => n.row === rowIdx);
               if (rowNodes.length === 0) return null;
               return (
-                <div key={rowIdx} className="px-4 py-3">
+                <div key={rowIdx} className="py-3">
                   {track.columns.map((colLabel, colIdx) => {
                     const cellNodes = rowNodes.filter((n) => n.col === colIdx);
                     if (cellNodes.length === 0) return null;
                     return (
                       <div key={colIdx} className="mb-3 last:mb-0">
-                        <p className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1.5">
+                        <p className="mb-1 text-[13px] text-text-muted">
                           {colLabel}
                         </p>
-                        <div className="space-y-1.5">
+                        <div className="space-y-3">
                           {cellNodes.map((node) => (
                             <ElectiveCourseCard
                               key={`${node.courseId}-${node.row}-${node.col}-m`}
                               courseId={node.courseId}
                               label={node.label}
-                              deptColor={deptColor}
                               inPlan={planCourseIds.has(node.courseId)}
                               isAdding={addingCourse === node.courseId}
                               eligibleGrades={getEligibleGrades(node.courseId)}
@@ -475,7 +447,6 @@ function DisciplineMobile({
 function ElectiveCourseCard({
   courseId,
   label,
-  deptColor,
   inPlan,
   isAdding,
   eligibleGrades,
@@ -490,7 +461,6 @@ function ElectiveCourseCard({
 }: {
   courseId: string;
   label?: string;
-  deptColor: string;
   inPlan: boolean;
   isAdding: boolean;
   eligibleGrades: number[];
@@ -505,14 +475,7 @@ function ElectiveCourseCard({
   blocked: Blocked | null;
 }) {
   const course = getCourseById(courseId); // track node ids are always catalog ids
-  if (!course) {
-    if (!label) return null;
-    return (
-      <div className="px-2 py-1.5 bg-warm-gray border border-border rounded-md text-xs">
-        <span className="font-medium text-text-muted">{label}</span>
-      </div>
-    );
-  }
+  if (!course) return label ? <p className="text-[15px] text-text-muted">{label}</p> : null;
 
   // Auto-add to the best grade if only one has room
   const handleStartAdd = () => {
@@ -523,36 +486,31 @@ function ElectiveCourseCard({
     }
   };
 
+  const name = (
+    <>
+      {label || course.name} <LevelNote course={course} />
+    </>
+  );
+
   if (inPlan) {
     const addedGrade = ([9, 10, 11, 12] as const).find((g) => (plan[g] ?? []).includes(courseId));
     return (
-      <div
-        className="px-2 py-1.5 rounded-md border border-transparent"
-        style={{ backgroundColor: deptColor, borderColor: deptColor }}
-      >
-        <div className="flex items-start gap-1.5">
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="shrink-0 mt-0.5">
-            <path d="M2 5l2.5 2.5L8 3" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span className="text-xs font-medium text-white leading-tight">{label || course.name}</span>
+      <div className="text-[15px] leading-snug">
+        <p className="font-semibold">{name}</p>
+        <p className="text-[13px] text-text-muted">
+          {addedGrade ? `In grade ${addedGrade}` : 'In your plan'}{' '}
           {addedGrade && (
             <button
+              type="button"
               onClick={() => onRemove(addedGrade, courseId)}
-              className="ml-auto shrink-0 text-white/40 hover:text-white transition-colors"
-              title="Remove"
+              aria-label={`Remove ${course.name}`}
+              className="px-1 py-1 font-semibold text-mountie-blue hover:underline"
             >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
+              Remove
             </button>
           )}
-        </div>
-        <div className="mt-1">
-          <LevelBadge level={course.level} deptColor={deptColor} inverted />
-        </div>
-        {addedGrade && blocked?.key === `${addedGrade}:${courseId}` && (
-          <ConfirmedNote className="mt-1 px-1 rounded bg-white" graded={blocked.graded} />
-        )}
+        </p>
+        {addedGrade && blocked?.key === `${addedGrade}:${courseId}` && <ConfirmedNote graded={blocked.graded} />}
       </div>
     );
   }
@@ -560,27 +518,21 @@ function ElectiveCourseCard({
   if (isAdding) {
     // Sort grades by most room available
     const sorted = [...eligibleGrades].sort((a, b) => (gradeCredits[a] ?? 0) - (gradeCredits[b] ?? 0));
-
     return (
-      <div className="px-2 py-1.5 rounded-md border border-border bg-white">
-        <span className="text-xs font-medium text-text leading-tight">{label || course.name}</span>
-        <div className="mt-1 mb-1.5">
-          <LevelBadge level={course.level} deptColor={deptColor} />
-        </div>
-        <div className="flex items-center gap-1 flex-wrap">
+      <div role="group" aria-label={`Add ${course.name} to which grade?`} className="text-[15px] leading-snug">
+        <p>{name}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {sorted.map((g) => (
             <button
               key={g}
+              type="button"
               onClick={() => onAdd(g)}
-              className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-mountie-blue text-white hover:bg-mountie-dark transition-colors"
+              className="rounded-md border border-mountie-blue px-2.5 py-1 text-[13px] font-semibold text-mountie-blue hover:bg-mountie-blue hover:text-white"
             >
-              G{g} <span className="opacity-70">({gradeCredits[g] ?? 0}cr)</span>
+              Grade {g} <span className="font-normal">({gradeCredits[g] ?? 0} credits)</span>
             </button>
           ))}
-          <button
-            onClick={onCancelAdd}
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-border text-text-muted hover:bg-warm-gray hover:text-text transition-colors ml-auto"
-          >
+          <button type="button" onClick={onCancelAdd} className="px-1 py-1 text-[13px] text-text-muted hover:underline">
             Cancel
           </button>
         </div>
@@ -589,33 +541,25 @@ function ElectiveCourseCard({
   }
 
   return (
-    <div className="group px-2 py-1.5 rounded-md border border-border hover:border-border/80 bg-white transition-colors">
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-xs font-medium text-text leading-tight">{label || course.name}</span>
-        {eligibleGrades.length > 0 && (
-          <button
-            onClick={handleStartAdd}
-            aria-label={`Add ${course.name}`}
-            className="text-xs font-medium px-2 py-1 rounded shrink-0 transition-colors bg-mountie-blue/10 text-mountie-blue hover:bg-mountie-blue/20"
-          >
-            Add
-          </button>
-        )}
-      </div>
-      {eligibleGrades.length === 0 && (
-        <p className="mt-0.5 text-[11px] leading-snug text-text-muted">{blockReason}</p>
+    <div className="flex items-baseline justify-between gap-4 text-[15px] leading-snug md:block">
+      <p>{name}</p>
+      {eligibleGrades.length > 0 ? (
+        <button
+          type="button"
+          onClick={handleStartAdd}
+          aria-label={`Add ${course.name}`}
+          className="-my-1.5 shrink-0 py-1.5 font-semibold text-mountie-blue hover:underline md:my-0 md:py-1"
+        >
+          Add
+        </button>
+      ) : (
+        <p className="max-w-[55%] text-right text-[13px] text-text-muted md:max-w-none md:text-left">{blockReason}</p>
       )}
-      <div className="mt-1">
-        <LevelBadge level={course.level} deptColor={deptColor} />
-      </div>
     </div>
   );
 }
 
 // ─── Electives Summary Panel ────────────────────────────────────────────────
-
-const ELECTIVE_DEPTS = new Set(['visual-performing-arts', 'career-technical']);
-const GRADE_LABELS: Record<number, string> = { 9: 'Grade 9', 10: 'Grade 10', 11: 'Grade 11', 12: 'Grade 12' };
 
 function ElectivesSummary({
   plan,
@@ -632,8 +576,6 @@ function ElectivesSummary({
   gradeCredits: Record<number, number>;
   removeCourse: (grade: number, courseId: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-
   // Collect all elective course IDs from both tracks
   const electiveIds = useMemo(() => {
     const ids = new Set<string>();
@@ -658,121 +600,54 @@ function ElectivesSummary({
   const totalElectives = Object.values(byGrade).flat().length;
   if (totalElectives === 0) return null;
 
-  const totalElectiveCredits = Object.values(byGrade).flat().reduce((sum, c) => sum + c.credits, 0);
-
   return (
-    <div className="mb-5 rounded-lg border border-border bg-white overflow-hidden">
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-warm-gray/50 transition-colors"
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-text">Your Electives</span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-mountie-blue/10 text-mountie-blue font-medium tabular-nums">
-            {totalElectives} course{totalElectives !== 1 ? 's' : ''} &middot; {totalElectiveCredits} cr
-          </span>
-        </div>
-        <svg
-          width="16" height="16" viewBox="0 0 16 16" fill="none"
-          className={`text-text-muted transition-transform ${collapsed ? '' : 'rotate-180'}`}
-        >
-          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-
-      {!collapsed && (
-        <div className="px-3 pb-3 border-t border-border/60">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
-            {([9, 10, 11, 12] as const).map((grade) => {
-              const courses = byGrade[grade];
-              const credits = gradeCredits[grade] ?? 0;
-              const isFull = credits >= SCHEDULE_MAX;
-
-              return (
-                <div key={grade}>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                      {GRADE_LABELS[grade]}
-                    </span>
-                    <span className={`text-[10px] tabular-nums font-medium ${
-                      isFull ? 'text-amber-600' : 'text-text-muted'
-                    }`}>
-                      {credits} cr{isFull ? ' (full)' : ''}
-                    </span>
-                  </div>
-                  {courses && courses.length > 0 ? (
-                    <div className="space-y-1">
-                      {courses.map((c) => {
-                        const deptColor = DEPARTMENT_META[c.department]?.color ?? '#666';
-                        return (
-                          <div
-                            key={c.id}
-                            className="group px-2 py-1.5 rounded-md border border-transparent"
-                            style={{ backgroundColor: deptColor, borderColor: deptColor }}
-                          >
-                            <div className="flex items-start justify-between gap-1">
-                              <span className="text-xs font-medium text-white leading-tight">{c.name}</span>
-                              {/* TODO(ui): on a child plan, show the lock on a Confirmed course here too. */}
-                              <button
-                                onClick={() => removeCourse(grade, c.id)}
-                                className="text-white/40 hover:text-white transition-colors shrink-0"
-                                title="Remove"
-                              >
-                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                  <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                                </svg>
-                              </button>
-                            </div>
-                            <div className="mt-1">
-                              <LevelBadge level={c.level} deptColor={deptColor} inverted />
-                            </div>
-                            {blocked?.key === `${grade}:${c.id}` && (
-                              <ConfirmedNote className="mt-1 px-1 rounded bg-white" graded={blocked.graded} />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-[10px] text-text-muted/40 py-1">No electives</p>
-                  )}
+    <section aria-label="Your electives" className="mb-8">
+      <h3 className="border-b-2 border-text pb-1.5 font-semibold">Your electives</h3>
+      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-4">
+        {([9, 10, 11, 12] as const).map((grade) => {
+          const credits = gradeCredits[grade] ?? 0;
+          return (
+            <div key={grade} className="border-b border-border py-2.5 text-[15px] leading-snug sm:border-0">
+              <p className="mb-1 text-[13px] text-text-muted">
+                Grade {grade}, {credits} credits{credits >= SCHEDULE_MAX ? ' (full)' : ''}
+              </p>
+              {(byGrade[grade] ?? []).map((c) => (
+                <div key={c.id} className="flex items-baseline gap-2 py-0.5">
+                  <DeptDot department={c.department} />
+                  <span className="min-w-0 flex-1">
+                    {c.name} <LevelNote course={c} />
+                    {blocked?.key === `${grade}:${c.id}` && <ConfirmedNote graded={blocked.graded} />}
+                  </span>
+                  {/* TODO(ui): on a child plan, show the lock on a Confirmed course here too. */}
+                  <button
+                    type="button"
+                    onClick={() => removeCourse(grade, c.id)}
+                    aria-label={`Remove ${c.name} from grade ${grade}`}
+                    className="-my-2 shrink-0 px-2.5 py-2 text-lg leading-none text-text-muted hover:text-red-700"
+                  >
+                    ×
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
+              ))}
+              {!byGrade[grade] && <p className="text-text-muted">None</p>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
-// ─── Requirement Badge ──────────────────────────────────────────────────────
+// ─── Requirement ────────────────────────────────────────────────────────────
 
-function RequirementBadge({
-  label,
-  earned,
-  required,
-  met,
-}: {
-  label: string;
-  earned: number;
-  required: number;
-  met: boolean;
-}) {
+function Requirement({ label, progress }: { label: string; progress?: { earned: number; required: number; met: boolean } }) {
+  if (!progress) return null;
   return (
-    <div
-      className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
-        met
-          ? 'bg-emerald-100 text-emerald-700'
-          : 'bg-amber-100 text-amber-800'
-      }`}
-    >
-      {label}: {earned}/{required} cr
-      {met && (
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="inline ml-1 -mt-0.5">
-          <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-    </div>
+    <li>
+      {label}{' '}
+      <span className={progress.met ? 'text-green-800' : 'rounded bg-warn-bg px-1.5 py-0.5 font-semibold text-warn'}>
+        {progress.earned} of {progress.required}
+      </span>
+    </li>
   );
 }

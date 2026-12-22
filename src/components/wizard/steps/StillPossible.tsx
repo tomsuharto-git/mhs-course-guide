@@ -42,10 +42,10 @@ export function StillPossible({
   const at = entries.filter((e) => e.grade === anchor).map((e) => courseLabel(getCourseById(e.courseId)!));
 
   return (
-    <aside aria-label="Still possible" className="mt-4 rounded-xl border border-border bg-white p-4 text-sm leading-relaxed">
+    <aside aria-label="Still possible" className="mt-6 max-w-3xl border-t border-border pt-4 text-[15px] leading-relaxed">
       <div aria-live="polite">
         {effect && effect.closes.length > 0 && (
-          <p className="mb-2 font-medium text-amber-800">
+          <p className="mb-2 font-medium text-warn">
             Switching to {courseLabel(getCourseById(changed!.to)!)} closes {names(effect.closes)}.
           </p>
         )}
@@ -55,7 +55,7 @@ export function StillPossible({
           </p>
         )}
       </div>
-      <p className="text-xs text-text-muted">
+      <p className="text-[13px] text-text-muted">
         After {at.join(' and ')} in {anchor}th grade
       </p>
       {result.open.length > 0 && (
@@ -68,7 +68,7 @@ export function StillPossible({
           <span className="font-semibold">Out of reach at one {subject} class a year{department === 'science' ? ', with this plan’s math' : ''}:</span> {names(result.closed)}
         </p>
       )}
-      <p className="mt-1.5 text-xs text-text-muted">
+      <p className="mt-1.5 text-[13px] text-text-muted">
         This only checks the usual order of courses. Many also need a minimum grade or a teacher&apos;s recommendation,
         and families can ask the school to move a student up a level.
       </p>

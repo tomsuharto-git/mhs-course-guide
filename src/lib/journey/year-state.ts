@@ -7,9 +7,9 @@ import { gradeForClassOf } from '@/lib/school-year';
 export type YearState = 'completed' | 'in-progress' | 'planning';
 
 export const YEAR_STATE_LABELS: Record<YearState, string> = {
-  completed: 'Completed',
-  'in-progress': 'In progress',
-  planning: 'Planning',
+  completed: 'Finished',
+  'in-progress': 'This year',
+  planning: 'Planned',
 };
 
 export function yearState(grade: number, classOf: number, today: Date): YearState {

@@ -92,7 +92,7 @@ describe('GradesPage', () => {
     signedIn(child(2029));
     render(<GradesPage />);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['10th Grade · In progress', '9th Grade · Completed']);
+    expect(headings).toEqual(['10th Grade · This year', '9th Grade · Finished']);
     expect(screen.getByText('English II H')).toBeTruthy();
     expect(screen.getByText('English I')).toBeTruthy();
     expect(screen.queryByText('English III')).toBeNull();

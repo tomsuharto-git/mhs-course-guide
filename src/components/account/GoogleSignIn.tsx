@@ -34,12 +34,12 @@ export function GoogleSignIn() {
         type="button"
         onClick={signIn}
         disabled={busy}
-        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-border bg-white text-sm font-medium text-text hover:bg-warm-gray disabled:opacity-60 transition-colors"
+        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-border bg-white text-[15px] font-medium text-text hover:bg-warm-gray disabled:opacity-60 transition-colors"
       >
         <GoogleMark />
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-      <p className="mt-2 text-xs text-text-muted leading-snug">
+      <p className="mt-2 text-[13px] text-text-muted leading-snug">
         For MHS families, ages 13 and up. Students can sign in too; a parent can link you
         to your profile. See the{" "}
         <Link href="/privacy" className="underline">

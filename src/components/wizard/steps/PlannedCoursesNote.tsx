@@ -10,7 +10,7 @@ export function PlannedCoursesNote({ plan, department }: { plan: CoursePlan; dep
   const planned = departmentCourses(plan, department);
   if (planned.length === 0) return null;
   return (
-    <div className="mb-4 px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+    <div className="mb-5 rounded-lg bg-warn-bg px-4 py-3 text-[15px] leading-relaxed text-warn">
       <p className="font-semibold">Already in your plan</p>
       <ul>
         {planned.map(({ grade, courseId }) => (

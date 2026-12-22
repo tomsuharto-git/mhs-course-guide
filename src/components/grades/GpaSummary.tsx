@@ -17,24 +17,24 @@ export function GpaSummary({
   return (
     <section
       aria-label="GPA"
-      className="mb-8 px-5 py-4 rounded-xl border border-border bg-white shadow-sm"
+      className="mb-9 border-b border-border pb-5"
     >
       <div className="flex flex-wrap gap-x-10 gap-y-3">
         <div>
-          <p className="text-xs font-medium text-text-muted uppercase tracking-wider">Projected GPA</p>
-          <p className="text-3xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+          <p className="text-[13px] font-medium text-text-muted">Projected GPA</p>
+          <p className="text-3xl font-[family-name:var(--font-heading)] text-text">
             {formatGpa(projected.cumulative)}
           </p>
         </div>
         <div>
-          <p className="text-xs font-medium text-text-muted uppercase tracking-wider">GPA of finished courses</p>
-          <p className="text-3xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+          <p className="text-[13px] font-medium text-text-muted">GPA of finished courses</p>
+          <p className="text-3xl font-[family-name:var(--font-heading)] text-text">
             {formatGpa(finished.cumulative)}
           </p>
         </div>
       </div>
       {years.length > 0 && (
-        <p className="mt-2 text-sm text-text">
+        <p className="mt-2 text-[15px] text-text">
           {/* TODO(ui): the spec shows both GPAs per year; this shows the projected one only. */}
           {years.map(({ grade, done }, i) => (
             <span key={grade}>
@@ -45,8 +45,8 @@ export function GpaSummary({
           ))}
         </p>
       )}
-      <p className="mt-2 text-xs text-text-muted">{GPA_NOTE}</p>
-      <details className="mt-1 text-xs text-text-muted">
+      <p className="mt-2 text-[13px] text-text-muted">{GPA_NOTE}</p>
+      <details className="mt-1 text-[13px] text-text-muted">
         <summary className="cursor-pointer font-medium text-mountie-blue hover:underline w-fit">
           How it&apos;s worked out
         </summary>

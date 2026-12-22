@@ -34,8 +34,8 @@ function FilterGroup({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2.5 flex-wrap">
-      <p className="text-[11px] font-semibold text-text-muted uppercase tracking-wider shrink-0 w-14">{title}</p>
+    <div className="gap-2.5 sm:flex">
+      <p className="mb-1.5 w-14 shrink-0 text-[15px] text-text-muted sm:mb-0 sm:pt-1.5">{title}</p>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -52,11 +52,13 @@ function Chip({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`chip-interactive px-2.5 py-1 text-xs rounded-full border cursor-pointer ${
+      className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-sm ${
         active
-          ? "bg-mountie-blue text-white border-mountie-blue shadow-[0_2px_6px_-2px_rgba(37,64,147,0.3)]"
-          : "bg-white text-text-muted border-border hover:border-mountie-blue/40 hover:text-text"
+          ? "bg-mountie-blue text-white border-mountie-blue"
+          : "border-border bg-white text-text hover:border-mountie-blue"
       }`}
     >
       {label}
@@ -77,25 +79,9 @@ export function FilterBar({
   const hasFilters = departments.length > 0 || grades.length > 0 || levels.length > 0;
 
   return (
-    <div className="space-y-2.5 p-4 bg-white border border-border rounded-xl">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-text">
-          <span className="text-mountie-blue font-semibold">{resultCount}</span>{" "}
-          course{resultCount !== 1 ? "s" : ""}
-          {hasFilters && <span className="text-text-muted font-normal"> matching filters</span>}
-        </p>
-        {hasFilters && (
-          <button
-            onClick={onClear}
-            className="text-xs text-mountie-blue hover:underline underline-offset-2"
-          >
-            Clear all
-          </button>
-        )}
-      </div>
-
-      <div className="border-t border-border pt-2.5 space-y-2">
-        <FilterGroup title="Dept">
+    <div className="space-y-3">
+      <div className="space-y-2.5">
+        <FilterGroup title="Subject">
           {ALL_DEPARTMENTS.map(([dept, meta]) => (
             <Chip
               key={dept}
@@ -127,6 +113,17 @@ export function FilterBar({
             />
           ))}
         </FilterGroup>
+      </div>
+
+      <div className="flex items-center justify-between pt-2">
+        <p aria-live="polite">
+          <span className="font-semibold tabular-nums">{resultCount}</span> course{resultCount !== 1 ? "s" : ""}
+        </p>
+        {hasFilters && (
+          <button type="button" onClick={onClear} className="py-1 font-semibold text-mountie-blue hover:underline">
+            Clear filters
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { allTracks } from "@/data/tracks";
-import { DEPARTMENT_META } from "@/data/types";
-import { DepartmentIconRaw } from "@/components/shared/DepartmentIcon";
+import { DeptDot } from "@/components/shared/DeptDot";
 
 export const metadata = {
   title: "Course Tracks | MHS Course Guide",
@@ -9,66 +8,30 @@ export const metadata = {
 
 export default function TracksPage() {
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-      <div className="mb-10">
-        <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
-          Course Tracks
-        </h1>
-        <p className="text-[15px] text-text-muted mt-2 max-w-lg">
-          Visual flowcharts showing how courses connect across grade levels.
-          Click a track to see the full pathway from 9th through 12th grade.
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+      <h1 className="font-[family-name:var(--font-heading)] text-5xl leading-none">Course tracks</h1>
+      <p className="mt-3 max-w-xl text-text-muted">Which course follows which, from 9th grade to 12th.</p>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {allTracks.map((track) => {
-          const deptMeta = DEPARTMENT_META[track.department];
-          const courseCount = new Set(track.nodes.map(n => n.courseId)).size;
-          return (
-            <Link
-              key={track.id}
-              href={`/tracks/${track.id}`}
-              className="dept-btn group flex items-center gap-3 px-4 py-4 rounded-xl border-2 transition-colors duration-200 btn-hover"
-              style={
-                {
-                  borderColor: deptMeta.color,
-                  "--dept-color": deptMeta.color,
-                } as React.CSSProperties
-              }
-            >
-              <div
-                className="dept-icon w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border-2 transition-colors duration-200"
-                style={{ borderColor: deptMeta.color, color: deptMeta.color }}
-              >
-                <DepartmentIconRaw department={track.department} className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <span
-                  className="text-xl font-[family-name:var(--font-heading)] tracking-wide leading-tight transition-colors duration-200 block"
-                  style={{ color: deptMeta.color }}
-                >
-                  {track.name}
-                </span>
-                <span className="text-[11px] text-text-muted transition-colors duration-200 group-hover:text-white/70">
-                  {courseCount} courses
-                </span>
-              </div>
+      <ul className="mt-9 grid border-t border-border sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
+        {allTracks.map((track) => (
+          <li key={track.id}>
+            <Link href={`/tracks/${track.id}`} className="group flex items-center gap-3 border-b border-border py-3.5 text-[17px] font-medium">
+              <DeptDot department={track.department} />
+              <span className="group-hover:text-mountie-blue group-hover:underline underline-offset-4">{track.name}</span>
+              <span className="ml-auto text-sm font-normal text-text-muted">{new Set(track.nodes.map((n) => n.courseId)).size} courses</span>
             </Link>
-          );
-        })}
-      </div>
+          </li>
+        ))}
+      </ul>
 
-      <div className="mt-10 p-5 bg-warm-gray rounded-xl text-sm text-text-muted leading-relaxed">
-        <p>
-          <strong className="text-text">Note:</strong> Flowcharts outline recommended pathways. Actual
-          course selections should be made with your school counselor and
-          current teacher. Course overrides may be available &mdash; see the{" "}
-          <Link href="/details" className="text-mountie-blue hover:underline">
-            Selection &amp; Scheduling
-          </Link>{" "}
-          page for details.
-        </p>
-      </div>
+      <p className="mt-10 max-w-2xl text-[15px] leading-relaxed text-text-muted">
+        These are recommended pathways. Choose courses with your school counselor and current teacher. Course overrides may
+        be available: see{" "}
+        <Link href="/details" className="font-semibold text-mountie-blue hover:underline">
+          Selection &amp; Scheduling
+        </Link>
+        .
+      </p>
     </div>
   );
 }

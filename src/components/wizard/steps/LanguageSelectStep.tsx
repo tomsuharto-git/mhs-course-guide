@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
 import { languageEntryPoints } from '@/data/wizard/language-pathways';
-import { DEPARTMENT_META } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
 import { PathwayCard } from './PathwayCard';
@@ -41,7 +40,6 @@ export function LanguageSelectStep({
   goBack,
   taken,
 }: LanguageSelectStepProps) {
-  const color = DEPARTMENT_META['world-languages'].color;
   const selectedEntry = wizard.selections.languageEntry;
   const selectedPathway = wizard.selections['world-languages'];
   const entryPoint = languageEntryPoints.find((e) => e.id === selectedEntry);
@@ -113,17 +111,9 @@ export function LanguageSelectStep({
             <button
               key={lang.id}
               onClick={() => handleEntrySelect(lang.id)}
-              className="text-left rounded-xl border-2 border-border hover:border-border/80 hover:shadow-sm transition-all p-4"
+              className="rounded-lg border border-border bg-white p-4 text-left font-semibold text-text hover:border-mountie-blue"
             >
-              <div className="flex items-center gap-2.5">
-                <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                <div>
-                  <div className="text-[15px] font-semibold text-text">{lang.label}</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
-                    {lang.pathways.length} tracks available
-                  </div>
-                </div>
-              </div>
+              {lang.label}
             </button>
           ))}
         </div>
@@ -150,11 +140,8 @@ export function LanguageSelectStep({
           setLanguageEntry('');
           clearDepartmentCourses('world-languages');
         }}
-        className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors mb-4"
+        className="mb-4 text-[15px] font-semibold text-mountie-blue hover:underline"
       >
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
         Change language: {entryPoint?.label}
       </button>
 

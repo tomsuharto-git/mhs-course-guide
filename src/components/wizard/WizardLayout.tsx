@@ -31,22 +31,21 @@ export function WizardLayout({
   lookup,
   children,
 }: WizardLayoutProps) {
+  // Review shows the whole plan: its table needs the width, and its rows open the steps.
+  const isReview = currentStep === WIZARD_STEPS.length - 1;
   return (
     <>
       {banner}
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Mobile step indicator */}
-        <div className="lg:hidden print:hidden">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-medium text-text-muted uppercase tracking-wider">
-              Step {currentStep + 1} of {WIZARD_STEPS.length}
-            </span>
-          </div>
+      <div className="flex flex-col gap-7 lg:flex-row lg:gap-12">
+        <label className={`block print:hidden ${isReview ? 'min-[860px]:hidden' : 'lg:hidden'}`}>
+          <span className="text-[13px] text-text-muted">
+            Step {currentStep + 1} of {WIZARD_STEPS.length}
+          </span>
           <select
             value={currentStep}
             onChange={(e) => onStepClick(Number(e.target.value))}
             aria-label="Go to step"
-            className="w-full px-3 py-2.5 rounded-lg border border-border bg-white text-base font-medium text-text"
+            className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2.5 text-base text-text"
           >
             {WIZARD_STEPS.map((step, i) => (
               <option key={step.id} value={i}>
@@ -55,25 +54,23 @@ export function WizardLayout({
               </option>
             ))}
           </select>
-        </div>
+        </label>
 
-        {/* Desktop sidebar */}
-        <div className="hidden lg:block print:hidden w-[220px] shrink-0">
-          <WizardSidebar
-            currentStep={currentStep}
-            completedSteps={completedSteps}
-            plan={plan}
-            onStepClick={onStepClick}
-            onStartOver={onStartOver}
-            keepsSettled={keepsSettled}
-            lookup={lookup}
-          />
-        </div>
+        {!isReview && (
+          <div className="hidden w-[210px] shrink-0 lg:block print:hidden">
+            <WizardSidebar
+              currentStep={currentStep}
+              completedSteps={completedSteps}
+              plan={plan}
+              onStepClick={onStepClick}
+              onStartOver={onStartOver}
+              keepsSettled={keepsSettled}
+              lookup={lookup}
+            />
+          </div>
+        )}
 
-        {/* Content area */}
-        <div className="flex-1 min-w-0">
-          {children}
-        </div>
+        <div className="min-w-0 flex-1">{children}</div>
       </div>
     </>
   );

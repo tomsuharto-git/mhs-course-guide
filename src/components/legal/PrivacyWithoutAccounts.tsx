@@ -6,7 +6,7 @@ export function PrivacyWithoutAccounts() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
       <div className="mb-10">
-        <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+        <h1 className="text-5xl leading-none font-[family-name:var(--font-heading)]">
           Privacy Policy
         </h1>
         <p className="text-[15px] text-text-muted mt-2 max-w-lg">
@@ -18,7 +18,7 @@ export function PrivacyWithoutAccounts() {
         </p>
       </div>
 
-      <div className="mb-10 px-4 py-3.5 rounded-lg bg-indigo-50 border border-indigo-200/60 text-sm text-indigo-900 leading-relaxed">
+      <div className="mb-10 max-w-3xl leading-relaxed">
         <span className="font-semibold">The short version.</span> This site has
         no accounts and never asks for your name, email, or any other personal
         detail. The course plan you build stays in your own browser. Usage

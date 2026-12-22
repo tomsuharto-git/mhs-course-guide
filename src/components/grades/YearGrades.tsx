@@ -54,13 +54,13 @@ export function YearGrades({
 }) {
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-2xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+      <h2 className="mb-2 text-2xl font-[family-name:var(--font-heading)] text-text">
         {ORDINAL[grade]} Grade · <span className="text-text-muted">{YEAR_STATE_LABELS[state]}</span>
       </h2>
-      <div className="px-4 py-2 rounded-xl border border-border bg-white shadow-sm">
+      <div className="border-t-2 border-text">
         <div
           aria-hidden
-          className={`${GRADE_GRID} hidden sm:grid py-2 text-[11px] font-medium text-text-muted uppercase tracking-wider`}
+          className={`${GRADE_GRID} hidden sm:grid py-2 text-[13px] font-medium text-text-muted  `}
         >
           <span>Course</span>
           <span>Level</span>
@@ -72,7 +72,7 @@ export function YearGrades({
           <span>GPA</span>
         </div>
         {courses.length === 0 ? (
-          <p className="py-3 text-sm text-text-muted">No courses in this year&apos;s plan.</p>
+          <p className="py-3 text-[15px] text-text-muted">No courses in this year&apos;s plan.</p>
         ) : (
           <ul>
             {courses.map((c) => {

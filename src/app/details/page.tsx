@@ -15,7 +15,7 @@ function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-20 mb-14">
-      <h2 className="text-lg font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-4">
+      <h2 className="mb-4 text-3xl leading-none font-[family-name:var(--font-heading)]">
         {title}
       </h2>
       {children}
@@ -39,20 +39,20 @@ export default function SelectionPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
       <div className="mb-10">
-        <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+        <h1 className="text-5xl leading-none font-[family-name:var(--font-heading)]">
           Selection &amp; Scheduling
         </h1>
-        <p className="text-[15px] text-text-muted mt-2 max-w-lg">
+        <p className="mt-3 max-w-xl text-text-muted">
           How course selection, scheduling, levels, and grading work at
           Montclair High School.
         </p>
 
-        <nav className="flex flex-wrap gap-2 mt-4">
+        <nav className="mt-5 flex flex-wrap gap-x-5 gap-y-1">
           {JUMP_LINKS.map((l) => (
             <a
               key={l.href}
               href={l.href}
-              className="chip-interactive inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg text-mountie-blue bg-mountie-blue/5 border border-mountie-blue/20 hover:bg-mountie-blue/10"
+              className="py-1 text-[15px] font-semibold text-mountie-blue hover:underline"
             >
               {l.label}
             </a>
@@ -76,8 +76,6 @@ export default function SelectionPage() {
           </p>
         </div>
       </Section>
-
-      <hr className="section-divider" />
 
       {/* Credit Requirements & Scheduling */}
       <Section id="credits" title="Credit Requirements & Scheduling Guidelines">
@@ -140,8 +138,6 @@ export default function SelectionPage() {
         </div>
       </Section>
 
-      <hr className="section-divider" />
-
       {/* Course Instructional Levels */}
       <Section id="levels" title="Course Instructional Levels">
         <div className="prose-card">
@@ -151,23 +147,23 @@ export default function SelectionPage() {
             attention to prerequisites for any course under consideration.
           </p>
 
-          <div className="not-prose grid gap-3 sm:grid-cols-2 my-4">
-            <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 card-hover">
-              <h4 className="text-sm font-semibold text-slate-700 mb-1">
+          <div className="not-prose my-5 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+            <div className="border-t border-border pt-3">
+              <h4 className="mb-1 font-semibold">
                 Academic (A)
               </h4>
-              <p className="text-xs text-text-muted leading-relaxed">
+              <p className="text-[15px] leading-relaxed text-text-muted">
                 For students with achievement scores generally between the 30th
                 and 70th percentile. Classroom work depends on outside
                 preparation each day with class reinforcement.
               </p>
             </div>
 
-            <div className="bg-blue-50 rounded-lg p-4 border border-mountie-blue/20 card-hover">
-              <h4 className="text-sm font-semibold text-mountie-blue mb-1">
+            <div className="border-t border-border pt-3">
+              <h4 className="mb-1 font-semibold">
                 Honors (H)
               </h4>
-              <p className="text-xs text-text-muted leading-relaxed">
+              <p className="text-[15px] leading-relaxed text-text-muted">
                 For students of high academic achievement, typically scoring
                 above the 70th percentile on standardized assessments. Assumes
                 students have skills for special reports, projects, and
@@ -175,11 +171,11 @@ export default function SelectionPage() {
               </p>
             </div>
 
-            <div className="bg-mountie-blue rounded-lg p-4 border border-mountie-blue sm:col-span-2 card-hover">
-              <h4 className="text-sm font-semibold text-white mb-1">
+            <div className="border-t border-border pt-3">
+              <h4 className="mb-1 font-semibold">
                 Advanced Placement (AP) &amp; High Honors (HH)
               </h4>
-              <p className="text-xs text-white/80 leading-relaxed">
+              <p className="text-[15px] leading-relaxed text-text-muted">
                 For students with high grades and very high test scores&mdash;usually
                 above the 95th percentile. Both are equally rigorous. AP courses
                 correspond to College Board exam content; some colleges award
@@ -196,8 +192,6 @@ export default function SelectionPage() {
           </p>
         </div>
       </Section>
-
-      <hr className="section-divider" />
 
       {/* Course Overrides */}
       <Section id="overrides" title="Course Overrides">
@@ -230,8 +224,6 @@ export default function SelectionPage() {
         </div>
       </Section>
 
-      <hr className="section-divider" />
-
       {/* Contracting for Honors */}
       <Section id="honors-contract" title="Contracting for Honors">
         <div className="prose-card">
@@ -263,8 +255,6 @@ export default function SelectionPage() {
           </ol>
         </div>
       </Section>
-
-      <hr className="section-divider" />
 
       {/* GPA */}
       <Section id="gpa" title="Grade Point Average (GPA)">
@@ -320,8 +310,6 @@ export default function SelectionPage() {
         </div>
       </Section>
 
-      <hr className="section-divider" />
-
       {/* Planning for College */}
       <Section id="college" title="Planning for a College Education">
         <div className="prose-card">
@@ -348,8 +336,6 @@ export default function SelectionPage() {
         </div>
       </Section>
 
-      <hr className="section-divider" />
-
       {/* Independent Study */}
       <Section id="independent-study" title="Independent Study">
         <div className="prose-card">
@@ -373,8 +359,6 @@ export default function SelectionPage() {
         </div>
       </Section>
 
-      <hr className="section-divider" />
-
       {/* External Coursework */}
       <Section id="external-coursework" title="External Coursework">
         <div className="prose-card">
@@ -385,12 +369,12 @@ export default function SelectionPage() {
             <strong>remediation</strong> only:
           </p>
 
-          <div className="not-prose grid gap-3 sm:grid-cols-2 my-4">
-            <div className="bg-blue-50 rounded-lg p-4 border border-mountie-blue/20 card-hover">
-              <h4 className="text-sm font-semibold text-mountie-blue mb-1">
+          <div className="not-prose my-5 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+            <div className="border-t border-border pt-3">
+              <h4 className="mb-1 font-semibold">
                 Advancement
               </h4>
-              <p className="text-xs text-text-muted leading-relaxed">
+              <p className="text-[15px] leading-relaxed text-text-muted">
                 Satisfy prerequisites for higher-level courses or fulfill
                 graduation requirements. No credit awarded for rising 9th grade
                 students. Requires <strong>120 hours</strong> of coursework.
@@ -399,11 +383,11 @@ export default function SelectionPage() {
               </p>
             </div>
 
-            <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 card-hover">
-              <h4 className="text-sm font-semibold text-slate-700 mb-1">
+            <div className="border-t border-border pt-3">
+              <h4 className="mb-1 font-semibold">
                 Remediation
               </h4>
-              <p className="text-xs text-text-muted leading-relaxed">
+              <p className="text-[15px] leading-relaxed text-text-muted">
                 Earn credit for courses with an F or NC received during the
                 school year. Requires <strong>60 hours</strong> of coursework.
                 Must be approved by school administration{" "}
@@ -438,17 +422,17 @@ export default function SelectionPage() {
       </Section>
 
       {/* Bottom nav */}
-      <div className="flex flex-wrap gap-3 mt-4 pt-6 border-t border-border text-sm">
+      <div className="mt-4 flex flex-wrap gap-6 pt-6 border-t border-border text-[15px]">
         <Link
           href="/requirements"
-          className="link-underline text-mountie-blue font-medium"
+          className="font-semibold text-mountie-blue hover:underline"
         >
           Graduation Requirements
         </Link>
-        <Link href="/tracks" className="link-underline text-mountie-blue font-medium">
+        <Link href="/tracks" className="font-semibold text-mountie-blue hover:underline">
           Course Tracks
         </Link>
-        <Link href="/courses" className="link-underline text-mountie-blue font-medium">
+        <Link href="/courses" className="font-semibold text-mountie-blue hover:underline">
           Browse All Courses
         </Link>
       </div>

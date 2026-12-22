@@ -2,15 +2,11 @@
 
 import { PathwayOption } from '@/data/wizard/types';
 import { getCourseById } from '@/data/courses';
-import { DEPARTMENT_META, Department } from '@/data/types';
-import { LevelBadge } from '@/components/shared/Badge';
+import type { Department } from '@/data/types';
+import { levelNote } from '@/components/shared/Level';
 import { courseLabel } from '@/lib/journey/course-label';
 import type { SettledYears } from '@/lib/journey/from-taken';
 import { ConfirmedNote } from '@/components/shared/ConfirmedNote';
-
-const GRADE_LABELS: Record<number, string> = {
-  9: '9th', 10: '10th', 11: '11th', 12: '12th',
-};
 
 interface PathwayCardProps {
   pathway: PathwayOption;
@@ -41,178 +37,82 @@ export function PathwayCard({
   blockedByGrades = false,
   settledYears = {},
 }: PathwayCardProps) {
-  const color = DEPARTMENT_META[department]?.color ?? '#666';
-
   return (
     // The header is the button, not the card: the year choices inside are buttons themselves.
-    <div
-      className={`w-full text-left rounded-xl border-2 transition-all ${
-        selected
-          ? 'border-current shadow-sm'
-          : 'border-border hover:border-border/80 hover:shadow-sm'
-      }`}
-      style={selected ? { borderColor: color } : undefined}
-    >
-      <div>
-        {/* Header row */}
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-pressed={selected}
-          className={`w-full flex items-center gap-2.5 p-4 text-left ${selected ? 'pb-1' : ''}`}
+    <div className={`rounded-lg border bg-white ${selected ? 'border-mountie-blue ring-1 ring-mountie-blue' : 'border-border hover:border-mountie-blue'}`}>
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="flex w-full items-start gap-3 p-4 text-left">
+        <span
+          aria-hidden="true"
+          className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-mountie-blue' : 'border-text-muted'}`}
         >
-          {/* Color bar */}
-          <div
-            className="w-1 h-8 rounded-full shrink-0"
-            style={{ backgroundColor: color }}
-          />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[15px] font-semibold text-text">{pathway.label}</span>
-            </div>
-            <p className="text-xs text-text-muted leading-snug mt-0.5">{pathway.description}</p>
-          </div>
+          {selected && <span className="h-2 w-2 rounded-full bg-mountie-blue" />}
+        </span>
+        <span className="min-w-0">
+          <span className="block font-semibold text-text">{pathway.label}</span>
+          {pathway.description && <span className="block text-[15px] text-text-muted">{pathway.description}</span>}
+          {!selected && <span className="mt-0.5 block text-[15px] leading-snug text-text-muted">{pathwayCourses(pathway)}</span>}
+        </span>
+      </button>
 
-          {/* Radio indicator */}
-          <div
-            className={`w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors ${
-              selected ? 'border-current' : 'border-border'
-            }`}
-            style={selected ? { borderColor: color } : undefined}
-          >
-            {selected && (
-              <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-            )}
-          </div>
-        </button>
-
-        {/* 4-year preview (only when selected) */}
-        {selected && (
-          <div className="mx-4 mb-4 mt-3 pt-3 border-t border-border/50">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {([9, 10, 11, 12] as const).map((grade) => {
-                const settled = settledYears[grade];
-                if (settled) {
-                  return (
-                    <div key={grade} className="min-w-0">
-                      <div className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1">
-                        {GRADE_LABELS[grade]}
-                      </div>
-                      <div className="rounded-lg bg-warm-gray px-2 py-1.5 text-[11px] leading-tight text-text-muted">
-                        {settled.length > 0
-                          ? settled.map((id) => courseLabel(getCourseById(id)!)).join(', ')
-                          : 'Not entered'}
-                      </div>
-                    </div>
-                  );
-                }
-                const courseId = pathway.courses[grade];
-                const choices = pathway.choices?.[grade];
-                const choiceKey = `${department}-${grade}`;
-                const activeChoice = gradeChoices[choiceKey] ?? courseId;
-                const course = getCourseById(activeChoice);
-
-                // Empty grade slot — no course assigned for this year
-                if (!courseId && (!choices || choices.length === 0)) {
-                  return (
-                    <div key={grade} className="min-w-0">
-                      <div className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1">
-                        {GRADE_LABELS[grade]}
-                      </div>
-                      <div className="rounded-lg border border-dashed border-border/50 px-2 py-1.5 text-center">
-                        <span className="text-[11px] text-text-muted/50">&mdash;</span>
-                      </div>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div key={grade} className="min-w-0">
-                    <div className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1">
-                      {GRADE_LABELS[grade]}
-                    </div>
-                    {choices && choices.length > 1 ? (
-                      <div className="space-y-1.5">
-                        {choices.map((choiceId) => {
-                          const choiceCourse = getCourseById(choiceId);
-                          const isActive = activeChoice === choiceId;
-                          return (
-                            <button
-                              key={choiceId}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onGradeChoice(choiceKey, choiceId, grade);
-                              }}
-                              className={`group w-full text-left rounded-lg border px-2 py-1.5 transition-all duration-200 ${
-                                isActive
-                                  ? 'border-transparent'
-                                  : 'border-border bg-surface hover:border-transparent'
-                              }`}
-                              style={isActive ? { backgroundColor: color, borderColor: color } : undefined}
-                              onMouseEnter={(e) => {
-                                if (!isActive) {
-                                  e.currentTarget.style.backgroundColor = color;
-                                  e.currentTarget.style.borderColor = color;
-                                  e.currentTarget.style.opacity = '0.7';
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                if (!isActive) {
-                                  e.currentTarget.style.backgroundColor = '';
-                                  e.currentTarget.style.borderColor = '';
-                                  e.currentTarget.style.opacity = '';
-                                }
-                              }}
-                            >
-                              <div className="flex items-start justify-between gap-1">
-                                <span className={`text-[11px] leading-tight transition-colors duration-200 ${
-                                  isActive ? 'text-white' : 'text-text group-hover:text-white'
-                                }`}>
-                                  {choiceCourse?.name ?? choiceId}
-                                </span>
-                                {choiceCourse && (
-                                  <span className="shrink-0">
-                                    <span className={isActive ? '' : 'group-hover:hidden'}>
-                                      <LevelBadge level={choiceCourse.level} deptColor={color} inverted={isActive} />
-                                    </span>
-                                    {!isActive && (
-                                      <span className="hidden group-hover:inline">
-                                        <LevelBadge level={choiceCourse.level} inverted />
-                                      </span>
-                                    )}
-                                  </span>
-                                )}
-                              </div>
-                            </button>
-                          );
-                        })}
-                        {confirmedBlock === choiceKey && <ConfirmedNote completed={blockedByCompleted} graded={blockedByGrades} />}
-                      </div>
-                    ) : (
-                      <div
-                        className="rounded-lg border border-transparent px-2 py-1.5"
-                        style={{ backgroundColor: color }}
+      {/* Year by year, once picked */}
+      {selected && (
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 px-4 pb-4 sm:grid-cols-4">
+          {([9, 10, 11, 12] as const).map((grade) => {
+            const settled = settledYears[grade];
+            const courseId = pathway.courses[grade];
+            const choices = pathway.choices?.[grade] ?? [];
+            const choiceKey = `${department}-${grade}`;
+            const active = gradeChoices[choiceKey] ?? courseId;
+            return (
+              <div key={grade} className="min-w-0 border-t border-border pt-2 text-[15px] leading-snug">
+                <div className="mb-1 text-[13px] text-text-muted">Grade {grade}</div>
+                {settled ? (
+                  <p className="text-text-muted">
+                    {settled.length > 0 ? settled.map((id) => courseLabel(getCourseById(id)!)).join(', ') : 'Not entered'}
+                  </p>
+                ) : choices.length > 1 ? (
+                  <div role="group" aria-label={`Grade ${grade} course`} className="-mx-2">
+                    {choices.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={active === id}
+                        onClick={() => onGradeChoice(choiceKey, id, grade)}
+                        className={`block w-full rounded px-2 py-1.5 text-left ${
+                          active === id ? 'bg-mountie-blue/10 font-semibold text-text' : 'text-mountie-blue hover:underline'
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-1">
-                          <span className="text-[11px] leading-tight text-white">
-                            {course?.name ?? courseId}
-                          </span>
-                          {course && (
-                            <span className="shrink-0">
-                              <LevelBadge level={course.level} inverted />
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                        {label(id)}
+                      </button>
+                    ))}
+                    {confirmedBlock === choiceKey && <ConfirmedNote className="px-2" completed={blockedByCompleted} graded={blockedByGrades} />}
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+                ) : (
+                  <p>{courseId ? label(active) : <span className="text-text-muted">None</span>}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
+}
+
+const label = (id: string) => {
+  const course = getCourseById(id);
+  if (!course) return id;
+  const note = levelNote(course);
+  return note ? `${course.name} (${note})` : course.name;
+};
+
+/** The pathway's own courses in order: "Global Studies H, U.S. History I H, … or 8 others". */
+function pathwayCourses(pathway: PathwayOption): string {
+  return [9, 10, 11, 12]
+    .filter((g) => pathway.courses[g])
+    .map((g) => {
+      const others = (pathway.choices?.[g]?.length ?? 1) - 1;
+      return label(pathway.courses[g]) + (others > 0 ? ` (or ${others} other${others === 1 ? '' : 's'})` : '');
+    })
+    .join(', ');
 }

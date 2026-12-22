@@ -3,11 +3,13 @@
 @theme inline {
   --color-mountie-blue: #254093;
   --color-mountie-dark: #1a2d6b;
-  --color-cream: #FAFAF7;
-  --color-warm-gray: #f0efe8;
+  --color-cream: #ffffff;
+  --color-warm-gray: #f4f4f2;
   --color-text: #1a1a1a;
-  --color-text-muted: #71706b;
-  --color-border: #e0dfd8;
+  --color-text-muted: #64635e;
+  --color-border: #e3e3e0;
+  --color-warn: #7a4b00;
+  --color-warn-bg: #fff3d1;
 
   --font-heading: "Bebas Neue", Impact, sans-serif;
   --font-body: "DM Sans", system-ui, sans-serif;
@@ -23,28 +25,16 @@ body {
   font-family: var(--font-body);
 }
 
-h1 {
-  font-family: var(--font-heading);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+@layer base {
+  h1,
+  h2 {
+    letter-spacing: 0.03em;
+  }
 }
 
 ::selection {
   background: var(--color-mountie-blue);
   color: white;
-}
-
-/* Subtle noise texture overlay for depth */
-.texture-overlay {
-  position: relative;
-}
-.texture-overlay::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.03;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  pointer-events: none;
 }
 
 /* Smooth focus rings */
@@ -53,103 +43,10 @@ h1 {
   outline-offset: 3px;
 }
 
-/* Card hover lift — snappy, dimensional */
-.card-hover {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.card-hover:hover {
-  transform: translateY(-2px) scale(1.005);
-  box-shadow: 0 10px 28px -8px rgba(37, 64, 147, 0.14),
-              0 2px 6px -2px rgba(0, 0, 0, 0.04);
-}
-
-/* Link with sliding arrow */
-.link-arrow .arrow {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.link-arrow:hover .arrow {
-  transform: translateX(3px);
-}
-
-/* Back link — arrow slides left */
-.link-back .arrow {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.link-back:hover .arrow {
-  transform: translateX(-3px);
-}
-
-/* Link with sliding underline */
-.link-underline {
-  position: relative;
-}
-.link-underline::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: 0;
-  height: 1.5px;
-  background: currentColor;
-  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.link-underline:hover::after {
-  width: 100%;
-}
-
-/* Table row highlight */
-.row-hover {
-  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.row-hover:hover {
-  background-color: rgba(37, 64, 147, 0.05);
-}
-
-/* Chip press effect */
-.chip-interactive {
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 200ms ease,
-              background-color 200ms ease,
-              color 200ms ease;
-}
-.chip-interactive:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 10px -3px rgba(37, 64, 147, 0.18);
-}
-.chip-interactive:active {
-  transform: translateY(0) scale(0.97);
-  box-shadow: none;
-}
-
-/* CTA button hover */
-.btn-hover {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 200ms ease;
-}
-.btn-hover:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px -4px rgba(37, 64, 147, 0.25);
-}
-.btn-hover:active {
-  transform: translateY(0);
-  box-shadow: none;
-}
-
-/* Prose card — styled content blocks for info pages */
-.prose-card {
-  background: white;
-  border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
-  padding: 1.25rem 1.5rem;
-  box-shadow: 0 1px 3px -1px rgba(0, 0, 0, 0.04);
-}
+/* Prose — text blocks for info pages */
 .prose-card p:not(.not-prose *) {
-  font-size: 0.875rem;
-  line-height: 1.7;
+  font-size: 0.9375rem;
+  line-height: 1.65;
   color: var(--color-text);
   margin-bottom: 0.75rem;
 }
@@ -157,11 +54,8 @@ h1 {
   margin-bottom: 0;
 }
 .prose-card h3 {
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-text-muted);
   margin: 1.5rem 0 0.5rem;
 }
 .prose-card h3:first-child {
@@ -169,8 +63,8 @@ h1 {
 }
 .prose-card ul,
 .prose-card ol {
-  font-size: 0.875rem;
-  line-height: 1.7;
+  font-size: 0.9375rem;
+  line-height: 1.65;
   color: var(--color-text);
   padding-left: 1.25rem;
   margin-bottom: 0.75rem;
@@ -186,22 +80,18 @@ h1 {
 }
 .prose-card table {
   width: 100%;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   border-collapse: collapse;
   margin: 0.5rem 0 1rem;
 }
 .prose-card th,
 .prose-card td {
-  padding: 0.5rem 0.75rem;
+  padding: 0.6rem 1rem 0.6rem 0;
   text-align: left;
   border-bottom: 1px solid var(--color-border);
 }
 .prose-card th {
   font-weight: 600;
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .prose-card strong {
   font-weight: 600;
@@ -210,45 +100,98 @@ h1 {
   font-style: italic;
 }
 
-/* Department button — outline → fill on hover */
-.dept-btn:hover {
-  background-color: var(--dept-color);
+/*
+ * The four-year plan (PlanTable). One markup, two shapes: a list per grade on a phone, and a
+ * subject-by-grade table on a wide screen or on paper. In the table each year's section steps
+ * aside (display: contents) and its cells take their places by --row and --col.
+ */
+.plan-wide {
+  display: none;
 }
-.dept-btn:hover span {
-  color: white !important;
+.plan-slot {
+  position: relative;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--color-border);
 }
-.dept-btn:hover .dept-icon {
-  background-color: var(--dept-color);
-  border-color: white !important;
-  color: white !important;
+@media (hover: none) {
+  .slot-controls button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: -0.5rem 0;
+  }
+  .slot-controls {
+    margin-right: -0.7rem;
+  }
+}
+@media (hover: hover) {
+  .slot-control {
+    opacity: 0;
+  }
+  .plan-slot:hover .slot-control,
+  .plan-slot:focus-within .slot-control {
+    opacity: 1;
+  }
+}
+@media (min-width: 860px), print {
+  .plan {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) repeat(4, minmax(0, 1fr)) 5.5rem;
+  }
+  .plan-year,
+  .plan-list {
+    display: contents;
+  }
+  .plan-cell {
+    grid-row: var(--row);
+    grid-column: var(--col);
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.7rem 1rem 0.7rem 0;
+    min-width: 0;
+  }
+  .plan-wide {
+    display: block;
+  }
+  .plan-narrow {
+    display: none !important;
+  }
+  .plan-slot {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .plan-slot + .plan-slot {
+    margin-top: 0.2rem;
+  }
+  .plan-head {
+    border-bottom: 2px solid var(--color-text);
+    align-self: end;
+  }
+  .plan-last {
+    padding-right: 0;
+    text-align: right;
+  }
+  .plan-foot {
+    border-bottom: 0;
+  }
 }
 
-/* Section divider — subtle visual break */
-.section-divider {
-  border: none;
-  height: 1px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--color-border) 20%,
-    var(--color-border) 80%,
-    transparent
-  );
-  margin: 2.5rem 0;
+/* In the table, the lock and remove buttons float over the end of the name, so names keep the
+   whole cell. A set lock always shows and keeps its own space. */
+@media (min-width: 860px) and (hover: hover) {
+  .slot-controls {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .plan-slot:hover .slot-controls,
+  .plan-slot:focus-within .slot-controls {
+    background: white;
+  }
+  .plan-slot-locked {
+    padding-right: 1.6rem;
+  }
 }
-
-/* Hero decorative pulse */
-@keyframes subtle-pulse {
-  0%, 100% { opacity: 0.05; transform: scale(1); }
-  50% { opacity: 0.08; transform: scale(1.03); }
-}
-.hero-circle {
-  animation: subtle-pulse 8s ease-in-out infinite;
-}
-.hero-circle-delayed {
-  animation: subtle-pulse 8s ease-in-out 4s infinite;
-}
-
 
 /* Printing a plan: landscape, four years on the first page, no page furniture (elements opt out with print:hidden) */
 @media print {

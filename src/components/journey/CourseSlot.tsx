@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Course, DEPARTMENT_META } from "@/data/types";
+import type { Course } from "@/data/types";
 import { isCatalogCourse } from "@/data/courses";
-import { LevelBadge } from "@/components/shared/Badge";
+import { DeptDot } from "@/components/shared/DeptDot";
+import { LevelNote } from "@/components/shared/Level";
 import type { RemoveOptions } from "@/lib/journey/child-plan-controls";
 
 /** How long the "Tap again to remove" prompt for a Confirmed course stays up. */
@@ -19,7 +20,7 @@ export function CourseSlot({
   onRemove,
   confirmed = false,
   onToggleConfirmed,
-  completed = false,
+  problem,
   honorsByContract,
   hasGrades = false,
 }: {
@@ -31,15 +32,13 @@ export function CourseSlot({
   confirmed?: boolean;
   /** Child plans only. Omit and there's no lock. */
   onToggleConfirmed?: () => void;
-  /** Child plans only: the year is finished, so the slot is dimmed (still editable). */
-  completed?: boolean;
+  /** What's wrong with the course's place in the plan. */
+  problem?: string;
   /** Child plans only, for a contract-Honors course at Academic level. */
   honorsByContract?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Child plans only: the course has grades, so removing it asks first (Remove / Keep). */
   hasGrades?: boolean;
 }) {
-  // Never crash on a department the app doesn't know (a stored copy, say): show it as Other.
-  const dept = DEPARTMENT_META[course.department] ?? DEPARTMENT_META.custom;
   const isCustom = course.department === "custom";
   // A retired course (no longer in the catalog) has no course page to link to.
   const linkable = !isCustom && isCatalogCourse(course.id);
@@ -86,71 +85,49 @@ export function CourseSlot({
     onRemove?.({ withGrades: true });
   };
 
-  const frame = confirmed
-    ? "border-mountie-blue bg-mountie-blue/[0.035]"
-    : completed
-      ? "border-[#e6e5de] bg-[#fbfbf9]"
-      : "bg-white border-border hover:border-border/80";
+  // The year is already on screen: "Health - Grade 9" reads as "Health".
+  const name = course.name.replace(/ - Grade \d+$/, "");
 
   return (
-    <div
-      className={`group relative rounded-lg border pl-2.5 pr-1.5 py-2 flex items-start gap-2 transition-all duration-200 ${frame}`}
-    >
-      {/* Department color accent */}
-      <div
-        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full"
-        style={{ backgroundColor: completed && !confirmed ? "#b9b8b1" : dept.color }}
-      />
-
-      <div className="flex-1 min-w-0 ml-1">
+    <div className={`plan-slot flex items-start gap-2.5 ${confirmed ? "plan-slot-locked" : ""}`}>
+      <DeptDot department={course.department} className="plan-narrow relative top-[5px]" />
+      <div className="min-w-0 flex-1">
         {!linkable ? (
-          <span className={`text-[13px] font-medium leading-tight line-clamp-2 ${completed ? "text-[#6f6e69]" : "text-text"}`}>
-            {course.name}
-          </span>
+          <span>{name}</span>
         ) : (
-          <Link
-            href={`/courses/${course.id}`}
-            target="_blank"
-            className={`text-[13px] font-medium leading-tight hover:text-mountie-blue transition-colors line-clamp-2 ${completed ? "text-[#6f6e69]" : "text-text"}`}
-          >
-            {course.name}
+          <Link href={`/courses/${course.id}`} target="_blank" className="hover:text-mountie-blue hover:underline underline-offset-4">
+            {name}
           </Link>
-        )}
-        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-          <LevelBadge level={course.level} deptColor={dept.color} />
-          {honorsByContract?.checked && (
-            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded border border-mountie-blue/30 text-mountie-blue bg-mountie-blue/5">
-              Honors (contract)
-            </span>
-          )}
-          <span className="text-[11px] text-text-muted">{course.credits} cr</span>
-        </div>
+        )}{" "}
+        <LevelNote course={course} />
+        {honorsByContract?.checked && <span className="text-[13px] text-text-muted">Honors (contract)</span>}
+        {problem && <p className="mt-1 w-fit rounded bg-warn-bg px-1.5 py-0.5 text-[13px] text-warn">{problem}</p>}
         {honorsByContract && (
-          <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text-muted cursor-pointer">
+          <label className="mt-1 flex items-center gap-1.5 text-[13px] text-text-muted cursor-pointer">
             <input
               type="checkbox"
               checked={honorsByContract.checked}
               onChange={(e) => honorsByContract.onChange(e.target.checked)}
-              className="h-3 w-3 accent-mountie-blue"
+              className="h-3.5 w-3.5 accent-mountie-blue"
             />
             Taking it at Honors level
           </label>
         )}
         {askingGrades && (
           <div role="alertdialog" aria-label={`Remove ${course.name} and its grades`} className="mt-1.5">
-            <p className="text-[11px] font-medium text-red-700">{GRADED_REMOVE_QUESTION}</p>
+            <p className="text-[13px] font-medium text-red-700">{GRADED_REMOVE_QUESTION}</p>
             <div className="mt-1 flex gap-1.5">
               <button
                 type="button"
                 onClick={confirmGradedRemove}
-                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
+                className="px-2 py-0.5 rounded text-[13px] font-medium bg-red-600 text-white hover:bg-red-700 transition-colors"
               >
                 Remove
               </button>
               <button
                 type="button"
                 onClick={() => setAsking(false)}
-                className="px-2 py-0.5 rounded text-[11px] border border-border text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
+                className="px-2 py-0.5 rounded text-[13px] border border-border text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
               >
                 Keep
               </button>
@@ -158,13 +135,15 @@ export function CourseSlot({
           </div>
         )}
         {prompting && !askingGrades && (
-          <p role="status" className="mt-1 text-[11px] font-medium text-red-600">
+          <p role="status" className="mt-1 text-[13px] font-medium text-red-600">
             Confirmed. Tap again to remove.
           </p>
         )}
       </div>
 
-      <div className="shrink-0 flex items-center print:hidden">
+      <span className="plan-narrow shrink-0 text-[15px] tabular-nums text-text-muted">{course.credits}</span>
+
+      <div className="slot-controls -my-1 flex shrink-0 flex-row-reverse items-center print:hidden">
         {onToggleConfirmed && (
           <button
             type="button"
@@ -172,8 +151,8 @@ export function CourseSlot({
             aria-pressed={confirmed}
             aria-label={`Confirmed: ${course.name}`}
             title={confirmed ? "Confirmed: autofill and Clear all leave it alone" : "Mark as Confirmed"}
-            className={`p-1 rounded transition-colors ${
-              confirmed ? "text-mountie-blue hover:bg-mountie-blue/10" : "text-text-muted/35 hover:text-mountie-blue hover:bg-mountie-blue/5"
+            className={`rounded p-1.5 ${
+              confirmed ? "text-mountie-blue" : "slot-control text-text-muted hover:text-mountie-blue"
             }`}
           >
             {confirmed ? (
@@ -189,12 +168,12 @@ export function CourseSlot({
           </button>
         )}
 
-        {/* Remove button — always visible for touch, subdued until hover */}
+        {/* With a mouse, the controls show on hover or focus (.slot-control). On touch they always show. */}
         {onRemove && (
           <button
             type="button"
             onClick={handleRemove}
-            className="p-1 rounded text-text-muted/30 hover:text-red-500 hover:bg-red-50 active:bg-red-100 transition-colors"
+            className="slot-control rounded p-1.5 text-text-muted hover:text-red-700"
             aria-label={`Remove ${course.name}`}
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">

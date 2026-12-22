@@ -62,12 +62,12 @@ export function ChatWidget() {
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-5 right-5 z-50 print:hidden w-[calc(100vw-2.5rem)] max-w-[400px] h-[520px] max-h-[calc(100dvh-5rem)] bg-white border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-5 right-5 z-50 print:hidden w-[calc(100vw-2.5rem)] max-w-[400px] h-[520px] max-h-[calc(100dvh-5rem)] bg-white border border-border rounded-lg shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-mountie-blue text-white">
             <div>
-              <p className="text-sm font-semibold">Course Advisor</p>
-              <p className="text-[10px] text-blue-200">Ask about courses, prereqs, requirements</p>
+              <p className="text-[15px] font-semibold">Course Advisor</p>
+              <p className="text-[13px] text-blue-200">Ask about courses, prereqs, requirements</p>
             </div>
             <button
               onClick={() => setOpen(false)}
@@ -84,7 +84,7 @@ export function ChatWidget() {
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
             {messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-xs text-text-muted">
+                <p className="text-[13px] text-text-muted">
                   Ask me anything about MHS courses, prerequisites, graduation requirements, or course planning.
                 </p>
                 <div className="space-y-1.5">
@@ -92,7 +92,7 @@ export function ChatWidget() {
                     <button
                       key={s}
                       onClick={() => submit(s)}
-                      className="block w-full text-left text-xs px-3 py-2 bg-warm-gray rounded-md text-text hover:bg-border transition"
+                      className="block w-full text-left text-[13px] px-3 py-2 bg-warm-gray rounded-md text-text hover:bg-border transition"
                     >
                       {s}
                     </button>
@@ -103,13 +103,13 @@ export function ChatWidget() {
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`text-sm ${
+                className={`text-[15px] ${
                   m.role === "user"
-                    ? "ml-8 bg-mountie-blue text-white rounded-xl rounded-br-sm px-3 py-2"
-                    : "mr-4 bg-warm-gray text-text rounded-xl rounded-bl-sm px-3 py-2"
+                    ? "ml-8 bg-mountie-blue text-white rounded-lg rounded-br-sm px-3 py-2"
+                    : "mr-4 bg-warm-gray text-text rounded-lg rounded-bl-sm px-3 py-2"
                 }`}
               >
-                <div className={`${m.role === "user" ? "whitespace-pre-wrap " : ""}text-xs leading-relaxed`}>
+                <div className={`${m.role === "user" ? "whitespace-pre-wrap " : ""}text-[13px] leading-relaxed`}>
                   {m.parts?.map((part, i) =>
                     part.type !== "text" ? null : m.role === "user" ? (
                       <span key={i}>{part.text}</span>
@@ -121,7 +121,7 @@ export function ChatWidget() {
               </div>
             ))}
             {isLoading && messages[messages.length - 1]?.role === "user" && (
-              <div className="mr-4 bg-warm-gray rounded-xl rounded-bl-sm px-3 py-2">
+              <div className="mr-4 bg-warm-gray rounded-lg rounded-bl-sm px-3 py-2">
                 <div className="flex gap-1">
                   <span className="w-1.5 h-1.5 bg-text-muted rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
                   <span className="w-1.5 h-1.5 bg-text-muted rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
@@ -130,7 +130,7 @@ export function ChatWidget() {
               </div>
             )}
             {error && (
-              <div role="alert" className="mr-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              <div role="alert" className="mr-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
                 Couldn&apos;t get an answer. If you&apos;ve asked a lot of questions, wait a few minutes.{" "}
                 <button type="button" onClick={() => void regenerate()} className="font-medium underline">
                   Try again
@@ -155,14 +155,14 @@ export function ChatWidget() {
               aria-label="Your question"
               name="question"
               maxLength={1000}
-              className="flex-1 text-sm px-3 py-2 border border-border rounded-lg bg-white focus:outline-none focus:border-mountie-blue"
+              className="flex-1 text-[15px] px-3 py-2 border border-border rounded-lg bg-white focus:outline-none focus:border-mountie-blue"
               disabled={isLoading}
             />
             <button
               type="submit"
               disabled={isLoading || !input.trim()}
               aria-label="Send"
-              className="px-3 py-2 bg-mountie-blue text-white rounded-lg text-sm font-medium disabled:opacity-40 hover:bg-mountie-dark transition"
+              className="px-3 py-2 bg-mountie-blue text-white rounded-lg text-[15px] font-medium disabled:opacity-40 hover:bg-mountie-dark transition"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13" />

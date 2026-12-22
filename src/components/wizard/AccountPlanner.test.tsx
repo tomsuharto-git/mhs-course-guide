@@ -168,6 +168,7 @@ describe('AccountPlanner', () => {
   it('Start over clears through the child plan (which keeps Confirmed courses)', () => {
     signedIn([sam]);
     render(<AccountPlanner />);
+    goToStep('English');
     fireEvent.click(screen.getByRole('button', { name: 'Start Over' }));
     // Asks first, and says what stays on a child's plan.
     expect(childPlan.current.clearAll).not.toHaveBeenCalled();
@@ -224,8 +225,9 @@ describe('AccountPlanner', () => {
 
 /** Clicks a wizard step in the sidebar by its name. */
 function goToStep(label: string) {
-  const nav = screen.getAllByRole('navigation').find((n) => within(n).queryByText(label));
-  fireEvent.click(within(nav!).getByText(label).closest('button')!);
+  const menu = screen.getByLabelText('Go to step') as HTMLSelectElement;
+  const option = [...menu.options].find((o) => o.text.includes(`. ${label}`))!;
+  fireEvent.change(menu, { target: { value: option.value } });
 }
 
 const meta = (grade: number, key: string, over: Record<string, unknown> = {}) => ({
@@ -255,7 +257,7 @@ describe('AccountPlanner on a child plan', () => {
     goToStep('Review');
     const states = [...container.querySelectorAll('[data-year-state]')].map((el) => el.getAttribute('data-year-state'));
     expect(states).toEqual(['completed', 'completed', 'in-progress', 'planning']);
-    expect(screen.getAllByText('Completed')).toHaveLength(2);
+    expect(screen.getAllByText('Finished')).toHaveLength(2);
     expect(screen.getAllByText(/Heavy load/)).toHaveLength(1);
   });
 
@@ -272,7 +274,7 @@ describe('AccountPlanner on a child plan', () => {
     await settleGrades();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     expect(removes).toEqual([{ grade: 9, courseId: 'geom-h' }]);
     expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
@@ -293,7 +295,7 @@ describe('AccountPlanner on a child plan', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show pathways that fit' }));
     // Only the pathway through both courses is offered.
     expect(screen.queryByText('Geometry → Algebra II → Precalculus → Prob & Stats')).toBeNull();
-    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
     expect(adds.map((a) => a.grade)).toEqual([11, 12]);
@@ -368,7 +370,7 @@ describe('Confirmed courses say why a control did nothing', () => {
     await settleGrades();
     goToStep('Electives');
     // The summary, the desktop table and the mobile list each have one.
-    const removes = screen.getAllByTitle('Remove');
+    const removes = screen.getAllByRole('button', { name: /^Remove / });
     expect(removes).toHaveLength(3);
     for (const r of removes) {
       fireEvent.click(r);
@@ -384,7 +386,7 @@ describe('Confirmed courses say why a control did nothing', () => {
     render(<AccountPlanner />);
     await settleGrades();
     goToStep('Electives');
-    fireEvent.click(screen.getAllByTitle('Remove')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove / })[0]);
     expect(removeCourse).toHaveBeenCalledWith(9, 'art-foundations');
     expect(screen.queryByText(CONFIRMED_NOTE)).toBeNull();
   });
@@ -503,7 +505,7 @@ describe('Courses with grades', () => {
     await flush();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     // The ungraded grade-11 neighbour is still swapped; grade 10 gets nothing new.
     expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
@@ -582,7 +584,7 @@ describe('Courses with grades', () => {
     render(<AccountPlanner />);
     await flush();
     goToStep('Electives');
-    for (const r of screen.getAllByTitle('Remove')) fireEvent.click(r);
+    for (const r of screen.getAllByRole('button', { name: /^Remove / })) fireEvent.click(r);
     expect(removeCourse).not.toHaveBeenCalled();
     expect(screen.getAllByText(GRADED_NOTE).length).toBeGreaterThan(0);
   });

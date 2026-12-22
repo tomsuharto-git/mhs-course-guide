@@ -29,7 +29,7 @@ const REFUSED_MESSAGES: Record<string, string> = {
   too_many_children: "Joining would give the family more than 6 children.",
 };
 
-const HEADING = "text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide";
+const HEADING = "text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text ";
 
 function takeToken(): string | null {
   // The token arrives in the fragment. Park it in session storage and clear the address
@@ -106,7 +106,7 @@ function Message({ heading, children }: { heading: string; children?: React.Reac
 }
 
 const linkClass =
-  "inline-block mt-6 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors";
+  "inline-block mt-6 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors";
 
 function Invite({ token }: { token: string }) {
   const [preview, setPreview] = useState<InvitePreview | null>(null);
@@ -134,7 +134,7 @@ function Invite({ token }: { token: string }) {
 
   if (loadError) {
     return (
-      <p role="alert" className="text-sm text-red-700">
+      <p role="alert" className="text-[15px] text-red-700">
         {loadError}
       </p>
     );
@@ -240,7 +240,7 @@ function Invite({ token }: { token: string }) {
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="mt-4 text-sm text-red-700">
+        <p role="alert" className="mt-4 text-[15px] text-red-700">
           {error}
         </p>
       ) : null}
@@ -249,7 +249,7 @@ function Invite({ token }: { token: string }) {
           type="button"
           onClick={join}
           disabled={busy}
-          className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
+          className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
         >
           {student ? "Link my login" : "Join"}
         </button>
@@ -257,7 +257,7 @@ function Invite({ token }: { token: string }) {
           type="button"
           onClick={notNow}
           disabled={busy}
-          className="px-4 py-2 rounded-lg border border-border bg-white text-sm font-medium text-text hover:bg-warm-gray disabled:opacity-60 transition-colors"
+          className="px-4 py-2 rounded-lg border border-border bg-white text-[15px] font-medium text-text hover:bg-warm-gray disabled:opacity-60 transition-colors"
         >
           Not now
         </button>

@@ -65,7 +65,7 @@ export function FromTaken({
     <div>
       <WizardHeader stepIndex={stepIndex} subtitle="Continue from what you’ve taken" />
 
-      <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-border bg-white px-3 py-2.5 text-sm">
+      <div className="mb-5 flex items-start justify-between gap-3 border-y border-border py-3 text-[15px]">
         <ul>
           {Object.entries(years).map(([grade, ids]) => (
             <li key={grade}>
@@ -80,10 +80,10 @@ export function FromTaken({
       </div>
 
       {open.length === 0 ? (
-        <p className="text-sm text-text-muted">Every year is filled in for this subject.</p>
+        <p className="text-[15px] text-text-muted">Every year is filled in for this subject.</p>
       ) : (
         <>
-          <p className="mb-3 text-sm text-text-muted">
+          <p className="mb-3 text-[15px] text-text-muted">
             {eachYear
               ? fits.length === 0
                 ? 'None of our pathways follow on from these courses. Pick each year yourself.'
@@ -120,12 +120,12 @@ export function FromTaken({
               <button
                 type="button"
                 onClick={() => setEachYear(!eachYear)}
-                className="py-1.5 text-sm font-medium text-mountie-blue hover:underline"
+                className="py-1.5 text-[15px] font-medium text-mountie-blue hover:underline"
               >
                 {eachYear ? 'Show pathways that fit' : 'Pick each year yourself'}
               </button>
             )}
-            <button type="button" onClick={onShowAll} className="py-1.5 text-sm text-text-muted hover:text-text hover:underline">
+            <button type="button" onClick={onShowAll} className="py-1.5 text-[15px] text-text-muted hover:text-text hover:underline">
               Show all pathways
             </button>
           </div>
@@ -163,18 +163,18 @@ function YearList({
   // Two courses in a year, or one that's Confirmed or graded: this list can't show the change.
   const fixed = here.length > 1 || here.some((id) => taken.locked(grade, id));
   return (
-    <label className="block rounded-xl border border-border bg-white p-3">
-      <span className="text-xs font-medium text-text-muted">Grade {grade}</span>
+    <label className="block">
+      <span className="text-[13px] font-medium text-text-muted">Grade {grade}</span>
       {fixed ? (
-        <span className="mt-1 block text-sm">
+        <span className="mt-1 block text-[15px]">
           {here.map((id) => courseLabel(getCourseById(id)!)).join(', ')}
-          <span className="block text-[11px] text-text-muted">Change on Review</span>
+          <span className="block text-[13px] text-text-muted">Change on Review</span>
         </span>
       ) : (
         <select
           value={here[0] ?? ''}
           onChange={(e) => taken.setYearCourse(department, grade, e.target.value || null)}
-          className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2.5 text-base sm:text-sm text-text"
+          className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2.5 text-base sm:text-[15px] text-text"
         >
           <option value="">None</option>
           {options.map((c) => (

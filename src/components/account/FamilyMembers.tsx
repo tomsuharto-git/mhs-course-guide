@@ -18,12 +18,12 @@ import {
   type Role,
 } from "@/lib/accounts/family";
 
-const HEADING = "text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide";
+const HEADING = "text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text ";
 const PRIMARY =
-  "px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors disabled:opacity-60";
+  "px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors disabled:opacity-60";
 const SECONDARY =
-  "px-3 py-1.5 rounded-lg border border-border text-sm font-medium text-text hover:bg-warm-gray disabled:opacity-60";
-const QUIET = "px-3 py-1.5 rounded-lg text-sm font-medium text-text-muted hover:text-red-700 hover:bg-warm-gray";
+  "px-3 py-1.5 rounded-lg border border-border text-[15px] font-medium text-text hover:bg-warm-gray disabled:opacity-60";
+const QUIET = "px-3 py-1.5 rounded-lg text-[15px] font-medium text-text-muted hover:text-red-700 hover:bg-warm-gray";
 
 const LINK_NOTE =
   "Send this link to the person you're inviting. It works once and expires in 7 days. You won't see it again here; if it's lost, cancel it and make a new one.";
@@ -107,7 +107,7 @@ export function FamilyMembers({ membership, kids }: Props) {
         <h2 className={HEADING}>Family members</h2>
         {loadError ? (
           <div className="mt-4" role="alert">
-            <p className="text-sm text-red-700">{loadError}</p>
+            <p className="text-[15px] text-red-700">{loadError}</p>
             <button type="button" onClick={() => loadMembers()} className={`mt-2 ${SECONDARY}`}>
               Try again
             </button>
@@ -188,15 +188,15 @@ function MemberRow({
   };
 
   return (
-    <li className="bg-white border border-border rounded-xl p-4 sm:p-5">
+    <li className="border-t border-border py-4">
       <div className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-text truncate">
             {name}
             {isYou && <span className="font-normal text-text-muted"> (you)</span>}
           </p>
-          {member.name && member.email && <p className="text-sm text-text-muted truncate">{member.email}</p>}
-          <p className="text-sm text-text-muted">{role}</p>
+          {member.name && member.email && <p className="text-[15px] text-text-muted truncate">{member.email}</p>}
+          <p className="text-[15px] text-text-muted">{role}</p>
         </div>
         {member.role === "student" && !confirming && (
           <button
@@ -277,7 +277,7 @@ function InviteSection({
             id={selectId}
             value={chosen}
             onChange={(e) => setChildId(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-border bg-white text-sm text-text"
+            className="px-3 py-2 rounded-lg border border-border bg-white text-[15px] text-text"
           >
             {kids.map((c) => (
               <option key={c.id} value={c.id}>
@@ -296,7 +296,7 @@ function InviteSection({
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700">
+        <p role="alert" className="mt-3 text-[15px] text-red-700">
           {error}
         </p>
       )}
@@ -391,15 +391,15 @@ function NewLink({ url, role }: { url: string; role: Role }) {
           readOnly
           value={url}
           onFocus={(e) => e.currentTarget.select()}
-          className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-sm text-text"
+          className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-[15px] text-text"
         />
         <button type="button" onClick={() => void copy()} className={PRIMARY}>
           {copied ? "Copied" : "Copy link"}
         </button>
       </div>
-      <p className="mt-3 text-sm text-text">{LINK_NOTE}</p>
+      <p className="mt-3 text-[15px] text-text">{LINK_NOTE}</p>
       <div className="mt-4 border-t border-border pt-4">
-        <label htmlFor={emailId} className="block text-sm font-medium text-text">
+        <label htmlFor={emailId} className="block text-[15px] font-medium text-text">
           Their email (optional)
         </label>
         <form
@@ -418,7 +418,7 @@ function NewLink({ url, role }: { url: string; role: Role }) {
             onChange={() => setEmailProblem(false)}
             aria-invalid={emailProblem || undefined}
             aria-describedby={emailProblem ? problemId : undefined}
-            className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-sm text-text"
+            className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-border bg-white text-[15px] text-text"
           />
           <button type="submit" className={SECONDARY}>
             Email it
@@ -429,10 +429,10 @@ function NewLink({ url, role }: { url: string; role: Role }) {
             </button>
           )}
         </form>
-        <p id={problemId} aria-live="polite" className="mt-2 text-sm text-red-700 empty:hidden">
+        <p id={problemId} aria-live="polite" className="mt-2 text-[15px] text-red-700 empty:hidden">
           {emailProblem ? EMAIL_ERROR : shareError ? SHARE_ERROR : null}
         </p>
-        <p className="mt-2 text-sm text-text-muted">Nothing opened? Copy the link instead.</p>
+        <p className="mt-2 text-[15px] text-text-muted">Nothing opened? Copy the link instead.</p>
       </div>
     </div>
   );
@@ -465,18 +465,18 @@ function InviteRow({
   };
 
   return (
-    <li className="bg-white border border-border rounded-xl p-4 sm:p-5">
+    <li className="border-t border-border py-4">
       <div className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-text">{label}</p>
-          <p className="text-sm text-text-muted">expires {shortDate(invite.expiresAt)}</p>
+          <p className="text-[15px] text-text-muted">expires {shortDate(invite.expiresAt)}</p>
         </div>
         <button type="button" onClick={() => void revoke()} disabled={busy} className={`shrink-0 ${QUIET}`}>
           Cancel invite
         </button>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-[15px] text-red-700">
           {error}
         </p>
       )}

@@ -77,7 +77,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
   const initial = (child.display_name.trim()[0] ?? "?").toUpperCase();
 
   return (
-    <li className="bg-white border border-border rounded-xl p-4 sm:p-5">
+    <li className="border-t border-border py-4">
       <div className="flex items-center gap-4">
         <span className="w-14 h-14 shrink-0 rounded-full overflow-hidden border border-border bg-warm-gray flex items-center justify-center">
           {photoUrl ? (
@@ -92,8 +92,8 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-text truncate">{child.display_name}</p>
-          <p className="text-sm text-text-muted">{gradeLabel(child.class_of, today)}</p>
-          <div className="mt-1.5 flex gap-4 text-sm font-medium text-mountie-blue">
+          <p className="text-[15px] text-text-muted">{gradeLabel(child.class_of, today)}</p>
+          <div className="mt-1.5 flex gap-4 text-[15px] font-medium text-mountie-blue">
             {/* Both pages show the active child, so make it this one first. */}
             <Link href="/planner" onClick={() => setActive(child.id)} aria-label={`Plan courses for ${child.display_name}`} className="hover:underline">
               Plan courses
@@ -109,7 +109,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
               type="button"
               onClick={onEdit}
               aria-label={`Edit ${child.display_name}`}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-mountie-blue hover:bg-warm-gray"
+              className="px-3 py-1.5 rounded-lg text-[15px] font-medium text-mountie-blue hover:bg-warm-gray"
             >
               Edit
             </button>
@@ -118,7 +118,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
               type="button"
               onClick={() => setConfirming(true)}
               aria-label={`Delete ${child.display_name}`}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-text-muted hover:text-red-700 hover:bg-warm-gray"
+              className="px-3 py-1.5 rounded-lg text-[15px] font-medium text-text-muted hover:text-red-700 hover:bg-warm-gray"
             >
               Delete
             </button>
@@ -135,11 +135,11 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
           }}
           className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4"
         >
-          <p id={confirmId} className="text-sm text-text">
+          <p id={confirmId} className="text-[15px] text-text">
             Delete {child.display_name}&apos;s profile? This removes their plan, grades and photo. It can&apos;t be undone.
           </p>
           {error && (
-            <p role="alert" className="mt-2 text-sm text-red-700">
+            <p role="alert" className="mt-2 text-[15px] text-red-700">
               {error}
             </p>
           )}
@@ -148,7 +148,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
               type="button"
               onClick={confirmDelete}
               disabled={deleting}
-              className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800 disabled:opacity-60"
+              className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-[15px] font-medium hover:bg-red-800 disabled:opacity-60"
             >
               {deleting ? "Deleting…" : "Delete profile"}
             </button>
@@ -157,7 +157,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
               type="button"
               onClick={() => setConfirming(false)}
               disabled={deleting}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium text-text hover:bg-white"
+              className="px-3 py-1.5 rounded-lg text-[15px] font-medium text-text hover:bg-white"
             >
               Cancel
             </button>

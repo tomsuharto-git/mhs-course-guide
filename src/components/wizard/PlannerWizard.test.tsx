@@ -90,10 +90,7 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(JSON.stringify(JSON.parse(storage.getItem(KEY)!))).toContain('finance');
 
     // The visitor removes Finance
-    const financeRow = screen
-      .getAllByText('Finance')
-      .find((el) => el.nextElementSibling?.getAttribute('title') === 'Remove')!;
-    fireEvent.click(financeRow.nextElementSibling!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove Finance from grade/ })[0]);
     const afterRemove = storage.getItem(KEY);
     expect(afterRemove).not.toContain('finance');
 
@@ -114,7 +111,7 @@ describe('PlannerWizard share links write nothing until Save', () => {
     expect(screen.queryByText(BANNER)).toBeNull();
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(JSON.parse(storage.getItem(KEY)!)[9]).toEqual(['eng-10-h']);
-    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    expect(screen.getByText('Review your plan')).toBeTruthy();
   });
 
   it('asks before replacing a plan another tab saved after this one opened', () => {
@@ -130,7 +127,7 @@ describe('PlannerWizard share links write nothing until Save', () => {
     storage.setItem(KEY, JSON.stringify(storedPlan));
     render(<PlannerWizard />);
     // A saved plan opens on Review
-    fireEvent.click(screen.getAllByRole('button', { name: '+ Add Course' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a course, grade 9' }));
     expect(document.body.style.overflow).toBe('hidden');
 
     openLink(LINKS['s=']);
@@ -181,7 +178,7 @@ describe('coming back to the planner', () => {
     storage.setItem(KEY, JSON.stringify({ 9: ['world-lit-h'], 10: ['eng-10'], 11: [], 12: [] }));
     const setItem = vi.spyOn(storage, 'setItem');
     render(<PlannerWizard />);
-    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    expect(screen.getByText('Review your plan')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit English' }));
     expect(screen.getByText('Already in your plan')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Next: Math' }) as HTMLButtonElement).disabled).toBe(false);
@@ -191,6 +188,7 @@ describe('coming back to the planner', () => {
   it('Start Over asks before it erases', () => {
     storage.setItem(KEY, JSON.stringify(storedPlan));
     render(<PlannerWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit English' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start Over' }));
     expect(JSON.parse(storage.getItem(KEY)!)).toEqual(storedPlan);
     fireEvent.click(screen.getByRole('button', { name: 'Erase plan' }));
@@ -226,7 +224,7 @@ describe('a 10th to 12th grader', () => {
     });
     step(1);
     expect(screen.queryByText('What was your middle school math level?')).toBeNull();
-    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
     expect(saved()[9]).toContain('geom-h');
     expect(saved()[10]).toContain('alg-2-h');
     expect([saved()[11], saved()[12]]).toEqual([['precalc-h'], ['calc-h']]);
@@ -250,9 +248,9 @@ describe('a 10th to 12th grader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     step(1);
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
     expect(saved()[10]).toEqual(['alg-2-h']);
-    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
     expect(saved()[10]).toEqual(['alg-2']);
   });
 
@@ -280,12 +278,12 @@ describe('a 10th to 12th grader', () => {
     fireEvent.click(screen.getByRole('button', { name: /^(Change|Set) grade$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(storage.getItem('mhs-class-of')).toBe(before);
-    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    expect(screen.getByText('Review your plan')).toBeTruthy();
   });
 
   it('the elective list leaves out gym, which has its own box', () => {
     start(10);
-    fireEvent.click(screen.getAllByRole('button', { name: '+ Add an elective' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add an elective' })[0]);
     fireEvent.change(screen.getByPlaceholderText('Search courses...'), { target: { value: 'basketball' } });
     expect(screen.getByText('No courses match your search')).toBeTruthy();
   });
@@ -304,14 +302,14 @@ describe('a 10th to 12th grader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     step(1);
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
     step(7);
     fireEvent.click(screen.getByRole('button', { name: 'Edit what you took' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     step(1);
     fireEvent.click(screen.getByRole('button', { name: 'Show all pathways' }));
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText('Geometry → Algebra II → Precalculus → Prob & Stats'));
+    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
     expect(saved()[10]).toContain('alg-2-h');
     expect(saved()[10]).not.toContain('alg-2');
   });
@@ -338,7 +336,7 @@ describe('a 10th to 12th grader', () => {
   it('changing 12th grade keeps the Still possible note', () => {
     enterMath();
     step(1);
-    fireEvent.click(screen.getByText('Geometry H → Alg II H → Precalc H → Calc H or AP Stats'));
+    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
     fireEvent.click(screen.getByText('AP Statistics'));
     expect(saved()[12]).toEqual(['ap-stats']);
     expect(screen.getByRole('complementary', { name: 'Still possible' })).toBeTruthy();
@@ -358,8 +356,8 @@ describe('a 10th to 12th grader', () => {
     fireEvent.click(screen.getByRole('button', { name: /^10Class of/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     expect(saved()).toEqual(storedPlan);
-    expect(screen.getByText('Review Your Plan')).toBeTruthy();
-    expect(screen.getByText('Completed')).toBeTruthy();
+    expect(screen.getByText('Review your plan')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
   });
 
   it('the grade works for the visit when storage is blocked', () => {
@@ -399,7 +397,7 @@ describe('PlannerWizard with accounts off', () => {
     expect(process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED).not.toBe('true');
     storage.setItem(KEY, JSON.stringify(storedPlan));
     render(<PlannerWizard />);
-    expect(screen.getByText('Review Your Plan')).toBeTruthy();
+    expect(screen.getByText('Review your plan')).toBeTruthy();
     expect(screen.queryByText(/Planning for/)).toBeNull();
     expect(createClient).not.toHaveBeenCalled();
   });

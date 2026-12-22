@@ -125,18 +125,18 @@ function TermsDialog({ canDelete, onAccepted }: { canDelete: boolean; onAccepted
       onCancel={(e) => e.preventDefault()}
       // Chrome closes a dialog on a second Escape even when cancel is refused: open it again.
       onClose={() => ref.current?.showModal()}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-border bg-white p-6 text-text shadow-lg backdrop:bg-black/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-lg border border-border bg-white p-6 text-text shadow-lg backdrop:bg-black/50"
     >
       <h2 id={titleId} className="font-[family-name:var(--font-heading)] text-3xl text-mountie-blue">
         Before you start
       </h2>
-      <p className="mt-2 text-sm leading-relaxed">
+      <p className="mt-2 text-[15px] leading-relaxed">
         This is an unofficial guide made by a parent, not by Montclair High School. We work to get it
         right, but some things may be wrong or out of date, and courses and requirements can change
         without notice. <strong>Check anything important with your school counselor.</strong>{" "}
         We&apos;re not responsible for decisions based on this site.
       </p>
-      <label className="mt-4 flex items-start gap-3 rounded-lg border border-border p-3 text-sm leading-relaxed">
+      <label className="mt-4 flex items-start gap-3 rounded-lg border border-border p-3 text-[15px] leading-relaxed">
         <input
           type="checkbox"
           checked={checked}
@@ -157,7 +157,7 @@ function TermsDialog({ canDelete, onAccepted }: { canDelete: boolean; onAccepted
         </span>
       </label>
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700">
+        <p role="alert" className="mt-3 text-[15px] text-red-700">
           {error}
         </p>
       )}
@@ -166,7 +166,7 @@ function TermsDialog({ canDelete, onAccepted }: { canDelete: boolean; onAccepted
           type="button"
           onClick={accept}
           disabled={!checked || busy !== null}
-          className="rounded-lg bg-mountie-blue px-4 py-2 text-sm font-medium text-white hover:bg-mountie-dark disabled:opacity-60"
+          className="rounded-lg bg-mountie-blue px-4 py-2 text-[15px] font-medium text-white hover:bg-mountie-dark disabled:opacity-60"
         >
           {busy === "accept" ? "Saving…" : "Continue"}
         </button>
@@ -174,7 +174,7 @@ function TermsDialog({ canDelete, onAccepted }: { canDelete: boolean; onAccepted
           type="button"
           onClick={decline}
           disabled={busy !== null}
-          className="rounded-lg px-3 py-2 text-sm font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
+          className="rounded-lg px-3 py-2 text-[15px] font-medium text-text-muted hover:bg-warm-gray disabled:opacity-60"
         >
           {canDelete
             ? busy === "decline" ? "Deleting…" : "Cancel and delete my login"

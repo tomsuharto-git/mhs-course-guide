@@ -33,11 +33,11 @@ export function Confirm({
       }}
       className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4"
     >
-      <p id={id} className="text-sm text-text">
+      <p id={id} className="text-[15px] text-text">
         {text}
       </p>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-[15px] text-red-700">
           {error}
         </p>
       )}
@@ -46,7 +46,7 @@ export function Confirm({
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800 disabled:opacity-60"
+          className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-[15px] font-medium hover:bg-red-800 disabled:opacity-60"
         >
           {busy ? busyAction : action}
         </button>
@@ -55,7 +55,7 @@ export function Confirm({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="px-3 py-1.5 rounded-lg text-sm font-medium text-text hover:bg-white"
+          className="px-3 py-1.5 rounded-lg text-[15px] font-medium text-text hover:bg-white"
         >
           Cancel
         </button>

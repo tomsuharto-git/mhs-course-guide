@@ -3,29 +3,21 @@
 import Link from "next/link";
 import { Track } from "@/data/types";
 import { getCourseById } from "@/data/courses";
-import { LevelBadge } from "@/components/shared/Badge";
+import { LevelNote } from "@/components/shared/Level";
 
 const DEFAULT_GRADE_LABELS = ["Grade 9", "Grade 10", "Grade 11", "Grade 12"];
 
 
-function ChevronRight() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-border shrink-0">
-      <path d="m9 18 6-6-6-6" />
-    </svg>
-  );
-}
-
-export function TrackFlowchart({ track, deptColor }: { track: Track; deptColor?: string }) {
+export function TrackFlowchart({ track }: { track: Track }) {
   if (track.rowGroups && track.rowGroups.length > 0) {
-    return <PathwayTable track={track} deptColor={deptColor} />;
+    return <PathwayTable track={track} />;
   }
-  return <GradeGrid track={track} deptColor={deptColor} />;
+  return <GradeGrid track={track} />;
 }
 
 // ─── Pathway Table (math-style: rows=pathways, cols=grades) ─────────────────
 
-function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }) {
+function PathwayTable({ track }: { track: Track }) {
   const maxRow = Math.max(...track.nodes.map((n) => n.row));
   const allRows = Array.from({ length: maxRow + 1 }, (_, i) => i);
 
@@ -33,22 +25,13 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
     <div>
       {/* Desktop: HTML table with rowspan for pathway groups */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full border-collapse text-sm" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-[15px]" style={{ tableLayout: 'fixed' }}>
           <thead>
-            <tr>
-              <th className="text-left px-3 py-2.5 text-xs font-semibold text-text-muted uppercase tracking-wider bg-warm-gray border border-border w-36">
-                {track.rowGroupHeader || "Middle School"}
-              </th>
-              {track.columns.map((col, i) => (
-                <th
-                  key={col}
-                  className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider border border-border"
-                  style={{ backgroundColor: deptColor ? `${deptColor}0a` : undefined, color: deptColor ?? undefined }}
-                >
-                  <div className="flex items-center justify-center gap-1.5">
-                    {i > 0 && <ChevronRight />}
-                    <span>{col}</span>
-                  </div>
+            <tr className="border-b-2 border-text text-left">
+              <th className="w-40 py-2 pr-4 font-normal text-text-muted">{track.rowGroupHeader || "Middle School"}</th>
+              {track.columns.map((col) => (
+                <th key={col} className="py-2 pr-4 font-normal text-text-muted">
+                  {col}
                 </th>
               ))}
             </tr>
@@ -72,18 +55,16 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
                   key={rowIdx}
                   className={
                     isGroupStart
-                      ? "border-t-2 border-border"
+                      ? "border-t border-border"
                       : ""
                   }
                 >
                   {isFirstInGroup && (
                     <td
                       rowSpan={groupSpan}
-                      className="px-3 py-3 border border-border align-middle text-center bg-warm-gray"
+                      className="whitespace-pre-line py-3 pr-4 align-top font-semibold"
                     >
-                      <span className="text-xs font-bold text-text uppercase tracking-wider whitespace-pre-line leading-relaxed">
                         {group!.label}
-                      </span>
                     </td>
                   )}
                   {track.columns.map((_, colIdx) => {
@@ -93,16 +74,14 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
                     return (
                       <td
                         key={colIdx}
-                        className="px-2 py-2 border border-border align-top"
+                        className="py-3 pr-4 align-top"
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           {cellNodes.map((node) => (
                             <TrackNodeCard
                               key={`${node.courseId}-${node.row}-${node.col}`}
                               courseId={node.courseId}
                               label={node.label}
-                              deptColor={deptColor}
-                              compact
                             />
                           ))}
                         </div>
@@ -117,15 +96,13 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
       </div>
 
       {/* Mobile: grouped sections */}
-      <div className="md:hidden space-y-4">
+      <div className="md:hidden space-y-8">
         {track.rowGroups?.map((group) => {
           return (
-            <div key={group.label} className="bg-white border border-border rounded-xl overflow-hidden">
-              <div className="px-4 py-2.5 bg-warm-gray border-b border-border">
-                <p className="text-xs font-bold text-text uppercase tracking-wider whitespace-pre-line">
+            <div key={group.label}>
+              <h2 className="whitespace-pre-line border-b-2 border-text pb-1.5 font-semibold tracking-normal">
                   {track.rowGroupHeader ? `${track.rowGroupHeader}: ` : ""}{group.label}
-                </p>
-              </div>
+              </h2>
               <div className="divide-y divide-border">
                 {Array.from(
                   { length: group.endRow - group.startRow + 1 },
@@ -136,25 +113,23 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
                   );
                   if (rowNodes.length === 0) return null;
                   return (
-                    <div key={rowIdx} className="px-4 py-3">
+                    <div key={rowIdx} className="py-2">
                       {track.columns.map((colLabel, colIdx) => {
                         const cellNodes = rowNodes.filter(
                           (n) => n.col === colIdx
                         );
                         if (cellNodes.length === 0) return null;
                         return (
-                          <div key={colIdx} className="mb-2 last:mb-0">
-                            <p className="text-[10px] font-medium text-text-muted uppercase tracking-wider mb-1">
+                          <div key={colIdx} className="grid grid-cols-[84px_1fr] gap-2 py-1">
+                            <p className="text-[15px] text-text-muted">
                               {colLabel}
                             </p>
-                            <div className="flex flex-wrap gap-1">
+                            <div className="space-y-1.5 text-[15px]">
                               {cellNodes.map((node) => (
                                 <TrackNodeCard
                                   key={`${node.courseId}-${node.row}-${node.col}-m`}
                                   courseId={node.courseId}
                                   label={node.label}
-                                  deptColor={deptColor}
-                                  compact
                                 />
                               ))}
                             </div>
@@ -170,14 +145,14 @@ function PathwayTable({ track, deptColor }: { track: Track; deptColor?: string }
         })}
       </div>
 
-      <TrackLegend track={track} deptColor={deptColor} />
+      <TrackNote track={track} />
     </div>
   );
 }
 
 // ─── Grade Grid (default: rows=grades, cols=levels) ─────────────────────────
 
-function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
+function GradeGrid({ track }: { track: Track }) {
   const rowCount = Math.max(...track.nodes.map((n) => n.row)) + 1;
   const gradeLabels = DEFAULT_GRADE_LABELS.slice(0, rowCount);
   const nodesByRow = Array.from({ length: rowCount }, (_, row) =>
@@ -190,7 +165,7 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
       <div className="hidden md:block">
         {/* Column headers */}
         <div
-          className="grid gap-3 mb-4"
+          className="grid gap-5 border-b-2 border-text pb-2"
           style={{
             gridTemplateColumns: `100px repeat(${track.columns.length}, 1fr)`,
           }}
@@ -199,8 +174,7 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
           {track.columns.map((col) => (
             <div
               key={col}
-              className="text-xs font-medium text-center"
-              style={{ color: deptColor ?? undefined }}
+              className="text-[15px] text-text-muted"
             >
               {col}
             </div>
@@ -211,17 +185,12 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
         {nodesByRow.map((nodes, rowIdx) => (
           <div
             key={rowIdx}
-            className="grid gap-3 mb-3 items-start"
+            className="grid items-start gap-5 border-b border-border py-3 text-[15px]"
             style={{
               gridTemplateColumns: `100px repeat(${track.columns.length}, 1fr)`,
             }}
           >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-text-muted pt-2">
-              {rowIdx > 0 && (
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-border">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              )}
+            <div className="font-semibold">
               {gradeLabels[rowIdx]}
             </div>
             {track.columns.map((_, colIdx) => {
@@ -233,7 +202,6 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
                       key={`${node.courseId}-${node.row}-${node.col}`}
                       courseId={node.courseId}
                       label={node.label}
-                      deptColor={deptColor}
                     />
                   ))}
                 </div>
@@ -247,16 +215,15 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
       <div className="md:hidden space-y-6">
         {nodesByRow.map((nodes, rowIdx) => (
           <div key={rowIdx}>
-            <h3 className="text-xs font-semibold text-text-muted mb-2 uppercase tracking-wider">
+            <h3 className="mb-2 border-b-2 border-text pb-1.5 font-semibold">
               {gradeLabels[rowIdx]}
             </h3>
-            <div className="space-y-2">
+            <div className="space-y-2 text-[15px]">
               {nodes.map((node) => (
                 <TrackNodeCard
                   key={`${node.courseId}-${node.row}-${node.col}-m`}
                   courseId={node.courseId}
                   label={node.label}
-                  deptColor={deptColor}
                 />
               ))}
             </div>
@@ -264,7 +231,7 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
         ))}
       </div>
 
-      <TrackLegend track={track} deptColor={deptColor} />
+      <TrackNote track={track} />
     </div>
   );
 }
@@ -274,73 +241,32 @@ function GradeGrid({ track, deptColor }: { track: Track; deptColor?: string }) {
 function TrackNodeCard({
   courseId,
   label,
-  compact,
-  deptColor,
 }: {
   courseId: string;
   label?: string;
-  compact?: boolean;
-  deptColor?: string;
 }) {
   const course = getCourseById(courseId);
 
   // Course not in catalog (middle school courses, ICS variants)
-  if (!course) {
-    if (!label) return null;
-    return (
-      <div
-        className={`${compact ? "px-2 py-1" : "p-2.5"} bg-warm-gray border border-border rounded-md text-xs`}
-      >
-        <span className="font-medium text-text-muted leading-tight">
-          {label}
-        </span>
-      </div>
-    );
-  }
+  if (!course) return label ? <p className="leading-snug text-text-muted">{label}</p> : null;
 
   return (
-    <Link
-      href={`/courses/${courseId}`}
-      className={`group block ${compact ? "px-2 py-1.5" : "p-2.5"} bg-white border border-border rounded-md card-hover text-sm hover:border-mountie-blue/30`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium text-text leading-tight text-xs group-hover:text-mountie-blue transition-colors">
-          {label || course.name}
-        </span>
-        <LevelBadge level={course.level} deptColor={deptColor} />
-      </div>
-      {!compact && (
-        <p className="text-[10px] text-text-muted mt-0.5 font-mono">
-          {course.code}
-        </p>
-      )}
-    </Link>
+    <p className="leading-snug">
+      <Link href={`/courses/${courseId}`} className="hover:text-mountie-blue hover:underline underline-offset-4">
+        {label || course.name}
+      </Link>{" "}
+      <LevelNote course={course} />
+    </p>
   );
 }
 
-function TrackLegend({ track, deptColor }: { track: Track; deptColor?: string }) {
+function TrackNote({ track }: { track: Track }) {
   return (
-    <div className="mt-6 p-4 bg-warm-gray rounded-lg">
-      <p className="text-xs font-medium text-text-muted mb-2">Level Legend</p>
-      <div className="flex flex-wrap gap-2">
-        {(
-          ["academic", "honors", "ap", "high-honors", "resource"] as const
-        ).map((level) => (
-          <LevelBadge key={level} level={level} deptColor={deptColor} />
-        ))}
-      </div>
-      {track.edges.some((e) => e.label) && (
-        <p className="text-xs text-text-muted mt-2">
-          Arrows with numbers indicate minimum grade averages required for
-          progression.
-        </p>
-      )}
-      {track.rowGroups && (
-        <p className="text-xs text-text-muted mt-2">
-          Each row shows a pathway option. Course cells list possible courses at that grade level.
-          Consult with your counselor for specific recommendations.
-        </p>
-      )}
-    </div>
+    <p className="mt-6 max-w-2xl text-[15px] leading-relaxed text-text-muted">
+      {track.rowGroups && "Each row is one pathway, with the courses open in that grade. "}
+      {track.edges.some((e) => e.label) && "Numbers are the grade average needed to move on. "}
+      A course with no level beside it is Academic, or has the level in its name (H for Honors, HH for High Honors). Ask
+      your counselor which pathway fits.
+    </p>
   );
 }

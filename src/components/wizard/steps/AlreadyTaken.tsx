@@ -87,25 +87,25 @@ export function AlreadyTaken({
 
   return (
     <section aria-labelledby="already-taken">
-      <h2 id="already-taken" className="text-2xl font-[family-name:var(--font-heading)] text-text tracking-wide">
+      <h2 id="already-taken" className="text-4xl leading-none font-[family-name:var(--font-heading)]">
         What have you already taken?
       </h2>
-      <p className="text-sm text-text-muted mt-1 mb-5">
+      <p className="mt-3 mb-7 text-text-muted">
         Fill in what you know. The planner builds the rest of high school from here, and leaves these courses alone.
       </p>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {years.map((grade) => {
           const here = inYear(grade);
           const electives = here.filter((c) => !CORE.includes(c.department) && !isPe(c));
           return (
-            <fieldset key={grade} className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-sm">
+            <fieldset key={grade} className="min-w-0">
               <legend className="sr-only">Grade {grade}</legend>
-              <div className="flex items-baseline justify-between mb-3" aria-hidden="true">
-                <span className="text-lg font-[family-name:var(--font-heading)] tracking-wider uppercase text-text">
+              <div className="mb-4 flex items-baseline gap-2 border-b-2 border-text pb-1.5" aria-hidden="true">
+                <span className="text-3xl leading-none font-[family-name:var(--font-heading)]">
                   Grade {grade}
                 </span>
-                <span className="text-xs text-text-muted">{finished(grade) ? 'Finished' : 'This year'}</span>
+                <span className="text-[13px] text-text-muted">{finished(grade) ? 'Finished' : 'This year'}</span>
               </div>
 
               <div className="space-y-3">
@@ -121,7 +121,7 @@ export function AlreadyTaken({
                   />
                 ))}
 
-                <label className="flex items-center gap-2.5 py-1 text-sm text-text">
+                <label className="flex items-center gap-2.5 py-1 text-[15px] text-text">
                   <input
                     type="checkbox"
                     checked={gym[grade]}
@@ -134,10 +134,10 @@ export function AlreadyTaken({
                 {electives.length > 0 && (
                   <ul className="space-y-1.5" aria-label={`Grade ${grade} electives`}>
                     {electives.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-warm-gray px-3 py-1.5 text-sm">
+                      <li key={c.id} className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-[15px]">
                         <span className="min-w-0">{courseLabel(c)}</span>
                         {locked(grade, c.id) ? (
-                          <span className="text-[11px] text-text-muted">Change on Review</span>
+                          <span className="text-[13px] text-text-muted">Change on Review</span>
                         ) : (
                           <button
                             type="button"
@@ -157,15 +157,15 @@ export function AlreadyTaken({
                   <button
                     type="button"
                     onClick={() => setPicking(grade)}
-                    className="py-1.5 text-sm font-medium text-mountie-blue hover:underline"
+                    className="py-1.5 text-[15px] font-medium text-mountie-blue hover:underline"
                   >
-                    + Add an elective
+                    Add an elective
                   </button>
                   {child && custom !== grade && (
                     <button
                       type="button"
                       onClick={() => setCustom(grade)}
-                      className="py-1.5 text-sm text-text-muted hover:text-text hover:underline"
+                      className="py-1.5 text-[15px] text-text-muted hover:text-text hover:underline"
                     >
                       Not listed?
                     </button>
@@ -184,11 +184,11 @@ export function AlreadyTaken({
         <button
           type="button"
           onClick={finish}
-          className="px-5 py-2.5 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors"
+          className="px-5 py-2.5 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
         >
           Continue
         </button>
-        <button type="button" onClick={() => onDone(false)} className="py-2 text-sm text-text-muted hover:text-text hover:underline">
+        <button type="button" onClick={() => onDone(false)} className="py-2 text-[15px] text-text-muted hover:text-text hover:underline">
           Skip for now
         </button>
       </div>
@@ -239,24 +239,24 @@ function SubjectRow({
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium text-text-muted">{label}</span>
+        <span className="text-[13px] font-medium text-text-muted">{label}</span>
         {chosen.length > 0 && !another && (
           <button
             type="button"
             onClick={() => setAnother(true)}
             aria-label={`Add another grade ${grade} ${label} course`}
-            className="py-0.5 text-[11px] text-mountie-blue hover:underline"
+            className="py-0.5 text-[13px] text-mountie-blue hover:underline"
           >
-            + Another
+            Another
           </button>
         )}
       </div>
       <div className="mt-1 space-y-1.5">
         {slots.map((course, i) =>
           course && locked(grade, course.id) ? (
-            <p key={course.id} className="flex justify-between gap-2 rounded-lg bg-warm-gray px-3 py-2 text-sm">
+            <p key={course.id} className="flex justify-between gap-2 rounded-lg bg-warm-gray px-3 py-2 text-[15px]">
               {courseLabel(course)}
-              <span className="text-[11px] text-text-muted">Change on Review</span>
+              <span className="text-[13px] text-text-muted">Change on Review</span>
             </p>
           ) : (
             <select
@@ -269,7 +269,7 @@ function SubjectRow({
                 setOrder(next.filter(Boolean));
                 onSwap(course?.id ?? null, e.target.value);
               }}
-              className={`w-full rounded-lg border border-border bg-white px-3 py-2.5 text-base sm:text-sm ${course ? 'text-text' : 'text-text-muted'}`}
+              className={`w-full rounded-lg border border-border bg-white px-3 py-2.5 text-base sm:text-[15px] ${course ? 'text-text' : 'text-text-muted'}`}
             >
               <option value="">{course ? 'None' : 'Choose a course'}</option>
               {course && !offered.some((c) => c.id === course.id) && <option value={course.id}>{courseLabel(course)}</option>}

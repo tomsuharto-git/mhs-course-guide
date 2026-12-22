@@ -10,7 +10,7 @@ export function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-20 mb-12">
-      <h2 className="text-lg font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-4">
+      <h2 className="mb-4 text-3xl leading-none font-[family-name:var(--font-heading)]">
         {title}
       </h2>
       {children}

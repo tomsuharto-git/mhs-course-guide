@@ -30,7 +30,6 @@ interface WizardContentProps {
   goNext: () => void;
   goBack: () => void;
   goToStep: (step: number) => void;
-  completedSteps: Set<number>;
   /** True while the wizard is hidden under a shared-plan view. */
   suspended?: boolean;
   /** Resolves plan keys to courses; a child's plan adds its custom and retired courses. */
@@ -59,7 +58,6 @@ export function WizardContent({
   goNext,
   goBack,
   goToStep,
-  completedSteps,
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
@@ -159,7 +157,6 @@ export function WizardContent({
           clearAll={clearAll}
           shareUrl={shareUrl}
           goToStep={goToStep}
-          completedSteps={completedSteps}
           suspended={suspended}
           lookup={lookup}
           child={child}

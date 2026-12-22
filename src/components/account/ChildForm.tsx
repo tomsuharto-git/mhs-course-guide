@@ -204,13 +204,13 @@ export function ChildForm({
       onSubmit={submit}
       noValidate
       aria-describedby={error ? errorId : undefined}
-      className="bg-white border border-border rounded-xl p-5 sm:p-6"
+      className="bg-white border border-border rounded-lg p-5 sm:p-6"
     >
-      <h2 className="text-xl font-[family-name:var(--font-heading)] text-text uppercase tracking-wide mb-5">
+      <h2 className="text-xl font-[family-name:var(--font-heading)] text-text mb-5">
         {editing ? `Edit ${child!.display_name}` : title ?? (first ? "Add your first child" : "Add a child")}
       </h2>
 
-      <label htmlFor={nameId} className="block text-sm font-medium text-text">
+      <label htmlFor={nameId} className="block text-[15px] font-medium text-text">
         Name or nickname — only your family sees it
       </label>
       <input
@@ -225,7 +225,7 @@ export function ChildForm({
         className="mt-1.5 w-full max-w-sm px-3 py-2 rounded-lg border border-border bg-white text-[15px] focus:outline-2 focus:outline-mountie-blue"
       />
 
-      <p id={legendId} className="mt-6 text-sm font-medium text-text">
+      <p id={legendId} className="mt-6 text-[15px] font-medium text-text">
         What grade are they in?
       </p>
       <div role="radiogroup" aria-labelledby={legendId} className="mt-2 flex flex-wrap gap-2">
@@ -252,11 +252,11 @@ export function ChildForm({
               }`}
             >
               {opt === "pre" ? (
-                <span className="block text-sm font-medium leading-10">Not yet at MHS</span>
+                <span className="block text-[15px] font-medium leading-10">Not yet at MHS</span>
               ) : (
                 <>
                   <span className="block text-lg font-semibold leading-6">{opt}</span>
-                  <span className={`block text-xs ${checked ? "text-white/80" : "text-text-muted"}`}>
+                  <span className={`block text-[13px] ${checked ? "text-white/80" : "text-text-muted"}`}>
                     Class of {classOfForGrade(opt, today)}
                   </span>
                 </>
@@ -266,14 +266,14 @@ export function ChildForm({
         })}
       </div>
       {choice?.kind === "other" && (
-        <p className="mt-2 text-xs text-text-muted">
+        <p className="mt-2 text-[13px] text-text-muted">
           Currently Class of {choice.classOf}. Pick a grade to change it.
         </p>
       )}
 
       {choice?.kind === "pre" && (
         <div className="mt-3">
-          <label htmlFor={yearId} className="block text-sm font-medium text-text">
+          <label htmlFor={yearId} className="block text-[15px] font-medium text-text">
             Class of
           </label>
           <select
@@ -308,7 +308,7 @@ export function ChildForm({
               </span>
             )}
           </span>
-          <div className="text-sm">
+          <div className="text-[15px]">
             <input
               ref={fileRef}
               id={photoId}
@@ -344,7 +344,7 @@ export function ChildForm({
       )}
 
       {error && (
-        <p id={errorId} role="alert" className="mt-5 text-sm text-red-700">
+        <p id={errorId} role="alert" className="mt-5 text-[15px] text-red-700">
           {error}
         </p>
       )}
@@ -353,7 +353,7 @@ export function ChildForm({
         <button
           type="submit"
           disabled={saving || checkingPhoto}
-          className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
+          className="px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark disabled:opacity-60 transition-colors"
         >
           {saving ? "Saving…" : editing ? "Save changes" : "Add child"}
         </button>
@@ -361,7 +361,7 @@ export function ChildForm({
           type="button"
           onClick={onCancel}
           disabled={saving}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-text-muted hover:bg-warm-gray"
+          className="px-4 py-2 rounded-lg text-[15px] font-medium text-text-muted hover:bg-warm-gray"
         >
           Cancel
         </button>

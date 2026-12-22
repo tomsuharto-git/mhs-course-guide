@@ -54,7 +54,7 @@ const INITIAL: CustomCourseValues = { name: "", credits: "5", level: "academic",
 
 const inputClass =
   "w-full rounded-md border border-border bg-white px-2 py-1.5 text-[13px] text-text focus:outline-none focus:ring-2 focus:ring-mountie-blue/30 focus:border-mountie-blue";
-const labelClass = "block text-[11px] font-medium text-text mb-1";
+const labelClass = "block text-[13px] font-medium text-text mb-1";
 
 export function CustomCourseForm({
   onAdd,
@@ -110,7 +110,7 @@ export function CustomCourseForm({
           className={inputClass}
           autoFocus
         />
-        {errors.name && <p id={`${id}-name-err`} className="text-[11px] text-red-600 mt-1">{errors.name}</p>}
+        {errors.name && <p id={`${id}-name-err`} className="text-[13px] text-red-600 mt-1">{errors.name}</p>}
       </div>
       <div>
         <label htmlFor={`${id}-credits`} className={labelClass}>Credits</label>
@@ -127,7 +127,7 @@ export function CustomCourseForm({
           aria-describedby={errors.credits ? `${id}-credits-err` : undefined}
           className={inputClass}
         />
-        {errors.credits && <p id={`${id}-credits-err`} className="text-[11px] text-red-600 mt-1">{errors.credits}</p>}
+        {errors.credits && <p id={`${id}-credits-err`} className="text-[13px] text-red-600 mt-1">{errors.credits}</p>}
       </div>
       <div>
         <label htmlFor={`${id}-level`} className={labelClass}>Level</label>
@@ -151,18 +151,18 @@ export function CustomCourseForm({
           {TERM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
-      {errors.form && <p role="alert" className="text-[11px] text-red-600">{errors.form}</p>}
+      {errors.form && <p role="alert" className="text-[13px] text-red-600">{errors.form}</p>}
       <div className="flex gap-2 pt-0.5">
         <button
           type="submit"
-          className="flex-1 py-1.5 rounded-md bg-mountie-blue text-white text-[12px] font-medium hover:bg-mountie-dark transition-colors"
+          className="flex-1 py-1.5 rounded-md bg-mountie-blue text-white text-[13px] font-medium hover:bg-mountie-dark transition-colors"
         >
           Add course
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="flex-1 py-1.5 rounded-md border border-border text-[12px] text-text-muted hover:text-text transition-colors"
+          className="flex-1 py-1.5 rounded-md border border-border text-[13px] text-text-muted hover:text-text transition-colors"
         >
           Cancel
         </button>

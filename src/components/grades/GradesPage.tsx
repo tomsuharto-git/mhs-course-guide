@@ -23,7 +23,7 @@ import { DEFAULT_GRADING, YearGrades } from './YearGrades';
 export const EMPTY_STATE = "Grades start once your child is at MHS and has courses in this year's plan.";
 
 const BUTTON =
-  'mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-sm font-medium hover:bg-mountie-dark transition-colors';
+  'mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors';
 
 export function GradesPage() {
   const { ready, userId, children, active, refresh } = useActiveChild();
@@ -34,11 +34,11 @@ export function GradesPage() {
   }, [refresh]);
 
   if (!ready) return <Spinner />;
-  if (!userId) return <p className="py-10 text-sm text-text">Sign in to keep your child&apos;s grades.</p>;
+  if (!userId) return <p className="py-10 text-[15px] text-text">Sign in to keep your child&apos;s grades.</p>;
   if (!children) {
     return (
       <div role="alert" className="py-10">
-        <p className="text-sm text-red-700">Couldn&apos;t load your family. Check your connection.</p>
+        <p className="text-[15px] text-red-700">Couldn&apos;t load your family. Check your connection.</p>
         <button type="button" onClick={() => void refresh()} className={BUTTON}>
           Try again
         </button>
@@ -47,7 +47,7 @@ export function GradesPage() {
   }
   if (!active) {
     return (
-      <p className="py-10 text-sm text-text">
+      <p className="py-10 text-[15px] text-text">
         <Link href="/account" className="font-medium text-mountie-blue hover:underline">
           Add a child
         </Link>{' '}
@@ -145,10 +145,10 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   }, [g.data, years]);
 
   const banner = (
-    <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl border border-border bg-white shadow-sm">
+    <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border pb-3">
       <div className="flex items-center gap-2.5 min-w-0">
         <ChildAvatar child={child} />
-        <p className="text-sm text-text truncate">
+        <p className="text-[15px] text-text truncate">
           Grades for <span className="font-semibold">{child.display_name}</span>
         </p>
       </div>
@@ -165,7 +165,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         {banner}
         {failed ? (
           <div role="alert" className="py-10">
-            <p className="text-sm text-red-700">Couldn&apos;t load the grades. Still trying…</p>
+            <p className="text-[15px] text-red-700">Couldn&apos;t load the grades. Still trying…</p>
             {/* TODO(ui): no Retry when only the grades load failed (the plan loaded); it keeps trying on its own. */}
             {!cp.loaded && cp.loadFailed && (
               <button type="button" onClick={cp.retryLoad} className={BUTTON}>
@@ -186,8 +186,8 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
       <>
         {banner}
         <div className="py-6">
-          <p className="text-sm text-text">{EMPTY_STATE}</p>
-          <Link href="/planner" className="mt-2 inline-block text-sm font-medium text-mountie-blue hover:underline">
+          <p className="text-[15px] text-text">{EMPTY_STATE}</p>
+          <Link href="/planner" className="mt-2 inline-block text-[15px] font-medium text-mountie-blue hover:underline">
             Open the planner
           </Link>
         </div>

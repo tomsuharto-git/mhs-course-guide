@@ -17,8 +17,8 @@ export function CreditSummaryBar({ plan, lookup = CATALOG_LOOKUP }: CreditSummar
   const grades = [9, 10, 11, 12] as const;
 
   return (
-    <div className="mt-6 p-3 bg-warm-gray rounded-lg flex items-center gap-4 text-xs">
-      <div className="flex items-center gap-3 flex-1">
+    <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-[13px] lg:hidden">
+      <div className="flex flex-1 flex-wrap items-center gap-x-3">
         {grades.map((g) => {
           const cr = creditsForGrade(plan, g, lookup);
           return cr > 0 ? (
@@ -30,7 +30,7 @@ export function CreditSummaryBar({ plan, lookup = CATALOG_LOOKUP }: CreditSummar
         })}
       </div>
       <div className="text-text font-medium tabular-nums">
-        {total} / {totalCreditsRequired} total
+        {total} of {totalCreditsRequired} credits
       </div>
     </div>
   );

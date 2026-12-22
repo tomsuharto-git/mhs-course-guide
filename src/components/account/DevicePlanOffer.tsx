@@ -85,9 +85,9 @@ export function DevicePlanOffer({
     <div
       role="region"
       aria-label="Plan on this device"
-      className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-xl border border-mountie-blue/30 bg-mountie-blue/5"
+      className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-lg border border-mountie-blue/30 bg-mountie-blue/5"
     >
-      <p className="text-sm text-text">
+      <p className="text-[15px] text-text">
         Add the plan on this device as a child?
         {full && <span className="block text-text-muted">Your family already has 6 children.</span>}
       </p>
@@ -96,7 +96,7 @@ export function DevicePlanOffer({
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-mountie-blue text-white hover:bg-mountie-dark transition-colors"
+            className="px-3 py-1.5 rounded-lg text-[15px] font-medium bg-mountie-blue text-white hover:bg-mountie-dark transition-colors"
           >
             Add as a new child
           </button>
@@ -104,7 +104,7 @@ export function DevicePlanOffer({
         <button
           type="button"
           onClick={notNow}
-          className="px-3 py-1.5 rounded-lg text-sm border border-border bg-white text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
+          className="px-3 py-1.5 rounded-lg text-[15px] border border-border bg-white text-text hover:border-mountie-blue hover:text-mountie-blue transition-colors"
         >
           Not now
         </button>
