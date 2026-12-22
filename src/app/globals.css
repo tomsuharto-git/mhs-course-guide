@@ -193,6 +193,16 @@ body {
   }
 }
 
+/* All years of grades on one landscape page: two years across. */
+@media print {
+  .grades-years {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem 3rem;
+    align-items: start;
+  }
+}
+
 /* Printing a plan: landscape, four years on the first page, no page furniture (elements opt out with print:hidden) */
 @media print {
   @page {

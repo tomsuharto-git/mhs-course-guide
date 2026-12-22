@@ -86,7 +86,7 @@ Both privacy texts and the terms say there is no connection to Genesis. Still tr
 ## Not in this version
 
 - **Report card import:** letters only and about eight entries, so typing is enough until parents ask.
-- The nicer grades view: its own mockup, after this.
+- The nicer grades view: approved from a mockup on 2026-12-22 (Tom: no arrows for changes) and built.
 - Chrome extension, interim reports, state test reports.
 
 ## Approaches considered

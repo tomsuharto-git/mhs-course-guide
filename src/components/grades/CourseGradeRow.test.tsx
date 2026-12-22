@@ -21,6 +21,7 @@ function setup(over: {
   const setGrading = vi.fn();
   const course: GradeRowCourse = {
     id: 'e1', name: 'Spanish II', credits: 5, level: 'academic', levelOverride: null, term: 's2',
+    department: 'world-languages',
     ...over.course,
   };
   render(

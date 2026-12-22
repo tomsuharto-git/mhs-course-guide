@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { LEVEL_LABELS } from "@/components/shared/Level";
-import type { CourseLevel } from '@/data/types';
+import type { CourseLevel, Department } from '@/data/types';
 import type { Term } from '@/lib/accounts/enrollments';
 import type { GradingFields } from '@/lib/accounts/grades';
 import {
@@ -27,6 +27,7 @@ export interface GradeRowCourse {
   level: CourseLevel;
   levelOverride: CourseLevel | null;
   term: Term;
+  department: Department;
 }
 
 const TERM_LABEL: Record<Term, string> = {

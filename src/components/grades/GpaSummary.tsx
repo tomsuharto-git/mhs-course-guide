@@ -1,57 +1,38 @@
 import { formatGpa, GPA_HOW, GPA_NOTE, type GpaBreakdown } from '@/lib/grades/grade-math';
 
-// The GPA card. Pure props, no account code.
+// The GPA figures at the top of the Grades page, and the small print under it. Pure props.
 
-const ORDINAL: Record<number, string> = { 9: '9th', 10: '10th', 11: '11th', 12: '12th' };
-
-export function GpaSummary({
-  projected,
-  finished,
-  years,
-}: {
-  projected: GpaBreakdown;
-  finished: GpaBreakdown;
-  /** The years on the page, oldest first; `done` when the year is Completed. */
-  years: { grade: 9 | 10 | 11 | 12; done: boolean }[];
-}) {
+export function GpaFigures({ gpa, thisYear }: { gpa: GpaBreakdown; /** Null once every year is finished. */ thisYear: 9 | 10 | 11 | 12 | null }) {
+  const now = thisYear && gpa.byGrade[thisYear];
+  // In 9th grade the two are the same number.
+  const figures = [
+    ...(now ? [{ label: 'GPA this year so far', value: now }] : []),
+    ...(gpa.cumulative && !(now && thisYear === 9) ? [{ label: 'GPA, all of high school', value: gpa.cumulative }] : []),
+  ];
+  if (figures.length === 0) return null;
   return (
-    <section
-      aria-label="GPA"
-      className="mb-9 border-b border-border pb-5"
-    >
-      <div className="flex flex-wrap gap-x-10 gap-y-3">
-        <div>
-          <p className="text-[13px] font-medium text-text-muted">Projected GPA</p>
-          <p className="text-3xl font-[family-name:var(--font-heading)] text-text">
-            {formatGpa(projected.cumulative)}
-          </p>
+    <section aria-label="GPA" className="flex gap-x-9">
+      {figures.map(({ label, value }) => (
+        <div key={label}>
+          <p className="text-5xl leading-none font-[family-name:var(--font-heading)]">{formatGpa(value)}</p>
+          <p className="mt-1 text-[14px] text-text-muted">{label}</p>
         </div>
-        <div>
-          <p className="text-[13px] font-medium text-text-muted">GPA of finished courses</p>
-          <p className="text-3xl font-[family-name:var(--font-heading)] text-text">
-            {formatGpa(finished.cumulative)}
-          </p>
-        </div>
-      </div>
-      {years.length > 0 && (
-        <p className="mt-2 text-[15px] text-text">
-          {/* TODO(ui): the spec shows both GPAs per year; this shows the projected one only. */}
-          {years.map(({ grade, done }, i) => (
-            <span key={grade}>
-              {i > 0 && ' · '}
-              {ORDINAL[grade]} {formatGpa(projected.byGrade[grade])}
-              {!done && <span className="text-text-muted"> (projected)</span>}
-            </span>
-          ))}
-        </p>
-      )}
-      <p className="mt-2 text-[13px] text-text-muted">{GPA_NOTE}</p>
-      <details className="mt-1 text-[13px] text-text-muted">
-        <summary className="cursor-pointer font-medium text-mountie-blue hover:underline w-fit">
+      ))}
+    </section>
+  );
+}
+
+export function GpaSmallPrint() {
+  return (
+    <div className="mt-10 border-t border-border pt-4 text-[13px] text-text-muted print:mt-5 print:pt-2">
+      <p>{GPA_NOTE}</p>
+      <p>Made with the unofficial, parent-built MHS Course Guide. This is not a transcript.</p>
+      <details className="mt-1 print:hidden">
+        <summary className="w-fit cursor-pointer py-1.5 font-medium text-mountie-blue hover:underline">
           How it&apos;s worked out
         </summary>
         <p className="mt-1 max-w-prose">{GPA_HOW}</p>
       </details>
-    </section>
+    </div>
   );
 }

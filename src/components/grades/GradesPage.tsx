@@ -1,7 +1,8 @@
 "use client";
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEPARTMENT_META, type Department } from '@/data/types';
 import { useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
 import { listMembers, type Member } from '@/lib/accounts/family';
@@ -11,10 +12,10 @@ import { finalGrade, gpaSummary, type GpaCourse } from '@/lib/grades/grade-math'
 import { useChildGrades } from '@/lib/grades/use-child-grades';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
 import { yearState } from '@/lib/journey/year-state';
-import { ChildAvatar } from '@/components/account/ChildSwitcher';
 import { SyncStatus } from '@/components/wizard/SyncStatus';
 import type { GradeRowCourse } from './CourseGradeRow';
-import { GpaSummary } from './GpaSummary';
+import { GpaFigures, GpaSmallPrint } from './GpaSummary';
+import { GradesView, latestPeriod, type GradesYear } from './GradesView';
 import { DEFAULT_GRADING, YearGrades } from './YearGrades';
 
 // The Grades page for the active child. Imports the Supabase client (through the hooks), so
@@ -25,9 +26,22 @@ export const EMPTY_STATE = "Grades start once your child is at MHS and has cours
 const BUTTON =
   'mt-3 px-4 py-2 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors';
 
-export function GradesPage() {
-  const { ready, userId, children, active, refresh } = useActiveChild();
+const HEADING = 'text-4xl leading-none sm:text-5xl font-[family-name:var(--font-heading)]';
 
+/** Possessive for a heading: "Sam’s", "James’s". */
+const whose = (name: string) => `${name}’s`;
+
+export function GradesPage() {
+  const state = useActiveChild();
+  return (
+    <>
+      {!(state.ready && state.userId && state.active) && <h1 className={HEADING}>Grades</h1>}
+      <GradesBody {...state} />
+    </>
+  );
+}
+
+function GradesBody({ ready, userId, children, active, refresh }: ReturnType<typeof useActiveChild>) {
   // Children may have changed on the family page since the header loaded them.
   useEffect(() => {
     void refresh();
@@ -58,7 +72,9 @@ export function GradesPage() {
   return <ChildGradesView key={active.id} child={active} me={userId} />;
 }
 
-type ShownYear = { grade: 9 | 10 | 11 | 12; state: 'completed' | 'in-progress'; courses: GradeRowCourse[] };
+// English, math, science…, with other courses last: the same order every year.
+const DEPARTMENTS = Object.keys(DEPARTMENT_META).filter((d) => d !== 'custom') as Department[];
+const place = (d: Department) => (DEPARTMENTS.includes(d) ? DEPARTMENTS.indexOf(d) : DEPARTMENTS.length);
 
 function ChildGradesView({ child, me }: { child: Child; me: string }) {
   const classOf = child.class_of;
@@ -95,8 +111,8 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   }, [reloadGrades]);
 
   // In progress first, then Completed, newest first: simply highest grade first.
-  const years: ShownYear[] = useMemo(() => {
-    const out: ShownYear[] = [];
+  const years: GradesYear[] = useMemo(() => {
+    const out: GradesYear[] = [];
     for (const grade of [12, 11, 10, 9] as const) {
       const state = yearState(grade, classOf, today);
       if (state === 'planning') continue;
@@ -111,8 +127,10 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
           level: m.level,
           levelOverride: m.levelOverride,
           term: m.term,
+          department: m.department as Department,
         });
       }
+      courses.sort((a, b) => place(a.department) - place(b.department));
       out.push({ grade, state, courses });
     }
     return out;
@@ -144,17 +162,56 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     return gpaSummary(courses);
   }, [g.data, years]);
 
+  // With nothing entered there is nothing to read: open on the boxes.
+  const [editing, setEditing] = useState<boolean | null>(null);
+  const shown = years.filter((y) => y.courses.length > 0);
+  const anyGrades =
+    g.data !== null &&
+    shown.some((y) =>
+      y.courses.some(
+        (c) => Object.keys(g.data!.grades.get(c.id) ?? {}).length > 0 || (g.data!.grading.get(c.id)?.finalOverride ?? null) !== null,
+      ),
+    );
+  // Decided once, when the grades arrive: typing the first grade doesn't close the boxes.
+  if (editing === null && cp.loaded && g.data && shown.length > 0) setEditing(!anyGrades);
+  const boxes = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const show = (boxesOpen: boolean) => {
+    setEditing(boxesOpen);
+    window.scrollTo({ top: 0 });
+    heading.current?.focus({ preventScroll: true });
+  };
+  const done = () => {
+    // A value we couldn't save would vanish with its box.
+    const bad = boxes.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (bad) {
+      bad.focus();
+      return;
+    }
+    show(false);
+  };
+
+  const current = shown.find((y) => y.state === 'in-progress') ?? null;
+  const period = current && g.data ? latestPeriod(current.courses, g.data) : null;
   const banner = (
-    <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border pb-3">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <ChildAvatar child={child} />
-        <p className="text-[15px] text-text truncate">
-          Grades for <span className="font-semibold">{child.display_name}</span>
-        </p>
+    <div className="mb-9 flex flex-wrap items-end justify-between gap-x-8 gap-y-6 print:mb-5">
+      <div className="min-w-0">
+        <h1 ref={heading} tabIndex={-1} className={`${HEADING} outline-none!`}>
+          {whose(child.display_name)} grades
+        </h1>
+        {current && (
+          <p className="mt-2 text-text-muted">
+            Grade {current.grade}
+            {period && `, after marking period ${period}`}
+          </p>
+        )}
+        {(editing || g.status !== 'saved' || g.hasUnsaved) && (
+          <div className="mt-2 print:hidden">
+            <SyncStatus status={g.status} error={g.error} hasUnsaved={g.hasUnsaved} onReload={reload} />
+          </div>
+        )}
       </div>
-      <div className="ml-auto">
-        <SyncStatus status={g.status} error={g.error} hasUnsaved={g.hasUnsaved} onReload={reload} />
-      </div>
+      {summary && <GpaFigures gpa={summary.projected} thisYear={current?.grade ?? null} />}
     </div>
   );
 
@@ -180,7 +237,6 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     );
   }
 
-  const shown = years.filter((y) => y.courses.length > 0);
   if (shown.length === 0) {
     return (
       <>
@@ -198,28 +254,37 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   return (
     <>
       {banner}
-      {summary && (
-        <GpaSummary
-          projected={summary.projected}
-          finished={summary.finished}
-          years={[...years].reverse().map((y) => ({ grade: y.grade, done: y.state === 'completed' }))}
+      {!editing && summary ? (
+        <GradesView
+          years={shown}
+          data={g.data}
+          gpa={summary.projected}
+          onEdit={() => show(true)}
         />
+      ) : (
+        <div ref={boxes}>
+          <p className="mb-6 text-text-muted">Type each grade as a number or a letter, as it is on the report card.</p>
+          {years.map((y) => (
+            <YearGrades
+              key={y.grade}
+              grade={y.grade}
+              state={y.state}
+              courses={y.courses}
+              data={g.data!}
+              me={me}
+              role={membership?.role}
+              members={members}
+              disabled={reloading}
+              setGrade={g.setGrade}
+              setGrading={g.setGrading}
+            />
+          ))}
+          <button type="button" onClick={done} className={BUTTON}>
+            Done
+          </button>
+        </div>
       )}
-      {years.map((y) => (
-        <YearGrades
-          key={y.grade}
-          grade={y.grade}
-          state={y.state}
-          courses={y.courses}
-          data={g.data!}
-          me={me}
-          role={membership?.role}
-          members={members}
-          disabled={reloading}
-          setGrade={g.setGrade}
-          setGrading={g.setGrading}
-        />
-      ))}
+      <GpaSmallPrint />
     </>
   );
 }

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react';
 import type { Child } from '@/lib/accounts/children';
 import type { ChildGrades } from '@/lib/accounts/grades';
-import { GPA_HOW, GPA_NOTE } from '@/lib/grades/grade-math';
+import { GPA_HOW, GPA_NOTE, type GradeMap } from '@/lib/grades/grade-math';
 
 const { membersFail, activeChild, childPlan, childGrades, membership, members } = vi.hoisted(() => ({
   membersFail: { current: false },
@@ -87,54 +87,117 @@ beforeEach(() => {
   gradesWith();
 });
 
+const openBoxes = () => {
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+  fireEvent.click(screen.getByRole('button', { name: 'Edit grades' }));
+};
+
 describe('GradesPage', () => {
   it('a 10th grader (class of 2029) sees 10th then 9th grade, not 11th or 12th', () => {
     signedIn(child(2029));
     render(<GradesPage />);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['10th Grade · This year', '9th Grade · Finished']);
+    expect(headings).toEqual(['Grade 10', 'Grade 9']);
     expect(screen.getByText('English II H')).toBeTruthy();
     expect(screen.getByText('English I')).toBeTruthy();
     expect(screen.queryByText('English III')).toBeNull();
     expect(screen.queryByText('English IV')).toBeNull();
   });
 
-  it('the GPA card carries the note', () => {
+  it('carries the estimate note, says how it is worked out, and that it is not a transcript', () => {
     signedIn(child(2029));
     render(<GradesPage />);
     expect(screen.getByText(GPA_NOTE)).toBeTruthy();
+    expect(screen.getByText(GPA_HOW)).toBeTruthy();
+    expect(screen.getByText(/unofficial.*not a transcript/)).toBeTruthy();
   });
 
-  it("the GPA card says how it's worked out", () => {
+  it('no grades: no GPA, and the page opens on the boxes', () => {
     signedIn(child(2029));
     render(<GradesPage />);
-    const card = screen.getByRole('region', { name: 'GPA' });
-    expect(within(card).getByText("How it's worked out")).toBeTruthy();
-    expect(within(card).getByText(GPA_HOW)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'GPA' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'MP1 grade for English I' })).toBeTruthy();
   });
 
-  it('no grades: both GPAs say "No grades yet"', () => {
-    signedIn(child(2029));
-    render(<GradesPage />);
-    const card = screen.getByRole('region', { name: 'GPA' });
-    expect(within(card).getByText('Projected GPA').nextElementSibling?.textContent).toBe('No grades yet');
-    expect(within(card).getByText('GPA of finished courses').nextElementSibling?.textContent).toBe('No grades yet');
-  });
-
-  it('grades give a projected GPA, and a Completed year counts as finished', () => {
-    signedIn(child(2029));
+  const some = () =>
     gradesWith({
-      grades: new Map([
+      grades: new Map<string, GradeMap>([
         ['e-a', { MP1: 95, MP2: 95, MP3: 95, MP4: 95 }],
         ['e-b', { MP1: 85, MP2: 85, MP3: 85, MP4: 85 }],
-        ['e-c', { MP1: 95 }],
+        ['e-c', { MP1: 97.1, MP2: 87.5 }],
+      ]),
+      grading: new Map([['e-c', { countsInGpa: true, finalOverride: null, finished: false, quarterPeriod: null }]]),
+    });
+  const cells = (name: string | RegExp) =>
+    [...screen.getByRole('rowheader', { name }).closest('tr')!.querySelectorAll('td')].map((td) =>
+      td.textContent!.replace('–No grade yet', '–'),
+    );
+
+  it('with grades: a table per year to read, and both GPAs', () => {
+    signedIn(child(2029));
+    some();
+    render(<GradesPage />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Sam’s grades');
+    expect(screen.getByText('Grade 10, after marking period 2')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(cells('English II H')).toEqual(['97', '88', '–', '–', '93 A']);
+    expect(cells('Algebra I')).toEqual(['5', '85 B']);
+    // 9th: A (4.00) and B (3.00) academic, 3.50; 10th: honors A, 4.50; all: (3.5*10 + 4.5*5)/15
+    const gpa = screen.getByRole('region', { name: 'GPA' });
+    expect(within(gpa).getByText('GPA this year so far').previousElementSibling?.textContent).toBe('4.50');
+    expect(within(gpa).getByText('GPA, all of high school').previousElementSibling?.textContent).toBe('3.83');
+    expect(screen.getByText('3.50')).toBeTruthy();
+  });
+
+  it('letters, a one-semester course, a quarter course and a course out of the GPA read right', () => {
+    signedIn(child(2029));
+    planWith(
+      { 10: ['h', 's', 'l'] },
+      {
+        '10:h': entry('e-h', 'Health', { term: 'quarter', department: 'health-pe' }),
+        '10:s': entry('e-s', 'Photography', { term: 's1', department: 'visual-performing-arts' }),
+        '10:l': entry('e-l', 'Spanish II H', { department: 'world-languages' }),
+      },
+    );
+    gradesWith({
+      grades: new Map<string, GradeMap>([['e-h', { MP2: 'A' }], ['e-l', { MP1: 'A', MP2: 'B', MP3: 80 }]]),
+      grading: new Map([
+        ['e-h', { countsInGpa: false, finalOverride: null, finished: false, quarterPeriod: 'MP2' }],
+        ['e-l', { countsInGpa: true, finalOverride: 88.5, finished: false, quarterPeriod: null }],
       ]),
     });
     render(<GradesPage />);
-    const card = screen.getByRole('region', { name: 'GPA' });
-    // 9th: A (4.00) and B (3.00) academic → 3.50; 10th: honors A, 4.50 → projected (3.5*10 + 4.5*5)/15
-    expect(within(card).getByText('Projected GPA').nextElementSibling?.textContent).toBe('3.83');
-    expect(within(card).getByText('GPA of finished courses').nextElementSibling?.textContent).toBe('3.50');
+    // Same subject order as the planner, whatever order they were added in.
+    expect(screen.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Spanish II H', 'Photography', 'HealthNot in GPA']);
+    expect(cells('Spanish II H')).toEqual(['A', 'B', '80', '–', '88.5 B']);
+    expect(cells('Photography')).toEqual(['–', '–', '', '', '–']);
+    expect(cells(/^Health/)).toEqual(['', 'A', '', '', 'A']);
+  });
+
+  it('Edit grades opens the boxes and Done closes them, unless a value could not be saved', () => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    signedIn(child(2029));
+    some();
+    render(<GradesPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit grades' }));
+    const box = screen.getByRole('textbox', { name: 'MP3 grade for English II H' });
+    fireEvent.change(box, { target: { value: 'A-' } });
+    fireEvent.blur(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: 'A' } });
+    fireEvent.blur(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(childGrades.current.setGrade).toHaveBeenCalledWith('e-c', 'MP3', 'A');
+  });
+
+  it('a 9th grader sees one GPA, and prints one year', () => {
+    signedIn(child(2030));
+    gradesWith({ grades: new Map([['e-a', { MP1: 95 }]]) });
+    render(<GradesPage />);
+    expect(within(screen.getByRole('region', { name: 'GPA' })).getAllByText(/^GPA/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Print' })).toBeTruthy();
   });
 
   it('a child not yet at MHS sees the empty state with a planner link', () => {
@@ -172,6 +235,7 @@ describe('GradesPage', () => {
       updatedBy: new Map([['e-a:MP1', 'u2']]),
     });
     render(<GradesPage />);
+    openBoxes();
     await waitFor(() => expect(screen.getByText('Last changed just now by Jane')).toBeTruthy());
   });
 
@@ -183,6 +247,7 @@ describe('GradesPage', () => {
       updatedBy: new Map([['e-a:MP1', 'u2']]),
     });
     render(<GradesPage />);
+    openBoxes();
     expect(screen.getByText('Last changed just now')).toBeTruthy();
   });
 
@@ -193,6 +258,7 @@ describe('GradesPage', () => {
       updatedAt: new Map([['e-a:MP1', '2026-12-20T11:59:30-05:00']]),
     });
     render(<GradesPage />);
+    openBoxes();
     expect(screen.getByText('Last changed just now by you')).toBeTruthy();
   });
 
@@ -206,6 +272,7 @@ describe('GradesPage', () => {
       updatedBy: new Map([['e-a:MP1', 'u2']]),
     });
     render(<GradesPage />);
+    openBoxes();
     expect(screen.getByText('Last changed just now by a parent')).toBeTruthy();
   });
 });

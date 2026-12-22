@@ -2,13 +2,11 @@
 
 import { changedByLabel, type Member, type Role } from '@/lib/accounts/family';
 import type { ChildGrades, GradingFields } from '@/lib/accounts/grades';
-import { PERIODS, type Period } from '@/lib/grades/grade-math';
+import { PERIODS, type GradeValue, type Period } from '@/lib/grades/grade-math';
 import { YEAR_STATE_LABELS, type YearState } from '@/lib/journey/year-state';
 import { CourseGradeRow, GRADE_GRID, type GradeRowCourse } from './CourseGradeRow';
 
 // One school year's courses on the Grades page. Pure props, no account code.
-
-const ORDINAL: Record<number, string> = { 9: '9th', 10: '10th', 11: '11th', 12: '12th' };
 
 export const DEFAULT_GRADING: GradingFields = {
   countsInGpa: true,
@@ -49,14 +47,15 @@ export function YearGrades({
   role?: Role;
   members: Member[];
   disabled: boolean;
-  setGrade(enrollmentId: string, period: Period, percent: number | null): void;
+  setGrade(enrollmentId: string, period: Period, value: GradeValue | null): void;
   setGrading(enrollmentId: string, patch: Partial<GradingFields>): void;
 }) {
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-2xl font-[family-name:var(--font-heading)] text-text">
-        {ORDINAL[grade]} Grade · <span className="text-text-muted">{YEAR_STATE_LABELS[state]}</span>
-      </h2>
+      <div className="mb-2 flex items-baseline gap-2.5">
+        <h2 className="text-3xl leading-none font-[family-name:var(--font-heading)]">Grade {grade}</h2>
+        <span className="text-[14px] text-text-muted">{YEAR_STATE_LABELS[state]}</span>
+      </div>
       <div className="border-t-2 border-text">
         <div
           aria-hidden
