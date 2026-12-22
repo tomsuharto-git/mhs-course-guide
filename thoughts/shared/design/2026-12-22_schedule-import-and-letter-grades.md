@@ -24,7 +24,8 @@ Parents shouldn't have to pick ten courses one by one when Genesis already has t
     Geometry H                   Geometry Honors
     Chemistry                    [Academic v]  comes in two versions
     Physical Education 10, Health   Health and gym
-    Poetry Workshop              Not in our catalog. Left out.
+    Freshman Writing             Freshman Writing
+    Poetry Workshop              Not in our list. Left out.
     [Add 7 courses]   Cancel
 
 **How it reads the file**
@@ -54,6 +55,25 @@ Parents shouldn't have to pick ten courses one by one when Genesis already has t
 - Needs a database change: `grades` gets a `letter` column, and each row holds either a percent or a letter. The final typed from Genesis gets the same. Pushing it to the live database needs Tom's go-ahead.
 - Backups, restore and "Download my data" must carry letters.
 
+## 3. Grade History import (after 1 and 2)
+
+For 10th to 12th graders: finished years' courses, and final grades when signed in. It uses the same review list.
+
+**Source:** Genesis › Grading › Grade History. It is a web page, so the parent prints it to a PDF. Tried on an iPhone 2026-12-22: six pages, real text. Read by position, each course block gives grade level, school year, school, course, final grade, and credits attempted and earned. The Genesis menu prints over the first two pages but sits at its own positions, so it can be ignored.
+
+**Instructions shown to parents (iPhone; check every tap on a real phone before shipping):**
+
+1. In Genesis, open Grading, then Grade History.
+2. Tap Share, then Print.
+3. In the print preview, tap Share again, then Save to Files.
+4. Come back here and choose that file.
+
+On a computer: File, Print, Save as PDF. Only shown to 10th to 12th graders.
+
+**Rules:** skip middle school rows. A course block can split across two pages, and "Totals" rows aren't courses. A row we can't read whole is listed as unread, never guessed.
+
+**Still needed:** a printout with high school rows. The only sample has middle school years, where every credit is 0.
+
 ## Corrections this turned up
 
 - The A 90, B 80, C 70, D 60 scale is on the MHS report card. Drop "our assumption" from the GPA note.
@@ -65,7 +85,6 @@ Both privacy texts and the terms say there is no connection to Genesis. Still tr
 
 ## Not in this version
 
-- **Grade History:** a web page, not a PDF, so it would be copy and paste. Next, for 10th to 12th graders.
 - **Report card import:** letters only and about eight entries, so typing is enough until parents ask.
 - The nicer grades view: its own mockup, after this.
 - Chrome extension, interim reports, state test reports.
