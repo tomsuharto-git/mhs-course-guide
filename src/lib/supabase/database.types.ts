@@ -306,6 +306,25 @@ export type Database = {
           },
         ];
       };
+      terms_acceptances: {
+        Row: {
+          accepted_at: string;
+          terms_version: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string;
+          terms_version: number;
+          user_id: string;
+        };
+        Update: {
+          accepted_at?: string;
+          terms_version?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       user_activity: {
         Row: {
           last_active_at: string;
@@ -328,6 +347,7 @@ export type Database = {
     };
     Functions: {
       accept_invite: { Args: { p_token: string }; Returns: Json };
+      accept_terms: { Args: { p_version: number }; Returns: undefined };
       create_invite: { Args: { p_child_id?: string; p_role: string }; Returns: Json };
       delete_account: { Args: { p_child_ids: string[] }; Returns: undefined };
       delete_account_preview: { Args: Record<PropertyKey, never>; Returns: Json };

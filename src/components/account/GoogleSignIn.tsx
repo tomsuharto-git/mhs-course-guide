@@ -44,6 +44,10 @@ export function GoogleSignIn() {
         to your profile. See the{" "}
         <Link href="/privacy" className="underline">
           privacy policy
+        </Link>{" "}
+        and{" "}
+        <Link href="/terms" className="underline">
+          terms
         </Link>
         .
       </p>

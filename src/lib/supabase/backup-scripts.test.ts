@@ -246,6 +246,7 @@ describe('backup and restore scripts', () => {
     const invites = Number(manifest.match(/^rows\.family_invites: (\d+)$/m)?.[1]);
     expect(invites).toBeGreaterThanOrEqual(1);
     expect(Number(manifest.match(/^rows\.user_activity: (\d+)$/m)?.[1])).toBeGreaterThanOrEqual(0);
+    expect(Number(manifest.match(/^rows\.terms_acceptances: (\d+)$/m)?.[1])).toBeGreaterThanOrEqual(0);
     const data = readFileSync(path.join(dir, 'data.sql'), 'utf8');
     expect(data).toContain(id);
     expect(data).toMatch(/^COPY public\.grades /m);

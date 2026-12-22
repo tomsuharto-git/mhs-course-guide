@@ -4,6 +4,7 @@ import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ChatWidget } from "@/components/chat/ChatWidget";
+import { TermsGateLoader } from "@/components/account/TermsGateLoader";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 
 // Kept in the repo (SIL Open Font License), not fetched from Google at build time: Vercel
@@ -45,6 +46,7 @@ export default function RootLayout({
         <Footer />
         {/* On in Production only. If the prepaid Anthropic credit runs out, unset NEXT_PUBLIC_CHAT_ENABLED and redeploy. */}
         {process.env.NEXT_PUBLIC_CHAT_ENABLED === "true" && <ChatWidget />}
+        <TermsGateLoader />
         <SiteAnalytics />
       </body>
     </html>

@@ -102,6 +102,10 @@ export function PrivacyWithAccounts() {
               used the site, and the IP address and browser of each active
               session.
             </li>
+            <li>
+              <strong>Your agreement:</strong> which version of the terms and
+              this policy you agreed to, and when.
+            </li>
           </ul>
         </div>
       </Section>

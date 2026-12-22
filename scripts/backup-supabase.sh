@@ -121,6 +121,7 @@ enrollments="$(q public.enrollments)"
 grades="$(q public.grades)"
 invites="$(q public.family_invites)"
 activity="$(q public.user_activity)"
+terms="$(q public.terms_acceptances)"
 schema_bytes="$(stat -f %z "$WORK/schema.sql")"
 data_bytes="$(stat -f %z "$WORK/data.sql")"
 cat > "$WORK/manifest.txt" <<EOF
@@ -133,6 +134,7 @@ rows.enrollments: $enrollments
 rows.grades: $grades
 rows.family_invites: $invites
 rows.user_activity: $activity
+rows.terms_acceptances: $terms
 rows.auth.users: $users
 photos.count: $photo_count
 photos.referenced: $expected_photos
