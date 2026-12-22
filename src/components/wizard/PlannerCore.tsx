@@ -12,6 +12,7 @@ import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { AddFromCatalog, readAddParam } from './AddFromCatalog';
 import { AlreadyTaken } from './steps/AlreadyTaken';
 import { GradeQuestion } from './steps/GradeQuestion';
+import { ScheduleOffer } from './steps/ScheduleImport';
 import type { TakenControls } from './taken-context';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
@@ -92,12 +93,17 @@ export function PlannerCore({
 }) {
   const { plan, addCourse, removeCourse, clearAll, batchUpdate, shareUrl, lookup, child, deviceGrade } = source;
   const yearState = child?.yearState ?? source.yearState;
+  // A 9th grader has nothing behind them, so isn't asked what they took. They can still fill in
+  // this year ('open'); once they have, it's settled for the rest of the visit ('used').
+  const [ninth, setNinth] = useState<'no' | 'open' | 'used'>('no');
+  const inNinth = yearState?.(9) === 'in-progress';
   // Finished years, then this year, for a 10th to 12th grader. Empty for everyone else, and
   // then the planner works as if the grade weren't known.
   const takenYears = useMemo(() => {
     const now = [10, 11, 12].find((g) => yearState?.(g) === 'in-progress');
-    return now ? [9, 10, 11, 12].filter((g) => g <= now) : [];
-  }, [yearState]);
+    if (now) return [9, 10, 11, 12].filter((g) => g <= now);
+    return inNinth && ninth !== 'no' ? [9] : [];
+  }, [yearState, inNinth, ninth]);
   // This year's courses a pathway filled in during this visit ("10:alg-2-h"): still a
   // suggestion, so another pathway may replace them. Everything else this year is settled.
   const [suggested, setSuggested] = useState<ReadonlySet<string>>(new Set());
@@ -135,6 +141,7 @@ export function PlannerCore({
   const [adding, setAdding] = useState<string | null>(null);
   // A question shown before the steps (or over them, from Review).
   const [intro, setIntro] = useState<'grade' | 'taken' | null>(null);
+  const [scheduleFile, setScheduleFile] = useState<File | null>(null);
   if (loaded && !restored) {
     setRestored(true);
     const add = readAddParam();
@@ -310,12 +317,20 @@ export function PlannerCore({
   const devicePlan = device.plan;
   const deviceHasSavedPlan = useCallback(() => hasSavedPlan() || !isPlanEmpty(devicePlan), [devicePlan]);
 
+  const editTaken = useCallback((file: File | null = null) => {
+    setNinth((prev) => (prev === 'no' ? 'open' : prev));
+    setScheduleFile(file);
+    setIntro('taken');
+    window.scrollTo({ top: 0 });
+  }, []);
+
   const handleStartOver = useCallback(() => {
     clearAll();
     setWizard(INITIAL_WIZARD_STATE);
     setSuggested(new Set());
-    if (takenYears.length > 0) setIntro('taken');
-  }, [clearAll, takenYears]);
+    setNinth('no');
+    if (takenYears.length > 1) editTaken();
+  }, [clearAll, takenYears, editTaken]);
 
   // Determine which steps have been "completed"
   const completedSteps = new Set<number>();
@@ -333,9 +348,13 @@ export function PlannerCore({
   const emptyYears = takenYears.filter((g) => yearState?.(g) === 'completed' && (plan[g] ?? []).length === 0);
 
   // Changed on "Already taken": no longer a pathway's suggestion.
-  const settle = (grade: number, key: string) =>
+  const settle = (grade: number, key: string) => {
+    setNinth('used');
     setSuggested((prev) => new Set([...prev].filter((k) => k !== `${grade}:${key}`)));
+  };
   const closeIntro = (saved: boolean) => {
+    // Opened and skipped with nothing changed: 9th grade works as it always did.
+    setNinth((prev) => (prev === 'open' ? (saved ? 'used' : 'no') : prev));
     if (saved) setSuggested(new Set());
     // The answers may have changed what the plan matches; stay on the same step.
     setWizard((prev) => ({ ...restoreWizard(plan), currentStep: prev.currentStep }));
@@ -344,6 +363,8 @@ export function PlannerCore({
   };
   const answerGrade = (grade: Grade | null) => {
     deviceGrade?.setGrade(grade);
+    setScheduleFile(null);
+    setNinth('no');
     setIntro(grade !== null && grade >= 10 ? 'taken' : null);
     window.scrollTo({ top: 0 });
   };
@@ -354,10 +375,7 @@ export function PlannerCore({
           finished: (grade) => !open(grade),
           locked,
           setYearCourse,
-          edit: () => {
-            setIntro('taken');
-            window.scrollTo({ top: 0 });
-          },
+          edit: () => editTaken(),
         }
       : undefined;
 
@@ -411,6 +429,7 @@ export function PlannerCore({
                 suspended={!!shared}
                 lookup={lookup}
                 child={child}
+                scheduleFile={scheduleFile}
               />
             )}
           </>
@@ -425,11 +444,16 @@ export function PlannerCore({
           banner={banner}
           lookup={lookup}
         >
+          {inNinth && ninth === 'no' && wizard.currentStep === 0 && (
+            <div className="mb-6">
+              <ScheduleOffer onFile={editTaken} label="Fill in 9th grade for me" />
+            </div>
+          )}
           {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
             <p className="mb-5 px-3 py-2.5 rounded-lg bg-white border border-border text-[13px] text-text-muted leading-relaxed">
               Grade {emptyYears.join(' and ').replace(/ and (?=.* and )/g, ', ')}{' '}
               {emptyYears.length === 1 ? 'is' : 'are'} finished but empty.{' '}
-              <button type="button" onClick={taken?.edit} className="font-medium text-mountie-blue hover:underline">
+              <button type="button" onClick={() => editTaken()} className="font-medium text-mountie-blue hover:underline">
                 Add what was taken
               </button>
             </p>
@@ -458,6 +482,8 @@ export function PlannerCore({
             yearState={yearState}
             taken={taken}
             onSetGrade={deviceGrade ? () => setIntro('grade') : undefined}
+            onEditTaken={inNinth || takenYears.length > 0 ? () => editTaken() : undefined}
+            editTakenLabel={inNinth ? 'Edit this year' : undefined}
           />
         </WizardLayout>}
       </div>

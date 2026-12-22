@@ -11,6 +11,7 @@ import { courseLabel } from '@/lib/journey/course-label';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import { hasPhysicalEducation } from '@/lib/journey/wizard-edits';
 import type { CoursePlan } from '@/lib/journey/plan-state';
+import { ScheduleOffer, ScheduleReview, type AlreadyPlanned, type ScheduleAdds } from './ScheduleImport';
 
 const CORE: Department[] = ['english', 'math', 'science', 'social-studies', 'world-languages'];
 const isPe = (c: Course) => c.department === 'health-pe';
@@ -29,11 +30,14 @@ interface AlreadyTakenProps {
   suspended?: boolean;
   lookup?: CourseLookup;
   child?: ChildPlanControls;
+  /** A schedule PDF chosen on the way here. */
+  scheduleFile?: File | null;
 }
 
 /**
  * The courses a 10th to 12th grader has already had, plus this year's. Every course offered
- * in the grade is listed: prerequisites don't matter for something already taken.
+ * in the grade is listed: prerequisites don't matter for something already taken. A 9th grader
+ * sees it only when they choose to fill in this year.
  */
 export function AlreadyTaken({
   plan,
@@ -46,9 +50,15 @@ export function AlreadyTaken({
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
+  scheduleFile = null,
 }: AlreadyTakenProps) {
   const [picking, setPicking] = useState<number | null>(null);
   const [custom, setCustom] = useState<number | null>(null);
+  // `n` starts the review afresh when another file is chosen.
+  const [schedule, setSchedule] = useState<{ file: File; n: number } | null>(
+    scheduleFile ? { file: scheduleFile, n: 0 } : null,
+  );
+  const [added, setAdded] = useState<number | null>(null);
 
   const inYear = (grade: number) =>
     (plan[grade] ?? []).map((id) => lookup.get(id)).filter((c): c is Course => c !== undefined);
@@ -71,6 +81,24 @@ export function AlreadyTaken({
     if (to) add(grade, to);
   };
 
+  const now = years[years.length - 1];
+  const chooseSchedule = (file: File) => {
+    setAdded(null);
+    setSchedule((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
+  };
+  const planned: AlreadyPlanned = (id) => {
+    const at = [9, 10, 11, 12].find((g) => (plan[g] ?? []).includes(id));
+    return at === undefined ? null : { grade: at, skip: years.includes(at) || lockedLater(id) };
+  };
+  const addSchedule = (adds: ScheduleAdds) => {
+    for (const id of adds.courseIds) add(now, id);
+    const kept = adds.custom.filter((c) => child?.addCustomCourse(now, c)).length;
+    if (adds.gym) setGym((prev) => ({ ...prev, [now]: true }));
+    setAdded(adds.courseIds.length + kept);
+    setSchedule(null);
+    window.scrollTo({ top: 0 });
+  };
+
   const finish = () => {
     for (const grade of years) {
       if (gym[grade]) {
@@ -85,14 +113,39 @@ export function AlreadyTaken({
     onDone(true);
   };
 
+  if (schedule) {
+    return (
+      <ScheduleReview
+        key={schedule.n}
+        file={schedule.file}
+        grade={now}
+        planned={planned}
+        allowCustom={!!child}
+        onFile={chooseSchedule}
+        onAdd={addSchedule}
+        onCancel={() => setSchedule(null)}
+      />
+    );
+  }
+
   return (
     <section aria-labelledby="already-taken">
       <h2 id="already-taken" className="text-4xl leading-none font-[family-name:var(--font-heading)]">
-        What have you already taken?
+        {years.length > 1 ? 'What have you already taken?' : 'What are you taking this year?'}
       </h2>
-      <p className="mt-3 mb-7 text-text-muted">
+      <p className="mt-3 mb-4 text-text-muted">
         Fill in what you know. The planner builds the rest of high school from here, and leaves these courses alone.
       </p>
+      <div className="mb-7">
+        {added === null ? (
+          <ScheduleOffer onFile={chooseSchedule} />
+        ) : (
+          <p role="status" className="text-[15px] font-medium text-green-800">
+            {added === 0 ? 'No new courses to add.' : `Added ${added} course${added === 1 ? '' : 's'} to grade ${now}, below.`}{' '}
+            {years.length > 1 ? 'Fill in the earlier years, then press Continue.' : 'Check the list, then press Continue.'}
+          </p>
+        )}
+      </div>
 
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {years.map((grade) => {
@@ -128,7 +181,7 @@ export function AlreadyTaken({
                     onChange={(e) => setGym((prev) => ({ ...prev, [grade]: e.target.checked }))}
                     className="h-4 w-4 accent-mountie-blue"
                   />
-                  Took health and gym
+                  {finished(grade) ? 'Took health and gym' : 'Health and gym'}
                 </label>
 
                 {electives.length > 0 && (

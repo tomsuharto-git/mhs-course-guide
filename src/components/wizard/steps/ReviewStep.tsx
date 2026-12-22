@@ -33,8 +33,9 @@ interface ReviewStepProps {
   yearState?: (grade: number) => YearState;
   /** Signed out: asks the grade again. */
   onSetGrade?: () => void;
-  /** 10th to 12th grade: opens "What have you already taken?". */
+  /** Once the grade is known: opens the courses taken, or a 9th grader's this year. */
   onEditTaken?: () => void;
+  editTakenLabel?: string;
 }
 
 export function ReviewStep({
@@ -50,6 +51,7 @@ export function ReviewStep({
   yearState = child?.yearState,
   onSetGrade,
   onEditTaken,
+  editTakenLabel = 'Edit what you took',
 }: ReviewStepProps) {
   const [picker, setPicker] = useState<{ grade: number; department?: Department } | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
@@ -144,7 +146,7 @@ export function ReviewStep({
         )}
         {onEditTaken && (
           <button type="button" onClick={onEditTaken} className="py-2 font-semibold text-mountie-blue hover:underline">
-            Edit what you took
+            {editTakenLabel}
           </button>
         )}
         <ClearAll onClearAll={clearAll} isEmpty={isEmpty} />

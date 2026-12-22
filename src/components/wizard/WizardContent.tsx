@@ -41,6 +41,9 @@ interface WizardContentProps {
   /** Set for a 10th to 12th grader. */
   taken?: TakenControls;
   onSetGrade?: () => void;
+  /** Opens the courses taken, or a 9th grader's this year. */
+  onEditTaken?: () => void;
+  editTakenLabel?: string;
 }
 
 export function WizardContent({
@@ -64,6 +67,8 @@ export function WizardContent({
   yearState,
   taken,
   onSetGrade,
+  onEditTaken,
+  editTakenLabel,
 }: WizardContentProps) {
   const step = WIZARD_STEPS[wizard.currentStep];
 
@@ -162,7 +167,8 @@ export function WizardContent({
           child={child}
           yearState={yearState}
           onSetGrade={onSetGrade}
-          onEditTaken={taken?.edit}
+          onEditTaken={onEditTaken}
+          editTakenLabel={editTakenLabel}
         />
       );
 

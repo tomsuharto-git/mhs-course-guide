@@ -66,6 +66,10 @@ export function PrivacyWithoutAccounts() {
             for this site removes it.
           </p>
           <p>
+            If you choose a schedule PDF, it is read on your device and never
+            sent to us. We keep only the courses you add.
+          </p>
+          <p>
             The share feature builds a link that contains your course selections
             encoded in the web address itself. Nothing is stored on a server when
             you share. Anyone you send that link to can see the plan it

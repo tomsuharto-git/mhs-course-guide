@@ -1,6 +1,6 @@
 # Schedule import and letter grades
 
-Status: awaiting Tom's approval. Nothing is built.
+Status: approved by Tom 2026-12-22. Section 1 (schedule import) is built. Section 2 is next.
 
 ## Why
 
@@ -16,7 +16,7 @@ Parents shouldn't have to pick ten courses one by one when Genesis already has t
 
 **Source:** Genesis › Scheduling, the schedule PDF. One page, real text: Per, Course, Sem, Days, Room, Teacher.
 
-**Where:** one line on "What have you already taken?": `Have the schedule PDF from Genesis? Fill this in for me`. 9th graders skip that screen today, so they get the same line after the grade question. If they use it, the screen opens with 9th grade only. If they don't, nothing changes for them.
+**Where:** one line on "What have you already taken?": `Have the schedule PDF from Genesis? Fill this in for me`. 9th graders skip that screen today, so they get the same line after the grade question. If they use it, the screen opens with 9th grade only. If they don't, nothing changes for them. (Built: their line reads "Fill in 9th grade for me", since it sits on the English step.)
 
 **Review list (made-up student):**
 

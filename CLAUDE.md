@@ -105,6 +105,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/lib/journey/restore-wizard.ts`: works the pathway picks back out of a saved plan. `entry-rules.ts`: Review's missing-course warning and entry rules. `credit-load.ts`: the yearly credit limits.
 - `src/lib/journey/still-possible.ts`: "Still possible by 12th grade" (`stillPossible`, `choiceEffect`). `prerequisites.ts` is the one place that decides whether earlier courses allow a course (`canTake`, `orderProblem`); the Add Course list, Electives, Review and "Still possible" all use it. `src/data/courses/prerequisite-rules.ts` holds what `prerequisites` can't say (that field means "any one of"): `NEEDS_ALL` and `NOT_AFTER`. Update it with the catalog each year.
 - `src/lib/journey/from-taken.ts`: which pathways follow on from the courses already taken. `device-grade.ts`: the signed-out grade.
+- `src/lib/genesis/`: the schedule PDF import. `read-pdf.ts` (pdf.js, loaded only once a file is chosen; the file never leaves the browser), `schedule.ts` (course names, terms and print date by position on the page; nothing personal is returned), `match.ts` (exact names only, H = Honors; no guessing). `sample-pdf.ts` makes a made-up schedule for tests: never put a real one in the repo. UI: `steps/ScheduleImport.tsx`.
 - `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
 
 ## How the planner stores data
@@ -117,7 +118,7 @@ Signed out (and always in production today):
 - Share links carry course **ids**: `/planner#s=id,id|…|…|…` (grades 9–12). Older `#p=CODE…` and `#plan=<base64>` links still open; code `1108` (Journalism I and Philosophy & Composition share it in the PDF) asks which course was meant.
 - Opening a link saves nothing. It shows the shared plan read-only with Discard / Save to this device (which asks before replacing a plan) and clears the hash.
 
-Already taken (10th to 12th grade, signed out and in): `AlreadyTaken` takes the courses for finished years and this year, with no prerequisite filter. After that autofill and pathways never add to, remove from or change a finished year, and leave this year's courses alone except ones a pathway filled in during the same visit (`suggested` in `PlannerCore`). Subject steps then show `FromTaken`. With no grade set, or in 9th grade, the steps work as they always did.
+Already taken (10th to 12th grade, signed out and in): `AlreadyTaken` takes the courses for finished years and this year, with no prerequisite filter. After that autofill and pathways never add to, remove from or change a finished year, and leave this year's courses alone except ones a pathway filled in during the same visit (`suggested` in `PlannerCore`). Subject steps then show `FromTaken`. With no grade set, or in 9th grade, the steps work as they always did. A 9th grader can fill in this year from the schedule PDF (first step) or from Review's "Edit this year"; 9th grade is then settled for that visit (`ninth` in `PlannerCore`).
 
 Signed in (Plan 3), each child's plan lives in the database, not the browser:
 
