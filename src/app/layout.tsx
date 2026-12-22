@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, DM_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 
-const bebasNeue = Bebas_Neue({
+// Kept in the repo (SIL Open Font License), not fetched from Google at build time: Vercel
+// builds failed on 2026-12-21 when that fetch did.
+const bebasNeue = localFont({
+  src: "./fonts/bebas-neue-latin.woff2",
   variable: "--font-heading",
-  subsets: ["latin"],
   weight: "400",
 });
 
-const dmSans = DM_Sans({
+const dmSans = localFont({
+  src: "./fonts/dm-sans-latin.woff2",
   variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: "400 700",
 });
 
 export const metadata: Metadata = {

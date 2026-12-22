@@ -162,7 +162,7 @@ Build planner, student or account features screen by screen against the spec: st
 
 ## Conventions
 
-- Fonts: Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
+- Fonts (files in `src/app/fonts`, not fetched from Google): Bebas Neue for headings (`font-[family-name:var(--font-heading)]`), DM Sans for body. The site is light-only.
 - Session notes go in `thoughts/shared/sessions/`, designs in `thoughts/shared/design/`.
 - Deferred work goes in code as `// TODO(category): …`, not in separate notes.
 - Tests: `npm test` (unit, jsdom for components) and `npm run test:db` (access rules, local stack). Both must pass before a commit. Also verify UI changes in a browser (the dev server plus the planner flow), and check the console.
