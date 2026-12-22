@@ -21,7 +21,7 @@ export function Header() {
   const isHome = pathname === "/";
 
   return (
-    <header className={`sticky top-0 z-50 backdrop-blur-md ${isHome ? "bg-white/80 border-b border-border/50" : "bg-white border-b border-border"}`}>
+    <header className={`print:hidden sticky top-0 z-50 backdrop-blur-md ${isHome ? "bg-white/80 border-b border-border/50" : "bg-white border-b border-border"}`}>
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-14">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
@@ -34,8 +34,8 @@ export function Header() {
             </span>
           </Link>
 
-          {/* Desktop nav */}
-          <nav className="hidden sm:flex items-center gap-0.5">
+          {/* Desktop nav: from 1100px, where the links, the child switcher and the account button all fit */}
+          <nav className="hidden min-[1100px]:flex items-center gap-0.5">
             {NAV_ITEMS.map((item) => {
               const active = pathname.startsWith(item.href);
               return (
@@ -67,9 +67,10 @@ export function Header() {
 
           {/* Mobile hamburger */}
           <button
-            className="sm:hidden p-2 -mr-2 text-text-muted"
+            className="min-[1100px]:hidden p-2 -mr-2 text-text-muted"
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="Toggle menu"
+            aria-expanded={menuOpen}
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
               {menuOpen ? (
@@ -83,7 +84,7 @@ export function Header() {
 
         {/* Mobile menu */}
         {menuOpen && (
-          <nav className="sm:hidden pb-3 pt-1 space-y-0.5">
+          <nav className="min-[1100px]:hidden pb-3 pt-1 space-y-0.5">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}

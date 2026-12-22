@@ -64,24 +64,30 @@ export default function HomePage() {
             </div>
 
             <p className="text-white/70 mt-8 max-w-md text-[15px] sm:text-base leading-relaxed">
-              Every course at Montclair High School — searchable, filterable,
-              and mapped into visual pathways.
+              Plan all four years at Montclair High School. Pick a pathway in
+              each subject and see what&apos;s left to graduate.
             </p>
             <p className="text-white/50 mt-2 text-[13px] sm:text-sm">
               Built by parents, for parents.
             </p>
             <div className="flex flex-wrap gap-3 mt-8">
               <Link
-                href="/tracks"
+                href="/planner"
                 className="btn-hover px-6 py-3 bg-white text-mountie-blue font-semibold rounded-lg text-sm"
               >
-                Department Tracks
+                Plan Four Years
               </Link>
               <Link
                 href="/courses"
                 className="btn-hover px-6 py-3 border border-white/20 text-white font-semibold rounded-lg text-sm hover:bg-white/10"
               >
                 Browse All Courses
+              </Link>
+              <Link
+                href="/tracks"
+                className="btn-hover px-6 py-3 border border-white/20 text-white font-semibold rounded-lg text-sm hover:bg-white/10"
+              >
+                Department Tracks
               </Link>
             </div>
           </div>

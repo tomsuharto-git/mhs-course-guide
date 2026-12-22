@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { childErrorMessage, childPhotoUrl, deleteChild, type Child } from "@/lib/accounts/children";
+import { setActive } from "@/lib/accounts/active-child";
 import { gradeLabel } from "@/lib/school-year";
 
 type Props = {
@@ -91,6 +93,15 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-text truncate">{child.display_name}</p>
           <p className="text-sm text-text-muted">{gradeLabel(child.class_of, today)}</p>
+          <div className="mt-1.5 flex gap-4 text-sm font-medium text-mountie-blue">
+            {/* Both pages show the active child, so make it this one first. */}
+            <Link href="/planner" onClick={() => setActive(child.id)} aria-label={`Plan courses for ${child.display_name}`} className="hover:underline">
+              Plan courses
+            </Link>
+            <Link href="/grades" onClick={() => setActive(child.id)} aria-label={`Grades for ${child.display_name}`} className="hover:underline">
+              Grades
+            </Link>
+          </div>
         </div>
         {canEdit && !confirming && (
           <div className="flex gap-1 shrink-0">

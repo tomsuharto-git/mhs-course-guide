@@ -65,6 +65,14 @@ function SignedOut() {
       <h1 className="text-3xl sm:text-4xl font-[family-name:var(--font-heading)] text-text tracking-wide">
         Sign in to save plans for your children
       </h1>
+      <ul className="mt-4 list-disc pl-5 space-y-1 text-[15px] text-text-muted">
+        <li>A four-year plan for each child, on any device</li>
+        <li>Marking period grades and a GPA estimate</li>
+        <li>The same plans for a co-parent, and for your student</li>
+      </ul>
+      <p className="mt-4 text-sm text-text-muted">
+        It&apos;s free. The planner and the course guide work without signing in.
+      </p>
       {open ? (
         <div className="mt-6 max-w-xs">
           <GoogleSignIn />
