@@ -43,7 +43,7 @@ export default function RootLayout({
         <Header />
         <main className="min-h-[calc(100vh-160px)]">{children}</main>
         <Footer />
-        {/* Off until the Anthropic account has credit: set NEXT_PUBLIC_CHAT_ENABLED=true and redeploy. */}
+        {/* On in Production only. If the prepaid Anthropic credit runs out, unset NEXT_PUBLIC_CHAT_ENABLED and redeploy. */}
         {process.env.NEXT_PUBLIC_CHAT_ENABLED === "true" && <ChatWidget />}
         <SiteAnalytics />
       </body>

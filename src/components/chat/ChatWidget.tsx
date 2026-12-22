@@ -3,6 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
+import { ReplyText } from "./ReplyText";
 
 const SUGGESTIONS = [
   "What AP courses can an 11th grader take?",
@@ -108,9 +109,13 @@ export function ChatWidget() {
                     : "mr-4 bg-warm-gray text-text rounded-xl rounded-bl-sm px-3 py-2"
                 }`}
               >
-                <div className="whitespace-pre-wrap text-xs leading-relaxed">
+                <div className={`${m.role === "user" ? "whitespace-pre-wrap " : ""}text-xs leading-relaxed`}>
                   {m.parts?.map((part, i) =>
-                    part.type === "text" ? <span key={i}>{part.text}</span> : null
+                    part.type !== "text" ? null : m.role === "user" ? (
+                      <span key={i}>{part.text}</span>
+                    ) : (
+                      <ReplyText key={i} text={part.text} />
+                    )
                   )}
                 </div>
               </div>

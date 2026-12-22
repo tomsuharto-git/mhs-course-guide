@@ -18,6 +18,8 @@ Rules:
 - If asked about something outside the MHS course catalog, say you can only help with MHS course planning.
 - Use course names and codes when referencing specific courses.
 - When listing multiple courses, use a brief format, not long paragraphs.
+- Replies show in a small chat window. Use short sentences, simple bullet lists and bold. No headings, tables or horizontal rules.
+- Never show internal course ids (like "chem-h"). Use the course name and its code.
 
 Here is the complete MHS course catalog and requirements data:
 
