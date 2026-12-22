@@ -1,6 +1,7 @@
 import { Course } from '@/data/types';
 import { CoursePlan } from './plan-state';
 import { CourseLookup, toLookup } from './course-lookup';
+import { canTake } from './prerequisites';
 
 /** All course IDs selected in grades before the target grade */
 export function getCompletedCourseIds(plan: CoursePlan, beforeGrade: number): Set<string> {
@@ -24,29 +25,6 @@ export function getAllSelectedIds(plan: CoursePlan): Set<string> {
   return ids;
 }
 
-/**
- * Check if a course's prerequisites are met.
- * Prerequisites are OR-logic: any one prerequisite being met is sufficient.
- * Text prerequisites (not matching any course ID) are treated as met (informational only).
- */
-export function isPrerequisiteMet(
-  course: Course,
-  completedIds: Set<string>,
-  allCourseIds: Set<string>,
-): boolean {
-  if (course.prerequisites.length === 0) return true;
-
-  // Separate course-ID prereqs from text prereqs
-  const coursePrereqs = course.prerequisites.filter((p) => allCourseIds.has(p));
-  const textPrereqs = course.prerequisites.filter((p) => !allCourseIds.has(p));
-
-  // If all prereqs are text-only, course is available (text prereqs are informational)
-  if (coursePrereqs.length === 0) return true;
-
-  // OR logic: at least one course prereq must be completed
-  return coursePrereqs.some((p) => completedIds.has(p));
-}
-
 /** Returns text prerequisites that aren't course IDs */
 export function getTextPrerequisites(course: Course, allCourseIds: Set<string>): string[] {
   return course.prerequisites.filter((p) => !allCourseIds.has(p));
@@ -64,7 +42,6 @@ export function getAvailableCourses(
   const all = toLookup(allCourses).all;
   const completedIds = getCompletedCourseIds(plan, targetGrade);
   const selectedIds = getAllSelectedIds(plan);
-  const allCourseIds = new Set(all.map((c) => c.id));
 
   return all.filter((course) => {
     // Must be offered in this grade
@@ -72,7 +49,7 @@ export function getAvailableCourses(
     // Can't already be in the plan anywhere
     if (selectedIds.has(course.id)) return false;
     // Prerequisites must be met
-    if (!isPrerequisiteMet(course, completedIds, allCourseIds)) return false;
+    if (!canTake(course, completedIds)) return false;
     return true;
   });
 }
@@ -88,7 +65,6 @@ export function getDependentCourses(
   allCourses?: Course[] | CourseLookup,
 ): Course[] {
   const lookup = toLookup(allCourses);
-  const allCourseIds = new Set(lookup.all.map((c) => c.id));
   const dependents: Course[] = [];
 
   // Check courses in later grades
@@ -97,15 +73,10 @@ export function getDependentCourses(
       const course = lookup.get(selectedId);
       if (!course) continue;
 
-      const coursePrereqs = course.prerequisites.filter((p) => allCourseIds.has(p));
-      if (coursePrereqs.includes(courseId)) {
-        // Check if there's another completed prereq that would still satisfy the OR
-        const completedWithout = getCompletedCourseIds(plan, g);
-        completedWithout.delete(courseId);
-        if (!coursePrereqs.some((p) => completedWithout.has(p))) {
-          dependents.push(course);
-        }
-      }
+      const before = getCompletedCourseIds(plan, g);
+      const without = new Set(before);
+      without.delete(courseId);
+      if (canTake(course, before) && !canTake(course, without)) dependents.push(course);
     }
   }
 

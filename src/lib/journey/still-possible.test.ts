@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { plannableCourses } from '@/data/courses';
 import { NEEDS_ALL, NOT_AFTER } from '@/data/courses/prerequisite-rules';
-import { canTake, choiceEffect, stillPossible } from './still-possible';
+import { canTake } from './prerequisites';
+import { choiceEffect, stillPossible } from './still-possible';
 import type { CoursePlan } from './plan-state';
 
 const plan = (p: Partial<Record<number, string[]>>): CoursePlan => ({ 9: [], 10: [], 11: [], 12: [], ...p });

@@ -1,45 +1,24 @@
 import { plannableCourses } from '@/data/courses';
-import { NEEDS_ALL, NOT_AFTER } from '@/data/courses/prerequisite-rules';
 import type { Course } from '@/data/types';
 import type { CoursePlan } from './plan-state';
+import { canTake, needsOf, ruledOutBy } from './prerequisites';
 
 // "Still possible by 12th grade": which AP and High Honors courses in a subject the course
 // order still allows, at one class a year in that subject. Worked out from the catalog. It
 // knows nothing about grades or recommendations, and the note on screen says so.
-// TODO(refactor): isPrerequisiteMet (picker, Electives, Review) still treats NEEDS_ALL
-// courses as "any one is enough"; move it to canTake.
 
 const GRADES = [9, 10, 11, 12] as const;
 const byId = new Map(plannableCourses.map((c) => [c.id, c]));
-
-/** Whether the earlier courses allow this one. Rules that aren't courses are ignored. */
-export function canTake(course: Course, taken: ReadonlySet<string>): boolean {
-  if (ruledOut(course, taken)) return false;
-  return needsOf(course).every((group) => group.some((id) => taken.has(id)));
-}
-
-function ruledOut(course: Course, taken: ReadonlySet<string>): boolean {
-  const rule = NOT_AFTER[course.id];
-  if (!rule?.after.some((id) => taken.has(id))) return false;
-  return !rule.unless?.some((id) => taken.has(id));
-}
 
 /**
  * Whether the course can come next in its own subject. A need from another subject (AP
  * Chemistry's Algebra II Honors) isn't checked: that subject may not be planned yet.
  */
 export function canFollow(course: Course, taken: ReadonlySet<string>): boolean {
-  if (ruledOut(course, taken)) return false;
+  if (ruledOutBy(course, taken)) return false;
   return needsOf(course).every(
     (group) => group.some((id) => taken.has(id)) || !group.some((id) => byId.get(id)?.department === course.department),
   );
-}
-
-/** Groups that must all be met, any one course in each. */
-function needsOf(course: Course): string[][] {
-  if (NEEDS_ALL[course.id]) return NEEDS_ALL[course.id];
-  const any = course.prerequisites.filter((p) => byId.has(p));
-  return any.length > 0 ? [any] : [];
 }
 
 /** Everything in the plan before a grade, every subject. */

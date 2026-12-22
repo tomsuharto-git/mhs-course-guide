@@ -24,6 +24,8 @@ export const NEEDS_ALL: Record<string, string[][]> = {
   'physics-h': [['alg-2-h', 'alg-2-trig-h']],
   physics: [['alg-2', 'alg-2-h', 'alg-2-trig-h']],
   chem: [['bio-h'], ['geosci', 'geosci-h']],
+  'acting-3': [['acting-1'], ['acting-2']],
+  'journalism-1': [['world-lit-h'], ['eng-10', 'eng-10-h']],
 };
 
 /** Ruled out once one of `after` has been taken, unless one of `unless` has too. */

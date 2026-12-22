@@ -3,12 +3,11 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { WizardState } from '@/data/wizard/types';
-import { getCourseById, allCourses } from '@/data/courses';
+import { getCourseById } from '@/data/courses';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
-import { isPrerequisiteMet } from '@/lib/journey/prerequisite-engine';
+import { canTake, needsText, ruledOutBy, unmetNeeds } from '@/lib/journey/prerequisites';
 import { calculateProgress, creditsForGrade } from '@/lib/journey/credit-calculator';
 import { SCHEDULE_MAX } from '@/lib/journey/credit-load';
-import { joinWithOr } from '@/lib/journey/share-link';
 import { graduationRequirements } from '@/data/graduation-requirements';
 import { DEPARTMENT_META, Track, TrackRowGroup, Course } from '@/data/types';
 import { LevelBadge } from '@/components/shared/Badge';
@@ -99,7 +98,6 @@ export function ElectiveBrowseStep({
     return map;
   }, [plan]);
 
-  const allCourseIds = useMemo(() => new Set(allCourses.map((c) => c.id)), []);
 
   // Auto-add Finance if no Financial Literacy course is in the plan
   const FIN_LIT_COURSES = ['finance', 'microecon-h', 'macroecon-h', 'monetary-policy-h'];
@@ -147,7 +145,7 @@ export function ElectiveBrowseStep({
     return course.grades.filter((g) => {
       if (planCourseIds.has(course.id)) return false;
       if (gradeCredits[g] + course.credits > SCHEDULE_MAX) return false;
-      return isPrerequisiteMet(course, completedByGrade[g] ?? new Set(), allCourseIds);
+      return canTake(course, completedByGrade[g] ?? new Set());
     });
   };
 
@@ -155,10 +153,13 @@ export function ElectiveBrowseStep({
   const getBlockReason = (courseId: string): string => {
     const course = lookup.get(courseId);
     if (!course) return '';
-    const ready = course.grades.some((g) => isPrerequisiteMet(course, completedByGrade[g] ?? new Set(), allCourseIds));
+    const ready = course.grades.some((g) => canTake(course, completedByGrade[g] ?? new Set()));
     if (ready) return 'No year has room';
-    const names = course.prerequisites.filter((p) => allCourseIds.has(p)).map((p) => getCourseById(p)!.name);
-    return names.length <= 3 ? `Take ${joinWithOr(names)} first` : 'Take an earlier course first';
+    // Judged from the last year it's offered, when the most has been taken.
+    const taken = completedByGrade[Math.max(...course.grades)] ?? new Set<string>();
+    if (ruledOutBy(course, taken)) return 'Not open after the courses in this plan';
+    const unmet = unmetNeeds(course, taken);
+    return unmet.flat().length <= 3 ? `Take ${needsText(unmet)} first` : 'Take the earlier courses first';
   };
 
   const handleAdd = (courseId: string, grade: number) => {

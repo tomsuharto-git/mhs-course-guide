@@ -102,7 +102,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 - `src/components/account/`: `FamilyPage` (parents: children and members; students: their profile), `FamilyMembers` (members, invites, remove, leave), `InvitePage` (the `/invite` flow), `Confirm` (shared confirm dialog).
 - `src/lib/search.ts`: catalog filtering, ranking and URL params. Treats 1 to 5 as Roman numerals and knows a few aliases (APUSH, phys ed).
 - `src/lib/journey/restore-wizard.ts`: works the pathway picks back out of a saved plan. `entry-rules.ts`: Review's missing-course warning and entry rules. `credit-load.ts`: the yearly credit limits.
-- `src/lib/journey/still-possible.ts`: "Still possible by 12th grade" (`stillPossible`, `choiceEffect`, `canTake`). `src/data/courses/prerequisite-rules.ts` holds what `prerequisites` can't say (that field means "any one of"): `NEEDS_ALL` and `NOT_AFTER`. Update it with the catalog each year.
+- `src/lib/journey/still-possible.ts`: "Still possible by 12th grade" (`stillPossible`, `choiceEffect`). `prerequisites.ts` is the one place that decides whether earlier courses allow a course (`canTake`, `orderProblem`); the Add Course list, Electives, Review and "Still possible" all use it. `src/data/courses/prerequisite-rules.ts` holds what `prerequisites` can't say (that field means "any one of"): `NEEDS_ALL` and `NOT_AFTER`. Update it with the catalog each year.
 - `src/lib/journey/from-taken.ts`: which pathways follow on from the courses already taken. `device-grade.ts`: the signed-out grade.
 - `src/lib/course-context.ts` + `compressed-descriptions.ts`: the catalog text sent to the chat as its system prompt.
 

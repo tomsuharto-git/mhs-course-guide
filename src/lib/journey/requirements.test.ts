@@ -46,7 +46,7 @@ describe('entry rules', () => {
   const plan = { 9: ['health-9', 'world-lit-h'], 10: [], 11: ['alg-2'], 12: ['ap-chem'] };
   it('says which earlier course is missing and repeats the rule', () => {
     const r = entryRules(plan).find((x) => x.courseId === 'ap-chem')!;
-    expect(r.missing).toEqual(['Chemistry H']);
+    expect(r.problem).toBe('AP Chemistry comes after Chemistry H, and Algebra II Honors or Algebra II/Trigonometry Honors.');
     expect(r.rule).toMatch(/Algebra II Honors with B or better/);
   });
   it("leaves out courses everyone takes, and skipped years", () => {

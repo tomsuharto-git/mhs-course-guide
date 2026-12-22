@@ -7,7 +7,6 @@ import { getDependentCourses } from '@/lib/journey/prerequisite-engine';
 import { calculateProgress } from '@/lib/journey/credit-calculator';
 import { graduationRequirements } from '@/data/graduation-requirements';
 import { entryRules } from '@/lib/journey/entry-rules';
-import { joinWithOr } from '@/lib/journey/share-link';
 import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { YearColumn } from '@/components/journey/YearColumn';
 import { CoursePicker } from '@/components/journey/CoursePicker';
@@ -61,7 +60,7 @@ export function ReviewStep({
   const progress = calculateProgress(plan, lookup, graduationRequirements);
   const unmet = progress.filter((p) => !p.met);
   const rules = entryRules(plan, lookup, (g) => yearState?.(g) === 'completed');
-  const outOfOrder = rules.filter((r) => r.missing.length > 0);
+  const outOfOrder = rules.filter((r) => r.problem);
   const toCheck = rules.filter((r) => r.rule);
 
   const handleRemove = useCallback(
@@ -116,11 +115,11 @@ export function ReviewStep({
 
       {outOfOrder.length > 0 && (
         <div className="mb-5 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-          <p className="text-sm font-medium mb-1">Missing an earlier course</p>
+          <p className="text-sm font-medium mb-1">Check the course order</p>
           <ul className="space-y-0.5">
             {outOfOrder.map((r) => (
               <li key={`${r.grade}:${r.courseId}`}>
-                {r.name} (grade {r.grade}) comes after {joinWithOr(r.missing)}.
+                Grade {r.grade}: {r.problem}
               </li>
             ))}
           </ul>
