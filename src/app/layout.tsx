@@ -41,7 +41,8 @@ export default function RootLayout({
         <Header />
         <main className="min-h-[calc(100vh-160px)]">{children}</main>
         <Footer />
-        <ChatWidget />
+        {/* Off until the Anthropic account has credit: set NEXT_PUBLIC_CHAT_ENABLED=true and redeploy. */}
+        {process.env.NEXT_PUBLIC_CHAT_ENABLED === "true" && <ChatWidget />}
         <SiteAnalytics />
       </body>
     </html>
