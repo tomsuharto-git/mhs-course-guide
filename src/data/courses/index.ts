@@ -9,6 +9,7 @@ import { careerTechnicalCourses } from './career-technical';
 import { healthPeCourses } from './health-pe';
 import { specialEducationCourses } from './special-education';
 import { peYearCourses } from './pe-years';
+import { unlistedCourses } from './unlisted';
 
 export {
   englishCourses,
@@ -47,8 +48,8 @@ export const coursesByDepartment: Record<Department, Course[]> = {
   custom: [], // custom courses live in an account, never in the catalog
 };
 
-/** Everything a plan can hold: the catalog plus the planner-only PE years. */
-export const plannableCourses: Course[] = [...allCourses, ...peYearCourses];
+/** Everything a plan can hold: the catalog plus the planner-only PE years and unlisted courses. */
+export const plannableCourses: Course[] = [...allCourses, ...peYearCourses, ...unlistedCourses];
 
 /** Any course a plan can hold, planner-only ones included. */
 export function getCourseById(id: string): Course | undefined {

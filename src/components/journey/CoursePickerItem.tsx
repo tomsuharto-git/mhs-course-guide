@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { isCatalogCourse } from "@/data/courses";
+import { isUnlisted } from "@/data/courses/unlisted";
 import type { Course } from "@/data/types";
 import { creditsText, LevelNote } from "@/components/shared/Level";
 
@@ -30,7 +32,9 @@ export function CoursePickerItem({
           {course.name} <LevelNote course={course} />
         </p>
         <p className="text-[13px] text-text-muted">
-          {course.code}, {creditsText(course.credits, course.duration)}
+          {isCatalogCourse(course.id) && `${course.code}, `}
+          {isUnlisted(course.id) && "Not in the Program of Studies, "}
+          {creditsText(course.credits, course.duration)}
         </p>
         {prerequisiteNote && <p className="mt-0.5 text-[13px] text-text-muted">{prerequisiteNote}</p>}
       </div>

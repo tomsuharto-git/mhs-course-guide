@@ -148,7 +148,7 @@ Invites and members (Plan 5, migration `20261223000001`):
 
 Credit rules in code (`credit-load.ts`): warn below 35 (grades 9–11) or 30 (grade 12), both from the PDF; heavy above 40 (the February 2026 info night said students take 35 to 40); overloaded above 45 (nine periods × 5 cr).
 
-Health & PE is owed every year (`perYear` in `graduation-requirements.ts`): 3.75 credits in each of four years, 15 in all, and extra credits in one year don't cover another. The planner adds one health course and one `pe-year-<grade>` (3.75 cr, `src/data/courses/pe-years.ts`) per year. Those PE years are planner-only: `getCourseById` and `plannableCourses` include them, `allCourses` (the catalog, the 263 count, course pages) doesn't.
+Health & PE is owed every year (`perYear` in `graduation-requirements.ts`): 3.75 credits in each of four years, 15 in all, and extra credits in one year don't cover another. The planner adds one health course and one `pe-year-<grade>` (3.75 cr, `src/data/courses/pe-years.ts`) per year. Those PE years are planner-only: `getCourseById` and `plannableCourses` include them, `allCourses` (the catalog, the 263 count, course pages) doesn't. `src/data/courses/unlisted.ts` works the same way for courses students really take that the PDF doesn't list (Freshman Writing, seen on a 2026-27 schedule; its 2.5 credits, level and not counting as ELA are assumptions, noted there).
 
 ## Data rules
 
