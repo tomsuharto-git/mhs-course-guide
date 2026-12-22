@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 
 const SUGGESTIONS = [
@@ -10,20 +11,25 @@ const SUGGESTIONS = [
   "What science options for 10th grade?",
 ];
 
+// On phones the round button sits on top of these pages' own controls (Next, grade boxes).
+const HIDE_ON_PHONES = ["/planner", "/grades", "/account", "/invite"];
+
 export function ChatWidget() {
+  const pathname = usePathname();
+  const hideOnPhones = HIDE_ON_PHONES.some((p) => pathname?.startsWith(p));
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { messages, sendMessage, status } = useChat();
+  const { messages, sendMessage, regenerate, status, error } = useChat();
   const isLoading = status === "submitted" || status === "streaming";
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, error]);
 
   useEffect(() => {
     if (open && inputRef.current) {
@@ -44,7 +50,7 @@ export function ChatWidget() {
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-50 w-12 h-12 bg-mountie-blue text-white rounded-full shadow-lg hover:bg-mountie-dark transition flex items-center justify-center"
+          className={`${hideOnPhones ? "hidden lg:flex" : "flex"} print:hidden fixed bottom-5 right-5 z-40 w-12 h-12 bg-mountie-blue text-white rounded-full shadow-lg hover:bg-mountie-dark transition items-center justify-center`}
           aria-label="Open course advisor chat"
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -55,7 +61,7 @@ export function ChatWidget() {
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-5 right-5 z-50 w-[360px] sm:w-[400px] h-[520px] bg-white border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-5 right-5 z-50 print:hidden w-[calc(100vw-2.5rem)] max-w-[400px] h-[520px] max-h-[calc(100dvh-5rem)] bg-white border border-border rounded-xl shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-mountie-blue text-white">
             <div>
@@ -118,6 +124,14 @@ export function ChatWidget() {
                 </div>
               </div>
             )}
+            {error && (
+              <div role="alert" className="mr-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                Couldn&apos;t get an answer. If you&apos;ve asked a lot of questions, wait a few minutes.{" "}
+                <button type="button" onClick={() => void regenerate()} className="font-medium underline">
+                  Try again
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Input */}
@@ -133,12 +147,16 @@ export function ChatWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about courses..."
+              aria-label="Your question"
+              name="question"
+              maxLength={1000}
               className="flex-1 text-sm px-3 py-2 border border-border rounded-lg bg-white focus:outline-none focus:border-mountie-blue"
               disabled={isLoading}
             />
             <button
               type="submit"
               disabled={isLoading || !input.trim()}
+              aria-label="Send"
               className="px-3 py-2 bg-mountie-blue text-white rounded-lg text-sm font-medium disabled:opacity-40 hover:bg-mountie-dark transition"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

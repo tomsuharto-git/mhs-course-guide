@@ -1,5 +1,6 @@
 import { anthropic } from "@ai-sdk/anthropic";
-import { streamText } from "ai";
+import { convertToModelMessages, streamText } from "ai";
+import { readMessages, tooMany } from "@/lib/chat/guard";
 import { buildCourseContext } from "@/lib/course-context";
 
 const courseContext = buildCourseContext();
@@ -23,13 +24,31 @@ Here is the complete MHS course catalog and requirements data:
 ${courseContext}`;
 
 export async function POST(req: Request) {
-  const { messages } = await req.json();
+  const visitor = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  if (tooMany(visitor)) return new Response("Too many questions", { status: 429 });
+
+  const messages = readMessages(await req.json().catch(() => null));
+  if (!messages) return new Response("Bad request", { status: 400 });
 
   const result = streamText({
     model: anthropic("claude-haiku-4-5-20251001"),
-    system: systemPrompt,
-    messages,
+    // The catalog is the same on every call, so cache it: repeat questions cost far less.
+    system: {
+      role: "system",
+      content: systemPrompt,
+      providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+    },
+    // The widget sends UI messages; the model takes model messages.
+    messages: await convertToModelMessages(messages),
+    maxOutputTokens: 1000,
+    abortSignal: req.signal,
   });
 
-  return result.toUIMessageStreamResponse();
+  return result.toUIMessageStreamResponse({
+    // The real reason (billing, limits) goes to the logs, not to visitors.
+    onError: (error) => {
+      console.error("chat failed", error);
+      return "The course advisor is unavailable.";
+    },
+  });
 }
