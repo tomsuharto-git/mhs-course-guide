@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GradeMap } from '@/lib/grades/grade-math';
 
 const { listChildren, loadChildPlan, loadChildGrades } = vi.hoisted(() => ({
   listChildren: vi.fn(),
@@ -34,7 +35,7 @@ function plan(entries: Array<[number, string, EntryMeta]>): ChildPlanState {
   }
   return state;
 }
-function grades(g: Record<string, Record<string, number>> = {}, grading: ChildGrades['grading'] = new Map()): ChildGrades {
+function grades(g: Record<string, GradeMap> = {}, grading: ChildGrades['grading'] = new Map()): ChildGrades {
   return { grades: new Map(Object.entries(g)), grading, updatedAt: new Map(), updatedBy: new Map() };
 }
 function exportChild(over: Partial<ExportChild> = {}): ExportChild {
@@ -104,6 +105,13 @@ describe('buildExport', () => {
 
   it('carries no ids', () => {
     expect(buildExport([exportChild()], today)).not.toContain('e1');
+  });
+});
+
+describe('letter grades', () => {
+  it('are written as letters, with no percentage', () => {
+    const text = buildExport([exportChild({ grades: grades({ e1: { MP1: 'A', MP2: 'B' } }) })], today);
+    expect(text).toContain('MP1 A; MP2 B; Final A');
   });
 });
 

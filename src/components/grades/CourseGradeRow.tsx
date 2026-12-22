@@ -7,16 +7,17 @@ import type { Term } from '@/lib/accounts/enrollments';
 import type { GradingFields } from '@/lib/accounts/grades';
 import {
   finalGrade,
-  parsePercent,
+  parseGrade,
   periodsForTerm,
   PERIODS,
   type GradeMap,
+  type GradeValue,
   type Period,
 } from '@/lib/grades/grade-math';
 
 // One course's row on the Grades page. Pure props: the page owns the data and the saves.
 
-export const PERCENT_ERROR = 'Enter a percentage from 0 to 100.';
+export const GRADE_ERROR = 'Enter 0 to 100, or A, B, C, D or F.';
 
 export interface GradeRowCourse {
   /** The enrollment id. */
@@ -60,7 +61,7 @@ export function CourseGradeRow({
   /** In progress years offer "Mark finished"; Completed years count as finished anyway. */
   inProgress: boolean;
   disabled: boolean;
-  setGrade(enrollmentId: string, period: Period, percent: number | null): void;
+  setGrade(enrollmentId: string, period: Period, value: GradeValue | null): void;
   setGrading(enrollmentId: string, patch: Partial<GradingFields>): void;
 }) {
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
@@ -119,7 +120,7 @@ export function CourseGradeRow({
               ))}
             </select>
             {grading.quarterPeriod && (
-              <PercentBox
+              <GradeBox
                 key={grading.quarterPeriod}
                 label={`${grading.quarterPeriod} grade for ${course.name}`}
                 placeholder={grading.quarterPeriod}
@@ -134,7 +135,7 @@ export function CourseGradeRow({
           <div className="col-span-2 sm:col-span-4 grid grid-cols-4 gap-x-3">
             {PERIODS.map((p) =>
               periods.includes(p) ? (
-                <PercentBox
+                <GradeBox
                   key={p}
                   label={`${p} grade for ${course.name}`}
                   placeholder={p}
@@ -151,7 +152,7 @@ export function CourseGradeRow({
         )}
 
         <div className="text-[15px]">
-          <span className="font-semibold text-text">{final ? `${final.percent} ${final.letter}` : '—'}</span>
+          <span className="font-semibold text-text">{final ? `${final.percent ?? ''} ${final.letter}`.trim() : '—'}</span>
           {final?.fromGenesis && <span className="block text-[13px] text-text-muted">from Genesis</span>}
         </div>
         <label className="flex items-center gap-2 text-[13px] text-text-muted justify-self-end sm:justify-self-start">
@@ -168,7 +169,7 @@ export function CourseGradeRow({
       </div>
 
       {hasError && (
-        <p role="alert" className="mt-1 text-[13px] text-red-700">{PERCENT_ERROR}</p>
+        <p role="alert" className="mt-1 text-[13px] text-red-700">{GRADE_ERROR}</p>
       )}
 
       <button
@@ -184,7 +185,7 @@ export function CourseGradeRow({
       <div id={moreId} hidden={!moreOpen} className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-text-muted">
         <label className="flex items-center gap-2">
           <span>Type the final grade from Genesis</span>
-          <PercentBox
+          <GradeBox
             label={`Final grade from Genesis for ${course.name}`}
             placeholder="—"
             value={grading.finalOverride}
@@ -215,8 +216,8 @@ export function CourseGradeRow({
   );
 }
 
-/** A percentage box: commits on blur or Enter through parsePercent; bad text stays and saves nothing. */
-function PercentBox({
+/** A box for a percentage or a letter: commits on blur or Enter through parseGrade; bad text stays and saves nothing. */
+function GradeBox({
   label,
   placeholder,
   value,
@@ -226,9 +227,9 @@ function PercentBox({
 }: {
   label: string;
   placeholder: string;
-  value: number | null;
+  value: GradeValue | null;
   disabled: boolean;
-  onCommit(v: number | null): void;
+  onCommit(v: GradeValue | null): void;
   onInvalid(bad: boolean): void;
 }) {
   const shown = value === null ? '' : String(value);
@@ -247,7 +248,7 @@ function PercentBox({
   // so the leave-page prompt doesn't cover it.
 
   const commit = () => {
-    const parsed = parsePercent(text);
+    const parsed = parseGrade(text);
     if (!parsed.ok) {
       setBad(true);
       return;
@@ -259,7 +260,9 @@ function PercentBox({
   return (
     <input
       type="text"
-      inputMode="decimal"
+      // Not "decimal": that phone keypad has no letters.
+      autoCapitalize="characters"
+      autoComplete="off"
       aria-label={label}
       aria-invalid={bad || undefined}
       placeholder={placeholder}

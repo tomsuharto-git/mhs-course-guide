@@ -89,9 +89,9 @@ function childSection(c: ExportChild, today: Date): string[] {
       if (m.confirmed) parts.push('Confirmed');
       for (const p of PERIODS) {
         const v = marks[p];
-        if (typeof v === 'number') parts.push(`${p} ${v.toFixed(2)}`);
+        if (v !== undefined) parts.push(`${p} ${typeof v === 'number' ? v.toFixed(2) : v}`);
       }
-      if (final) parts.push(`Final ${final.percent} ${final.letter}${final.fromGenesis ? ' (from Genesis)' : ''}`);
+      if (final) parts.push(`Final ${final.percent === null ? '' : `${final.percent} `}${final.letter}${final.fromGenesis ? ' (from Genesis)' : ''}`);
       if (!grading.countsInGpa) parts.push('not counted in GPA');
       lines.push(`  ${m.name} (${parts[0]})${parts.length > 1 ? ': ' + parts.slice(1).join('; ') : ''}`);
       gpaCourses.push({

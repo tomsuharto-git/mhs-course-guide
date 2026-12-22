@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/lib/supabase/database.types';
-import { PERIODS, type GradeMap, type Period } from '@/lib/grades/grade-math';
+import { PERIODS, type GradeMap, type GradeValue, type Letter, type Period } from '@/lib/grades/grade-math';
 import { classifySaveError, SaveError } from './enrollments';
 
 // A signed-in family's grades for one child. Imports the Supabase client, so only account
@@ -9,7 +9,7 @@ import { classifySaveError, SaveError } from './enrollments';
 /** The grading columns on an enrollment, as the app uses them. */
 export interface GradingFields {
   countsInGpa: boolean;
-  finalOverride: number | null;
+  finalOverride: GradeValue | null;
   finished: boolean;
   quarterPeriod: Period | null;
 }
@@ -41,16 +41,28 @@ function asNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const LETTERS: readonly string[] = ['A', 'B', 'C', 'D', 'F'];
+
+/** The stored percentage or letter: one column or the other is set. */
+function asGrade(percent: unknown, letter: unknown): GradeValue | null {
+  return typeof letter === 'string' && LETTERS.includes(letter) ? (letter as Letter) : asNumber(percent);
+}
+
+const split = (v: GradeValue | null) => ({
+  percent: typeof v === 'number' ? v : null,
+  letter: typeof v === 'string' ? v : null,
+});
+
 export async function loadChildGrades(childId: string): Promise<ChildGrades> {
   const supabase = createClient();
   const enrollments = await supabase
     .from('enrollments')
-    .select('id, counts_in_gpa, final_override, finished, quarter_period')
+    .select('id, counts_in_gpa, final_override, final_letter, finished, quarter_period')
     .eq('child_id', childId);
   if (enrollments.error) throw enrollments.error;
   const rows = await supabase
     .from('grades')
-    .select('enrollment_id, period, percent, updated_at, updated_by, enrollments!inner(child_id)')
+    .select('enrollment_id, period, percent, letter, updated_at, updated_by, enrollments!inner(child_id)')
     .eq('enrollments.child_id', childId);
   if (rows.error) throw rows.error;
 
@@ -58,16 +70,16 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
   for (const e of enrollments.data ?? []) {
     out.grading.set(e.id, {
       countsInGpa: e.counts_in_gpa,
-      finalOverride: asNumber(e.final_override),
+      finalOverride: asGrade(e.final_override, e.final_letter),
       finished: e.finished,
       quarterPeriod: asPeriod(e.quarter_period),
     });
   }
   for (const g of rows.data ?? []) {
     const period = asPeriod(g.period);
-    const percent = asNumber(g.percent);
-    if (!period || percent === null) continue;
-    out.grades.set(g.enrollment_id, { ...out.grades.get(g.enrollment_id), [period]: percent });
+    const value = asGrade(g.percent, g.letter);
+    if (!period || value === null) continue;
+    out.grades.set(g.enrollment_id, { ...out.grades.get(g.enrollment_id), [period]: value });
     out.updatedAt.set(gradeKey(g.enrollment_id, period), g.updated_at);
     if (g.updated_by) out.updatedBy.set(gradeKey(g.enrollment_id, period), g.updated_by);
   }
@@ -76,22 +88,22 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
 
 /**
  * "Has grades", defined once: at least one marking-period grade row, or a final grade typed
- * from Genesis (enrollments.final_override). Deleting such an enrollment deletes data, so the
+ * from Genesis (enrollments.final_override or final_letter). Deleting such an enrollment deletes data, so the
  * planner keeps it out of bulk removals and asks before removing it by hand. The database
- * applies the same rule: save_enrollments (supabase/migrations/20261222000001_grades.sql)
+ * applies the same rule: save_enrollments (supabase/migrations/20261226000001_letter_grades.sql)
  * refuses to delete one unless the parent confirmed it.
  *
  * TODO(ui): a grade stored for a period the course no longer has (its term or quarter period
  * changed) is hidden on the Grades page but still counts here, so the planner asks about it.
  */
-export function hasGrades({ gradeRows, finalOverride }: { gradeRows: number; finalOverride: number | null }): boolean {
+export function hasGrades({ gradeRows, finalOverride }: { gradeRows: number; finalOverride: GradeValue | null }): boolean {
   return gradeRows > 0 || finalOverride !== null;
 }
 
 /** The ids of the child's enrollments that have grades (see hasGrades). */
 export async function gradedEnrollmentIds(childId: string): Promise<Set<string>> {
   const supabase = createClient();
-  const enrollments = await supabase.from('enrollments').select('id, final_override').eq('child_id', childId);
+  const enrollments = await supabase.from('enrollments').select('id, final_override, final_letter').eq('child_id', childId);
   if (enrollments.error) throw enrollments.error;
   const rows = await supabase
     .from('grades')
@@ -103,7 +115,7 @@ export async function gradedEnrollmentIds(childId: string): Promise<Set<string>>
   for (const r of rows.data ?? []) gradeRows.set(r.enrollment_id, (gradeRows.get(r.enrollment_id) ?? 0) + 1);
   const out = new Set<string>();
   for (const e of enrollments.data ?? []) {
-    if (hasGrades({ gradeRows: gradeRows.get(e.id) ?? 0, finalOverride: asNumber(e.final_override) })) out.add(e.id);
+    if (hasGrades({ gradeRows: gradeRows.get(e.id) ?? 0, finalOverride: asGrade(e.final_override, e.final_letter) })) out.add(e.id);
   }
   // A grade whose enrollment the first read didn't return (added in between) still counts.
   for (const id of gradeRows.keys()) out.add(id);
@@ -111,12 +123,12 @@ export async function gradedEnrollmentIds(childId: string): Promise<Set<string>>
 }
 
 /**
- * Saves one marking period's grade: null deletes it, a number upserts it as a manual entry.
+ * Saves one marking period's grade: null deletes it, a percentage or letter upserts it as a manual entry.
  * Returns the server's updated_at for the saved row (null after a delete). Safe to retry.
  */
-export async function saveGrade(enrollmentId: string, period: Period, percent: number | null): Promise<string | null> {
+export async function saveGrade(enrollmentId: string, period: Period, value: GradeValue | null): Promise<string | null> {
   const supabase = createClient();
-  if (percent === null) {
+  if (value === null) {
     const { error, status } = await supabase
       .from('grades')
       .delete()
@@ -127,27 +139,25 @@ export async function saveGrade(enrollmentId: string, period: Period, percent: n
   }
   const { data, error, status } = await supabase
     .from('grades')
-    .upsert({ enrollment_id: enrollmentId, period, percent, source: 'manual' }, { onConflict: 'enrollment_id,period' })
+    .upsert({ enrollment_id: enrollmentId, period, ...split(value), source: 'manual' }, { onConflict: 'enrollment_id,period' })
     .select('updated_at')
     .single();
   if (error) throw new SaveError(error.message ?? 'save failed', error.code ?? '', status ?? 0);
   return data?.updated_at ?? null;
 }
 
-const COLUMNS = {
-  countsInGpa: 'counts_in_gpa',
-  finalOverride: 'final_override',
-  finished: 'finished',
-  quarterPeriod: 'quarter_period',
-} as const satisfies Record<keyof GradingFields, string>;
-
 /** One update of the changed grading columns, and nothing else. */
 export async function saveGrading(enrollmentId: string, patch: Partial<GradingFields>): Promise<void> {
   const cols: Database['public']['Tables']['enrollments']['Update'] = {};
-  if (patch.countsInGpa !== undefined) cols[COLUMNS.countsInGpa] = patch.countsInGpa;
-  if (patch.finalOverride !== undefined) cols[COLUMNS.finalOverride] = patch.finalOverride;
-  if (patch.finished !== undefined) cols[COLUMNS.finished] = patch.finished;
-  if (patch.quarterPeriod !== undefined) cols[COLUMNS.quarterPeriod] = patch.quarterPeriod;
+  if (patch.countsInGpa !== undefined) cols.counts_in_gpa = patch.countsInGpa;
+  if (patch.finalOverride !== undefined) {
+    // Always both, so switching from one kind to the other clears the old one.
+    const { percent, letter } = split(patch.finalOverride);
+    cols.final_override = percent;
+    cols.final_letter = letter;
+  }
+  if (patch.finished !== undefined) cols.finished = patch.finished;
+  if (patch.quarterPeriod !== undefined) cols.quarter_period = patch.quarterPeriod;
   if (Object.keys(cols).length === 0) return;
   const { data, error, status } = await createClient()
     .from('enrollments')

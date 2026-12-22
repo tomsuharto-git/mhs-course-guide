@@ -60,7 +60,7 @@ describe('saveGrade', () => {
         table: 'grades',
         method: 'upsert',
         args: [
-          { enrollment_id: 'e1', period: 'MP1', percent: 91.25, source: 'manual' },
+          { enrollment_id: 'e1', period: 'MP1', percent: 91.25, letter: null, source: 'manual' },
           { onConflict: 'enrollment_id,period' },
         ],
       },
@@ -87,8 +87,16 @@ describe('saveGrading', () => {
     db.results.push({ data: [{ id: 'e1' }], error: null, status: 200 });
     await saveGrading('e1', { countsInGpa: true, finalOverride: 88.5, finished: true, quarterPeriod: 'MP2' });
     expect(calls('update')[0].args[0]).toEqual({
-      counts_in_gpa: true, final_override: 88.5, finished: true, quarter_period: 'MP2',
+      counts_in_gpa: true, final_override: 88.5, final_letter: null, finished: true, quarter_period: 'MP2',
     });
+  });
+
+  it('a letter goes in its own column and clears the percentage', async () => {
+    db.results.push({ data: { updated_at: 't' }, error: null, status: 201 }, { data: [{ id: 'e1' }], error: null, status: 200 });
+    await saveGrade('e1', 'MP1', 'B');
+    expect(calls('upsert')[0].args[0]).toEqual({ enrollment_id: 'e1', period: 'MP1', percent: null, letter: 'B', source: 'manual' });
+    await saveGrading('e1', { finalOverride: 'A' });
+    expect(calls('update')[0].args[0]).toEqual({ final_override: null, final_letter: 'A' });
   });
 
   it('an update that matched no course (removed, or no access) is a refusal', async () => {
@@ -158,6 +166,7 @@ describe('gradedEnrollmentIds', () => {
           { id: 'e2', final_override: null },
           { id: 'e3', final_override: '88.00' },
           { id: 'e4', final_override: null },
+          { id: 'e5', final_override: null, final_letter: 'B' },
         ],
         error: null,
       },
@@ -175,7 +184,7 @@ describe('gradedEnrollmentIds', () => {
     expect(String(calls('select')[0].args[0])).toContain('final_override');
     expect(String(calls('select')[1].args[0])).toContain('enrollments!inner(child_id)');
     expect(calls('eq').map((c) => c.args)).toEqual([['child_id', 'c'], ['enrollments.child_id', 'c']]);
-    expect([...ids].sort()).toEqual(['e1', 'e2', 'e3']);
+    expect([...ids].sort()).toEqual(['e1', 'e2', 'e3', 'e5']);
   });
 
   it('throws when either read fails', async () => {

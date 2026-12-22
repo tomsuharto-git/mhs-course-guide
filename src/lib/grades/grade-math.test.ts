@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GPA_HOW,
+  type GradeMap,
   GPA_NOTE,
   PERIODS,
   finalGrade,
@@ -9,7 +10,7 @@ import {
   gpaOf,
   gpaSummary,
   letterFor,
-  parsePercent,
+  parseGrade,
   periodsForTerm,
   qualityPoints,
   roundHalfUp,
@@ -81,18 +82,22 @@ describe('periodsForTerm', () => {
   });
 });
 
-describe('parsePercent', () => {
+describe('parseGrade', () => {
   it('parses valid input', () => {
-    expect(parsePercent('')).toEqual({ ok: true, value: null });
-    expect(parsePercent('  ')).toEqual({ ok: true, value: null });
-    expect(parsePercent(' 91.5 ')).toEqual({ ok: true, value: 91.5 });
-    expect(parsePercent('0')).toEqual({ ok: true, value: 0 });
-    expect(parsePercent('100')).toEqual({ ok: true, value: 100 });
-    expect(parsePercent('97.10')).toEqual({ ok: true, value: 97.1 });
+    expect(parseGrade('')).toEqual({ ok: true, value: null });
+    expect(parseGrade('  ')).toEqual({ ok: true, value: null });
+    expect(parseGrade(' 91.5 ')).toEqual({ ok: true, value: 91.5 });
+    expect(parseGrade('0')).toEqual({ ok: true, value: 0 });
+    expect(parseGrade('100')).toEqual({ ok: true, value: 100 });
+    expect(parseGrade('97.10')).toEqual({ ok: true, value: 97.1 });
+  });
+  it('takes the report card letters, in either case', () => {
+    expect(parseGrade(' a ')).toEqual({ ok: true, value: 'A' });
+    expect(parseGrade('F')).toEqual({ ok: true, value: 'F' });
   });
   it('rejects invalid input', () => {
-    for (const bad of ['90.', 'abc', '100.5', '-1', '90.123']) {
-      expect(parsePercent(bad)).toEqual({ ok: false });
+    for (const bad of ['90.', 'abc', '100.5', '-1', '90.123', 'E', 'A+', 'B-', 'P', 'AB']) {
+      expect(parseGrade(bad)).toEqual({ ok: false });
     }
   });
 });
@@ -117,6 +122,23 @@ describe('finalGrade', () => {
     expect(
       finalGrade({ grades: { MP1: 89.5, MP2: 89.4 }, term: 'full-year', quarterPeriod: null, finalOverride: null }),
     ).toEqual({ percent: 90, letter: 'A', fromGenesis: false });
+  });
+  it('any letter makes the final a letter: averaged A 4 to F 0, half up, never a percentage', () => {
+    const final = (grades: GradeMap) => finalGrade({ grades, term: 'full-year', quarterPeriod: null, finalOverride: null });
+    expect(final({ MP1: 'B' })).toEqual({ percent: null, letter: 'B', fromGenesis: false });
+    expect(final({ MP1: 'A', MP2: 'B' })?.letter).toBe('A');
+    expect(final({ MP1: 'A', MP2: 'B', MP3: 'B' })?.letter).toBe('B');
+    expect(final({ MP1: 'F', MP2: 'F' })?.letter).toBe('F');
+    // 89.5 rounds to 90, an A, as it does when every grade is a number.
+    expect(final({ MP1: 89.5, MP2: 'A' })).toEqual({ percent: null, letter: 'A', fromGenesis: false });
+    expect(final({ MP1: 72, MP2: 'B', MP3: 'C' })?.letter).toBe('C');
+  });
+  it('a final typed as a letter wins over numbers', () => {
+    expect(finalGrade({ grades: { MP1: 70 }, term: 'full-year', quarterPeriod: null, finalOverride: 'B' })).toEqual({
+      percent: null,
+      letter: 'B',
+      fromGenesis: true,
+    });
   });
   it('override wins', () => {
     expect(finalGrade({ grades: {}, term: 'full-year', quarterPeriod: null, finalOverride: 91 })).toEqual({
@@ -192,7 +214,9 @@ describe('GPA_HOW', () => {
   it('says how the GPA is worked out, from the same cutoffs and weights the maths uses', () => {
     expect(GPA_HOW).toBe(
       "Each course's final grade is the average of its marking-period grades, each rounded to a whole number first. " +
-        'A is 90 and up; the B (80), C (70) and D (60) cutoffs are our assumption. ' +
+        'A is 90 and up, B 80, C 70 and D 60, as on the MHS report card. ' +
+        'If any of them is a letter, the letters are averaged and the final is a letter. ' +
+        "Midterm and final exams aren't included. " +
         'Each course counts by its credits and its level: an A is worth 5 in AP and High Honors, 4.5 in Honors and 4 in Academic. ' +
         'Resource courses are counted as Academic, also an assumption. ' +
         'Courses switched off under Counts toward GPA are left out. ' +

@@ -177,6 +177,18 @@ describe('grades: own family', () => {
     expect((await putGrade(A.client, e, 'MP2', 0)).error).toBeNull();
   });
 
+  it('a grade is a percentage or a letter: not both, not neither, and only A, B, C, D or F', async () => {
+    const e = await addEnrollment(A.client, childA);
+    const put = (v: { percent: number | null; letter: string | null }) =>
+      A.client.from('grades').upsert({ enrollment_id: e, period: 'MP1', ...v }, { onConflict: 'enrollment_id,period' });
+    expect((await put({ percent: null, letter: 'B' })).error).toBeNull();
+    for (const bad of [{ percent: 90, letter: 'A' }, { percent: null, letter: null }, { percent: null, letter: 'E' }]) {
+      expect((await put(bad)).error?.code).toBe('23514');
+    }
+    const both = await A.client.from('enrollments').update({ final_override: 88, final_letter: 'B' }).eq('id', e);
+    expect(both.error?.code).toBe('23514');
+  });
+
   it('updated_by is always the caller', async () => {
     const e = await addEnrollment(A.client, childA);
     // Naming updated_by at all is refused: the column isn't granted.
@@ -380,9 +392,9 @@ describe('save_enrollments: a graded course is removed only when confirmed', () 
     expect(await gradesFor(e)).toHaveLength(0);
   });
 
-  it('protects a course whose only grade is a final typed from Genesis', async () => {
+  it.each([{ final_override: 88 }, { final_letter: 'B' }])('protects a course whose only grade is a final typed from Genesis: %o', async (final) => {
     const e = await addEnrollment(A.client, childA);
-    expect((await A.client.from('enrollments').update({ final_override: 88 }).eq('id', e)).error).toBeNull();
+    expect((await A.client.from('enrollments').update(final).eq('id', e)).error).toBeNull();
     const refused = await A.client.rpc('save_enrollments', { p_child: childA, p_removes: [e], p_upserts: [] });
     expect(refused.error?.code).toBe('P0001');
     expect(await enrollmentExists(e)).toBe(true);

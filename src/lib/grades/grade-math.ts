@@ -8,7 +8,10 @@ export const PERIODS: readonly Period[] = ['MP1', 'MP2', 'MP3', 'MP4'];
 
 export type Letter = 'A' | 'B' | 'C' | 'D' | 'F';
 
-// Assumption: B 80, C 70 and D 60 are the usual scale, not confirmed. Only A at 90 is confirmed (Genesis 90.20 = A).
+/** A grade as typed: a percentage, or the letter on a report card. */
+export type GradeValue = number | Letter;
+
+// The scale printed on the MHS report card (2026-27): A 90-100, B 80-89, C 70-79, D 60-69, F 59 and below.
 export const LETTER_CUTOFFS: readonly { letter: Exclude<Letter, 'F'>; min: number }[] = [
   { letter: 'A', min: 90 },
   { letter: 'B', min: 80 },
@@ -28,7 +31,7 @@ export function roundHalfUp(n: number, decimals = 0): number {
 }
 
 // TODO(refactor): NaN or Infinity gives a silent F. Inputs are checked before they get here
-// (parsePercent, asNumber in accounts/grades.ts), so nothing does today.
+// (parseGrade, asNumber in accounts/grades.ts), so nothing does today.
 export function letterFor(percent: number): Letter {
   for (const { letter, min } of LETTER_CUTOFFS) {
     if (percent >= min) return letter;
@@ -49,34 +52,51 @@ export function periodsForTerm(term: Term, quarterPeriod: Period | null): Period
   }
 }
 
-export function parsePercent(input: string): { ok: true; value: number | null } | { ok: false } {
+/** "97", "97.5", or a letter as the report card prints it: A, B, C, D or F. */
+export function parseGrade(input: string): { ok: true; value: GradeValue | null } | { ok: false } {
   const s = input.trim();
   if (s === '') return { ok: true, value: null };
+  if (/^[ABCDF]$/i.test(s)) return { ok: true, value: s.toUpperCase() as Letter };
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return { ok: false };
   const value = Number(s);
   if (value < 0 || value > 100) return { ok: false };
   return { ok: true, value };
 }
 
-export type GradeMap = Partial<Record<Period, number>>;
+export type GradeMap = Partial<Record<Period, GradeValue>>;
+
+const LETTER_POINTS: Record<Letter, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+
+const asLetter = (v: GradeValue): Letter => (typeof v === 'number' ? letterFor(roundHalfUp(v)) : v);
+
+/** Assumption: letters average as A 4 to F 0, rounded half up. A and B make an A. */
+function averageLetter(values: GradeValue[]): Letter {
+  const mean = values.reduce<number>((sum, v) => sum + LETTER_POINTS[asLetter(v)], 0) / values.length;
+  const points = roundHalfUp(mean);
+  return (Object.keys(LETTER_POINTS) as Letter[]).find((l) => LETTER_POINTS[l] === points)!;
+}
 
 export function finalGrade(args: {
   grades: GradeMap;
   term: Term;
   quarterPeriod: Period | null;
-  finalOverride: number | null;
-}): { percent: number; letter: Letter; fromGenesis: boolean } | null {
+  finalOverride: GradeValue | null;
+}): { /** Null when it was worked out from, or typed as, a letter. */ percent: number | null; letter: Letter; fromGenesis: boolean } | null {
   const { grades, term, quarterPeriod, finalOverride } = args;
   // Assumption: final = average of the whole-number MP grades, rounded half up. Inferred from
   // Genesis examples (Art I H 97.10 / 87.50 -> 93).
   if (finalOverride !== null) {
-    return { percent: finalOverride, letter: letterFor(finalOverride), fromGenesis: true };
+    return typeof finalOverride === 'number'
+      ? { percent: finalOverride, letter: letterFor(finalOverride), fromGenesis: true }
+      : { percent: null, letter: finalOverride, fromGenesis: true };
   }
-  const rounded = periodsForTerm(term, quarterPeriod)
+  const values = periodsForTerm(term, quarterPeriod)
     .map((p) => grades[p])
-    .filter((g): g is number => typeof g === 'number')
-    .map((g) => roundHalfUp(g));
-  if (rounded.length === 0) return null;
+    .filter((g): g is GradeValue => g !== undefined);
+  if (values.length === 0) return null;
+  // Any letter makes the final a letter: there is no percentage to show.
+  if (values.some((g) => typeof g !== 'number')) return { percent: null, letter: averageLetter(values), fromGenesis: false };
+  const rounded = (values as number[]).map((g) => roundHalfUp(g));
   const percent = roundHalfUp(rounded.reduce((a, b) => a + b, 0) / rounded.length);
   return { percent, letter: letterFor(percent), fromGenesis: false };
 }
@@ -150,7 +170,9 @@ const pointsForA = (level: GpaLevel) => qualityPoints('A', level);
  */
 export const GPA_HOW =
   "Each course's final grade is the average of its marking-period grades, each rounded to a whole number first. " +
-  `A is ${cutoff('A')} and up; the B (${cutoff('B')}), C (${cutoff('C')}) and D (${cutoff('D')}) cutoffs are our assumption. ` +
+  `A is ${cutoff('A')} and up, B ${cutoff('B')}, C ${cutoff('C')} and D ${cutoff('D')}, as on the MHS report card. ` +
+  'If any of them is a letter, the letters are averaged and the final is a letter. ' +
+  "Midterm and final exams aren't included. " +
   `Each course counts by its credits and its level: an A is worth ${pointsForA('hh')} in AP and High Honors, ` +
   `${pointsForA('h')} in Honors and ${pointsForA('a')} in Academic. ` +
   'Resource courses are counted as Academic, also an assumption. ' +

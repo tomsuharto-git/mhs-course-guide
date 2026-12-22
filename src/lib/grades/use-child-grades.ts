@@ -16,13 +16,13 @@ import {
   registerUnsavedSource,
   type SyncStatus,
 } from '@/lib/journey/use-child-plan';
-import { PERIODS, type Period } from './grade-math';
+import { PERIODS, type GradeValue, type Period } from './grade-math';
 
 // A signed-in family's grades for one child, synced to Supabase. Imports the Supabase client
 // (through grades.ts), so only account pages may import this, behind the flag.
 
 type Op =
-  | { kind: 'grade'; enrollmentId: string; period: Period; percent: number | null }
+  | { kind: 'grade'; enrollmentId: string; period: Period; value: GradeValue | null }
   | { kind: 'grading'; enrollmentId: string; patch: Partial<GradingFields> };
 
 interface Snapshot {
@@ -53,8 +53,8 @@ function apply(state: ChildGrades, op: Op): ChildGrades {
   if (op.kind === 'grade') {
     const grades = new Map(state.grades);
     const gm = { ...grades.get(op.enrollmentId) };
-    if (op.percent === null) delete gm[op.period];
-    else gm[op.period] = op.percent;
+    if (op.value === null) delete gm[op.period];
+    else gm[op.period] = op.value;
     grades.set(op.enrollmentId, gm);
     return { ...state, grades };
   }
@@ -256,7 +256,7 @@ class ChildGradesSync {
       let at: string | null = null;
       const saving =
         op.kind === 'grade'
-          ? saveGrade(op.enrollmentId, op.period, op.percent).then((t) => {
+          ? saveGrade(op.enrollmentId, op.period, op.value).then((t) => {
               at = t;
             })
           : saveGrading(op.enrollmentId, op.patch);
@@ -357,8 +357,12 @@ export function resetChildGradesSyncs(): void {
   emitAnyUnsaved();
 }
 
-function checkPercent(p: number | null, what: string): void {
+function checkGrade(p: GradeValue | null, what: string): void {
   if (p === null) return;
+  if (typeof p !== 'number') {
+    if (!/^[ABCDF]$/.test(p)) throw new RangeError(`${what} must be A, B, C, D or F`);
+    return;
+  }
   if (!Number.isFinite(p) || p < 0 || p > 100 || Math.round(p * 100) / 100 !== p) {
     throw new RangeError(`${what} must be 0–100 with at most two decimals`);
   }
@@ -381,15 +385,15 @@ export function useChildGrades(childId: string) {
   }, [sync]);
 
   /** null clears that period. Throws RangeError for a value the database would refuse. */
-  const setGrade = useCallback((enrollmentId: string, period: Period, percent: number | null) => {
+  const setGrade = useCallback((enrollmentId: string, period: Period, value: GradeValue | null) => {
     checkPeriod(period);
-    checkPercent(percent, 'A grade');
-    sync.edit({ kind: 'grade', enrollmentId, period, percent });
+    checkGrade(value, 'A grade');
+    sync.edit({ kind: 'grade', enrollmentId, period, value });
   }, [sync]);
 
   /** Throws RangeError for a value the database would refuse. */
   const setGrading = useCallback((enrollmentId: string, patch: Partial<GradingFields>) => {
-    if (patch.finalOverride !== undefined) checkPercent(patch.finalOverride, 'A final grade');
+    if (patch.finalOverride !== undefined) checkGrade(patch.finalOverride, 'A final grade');
     if (patch.quarterPeriod !== undefined && patch.quarterPeriod !== null) checkPeriod(patch.quarterPeriod);
     if (Object.values(patch).every((v) => v === undefined)) return;
     sync.edit({ kind: 'grading', enrollmentId, patch });

@@ -48,7 +48,7 @@ function row(child: string, over: Partial<Enrollment>): Enrollment {
     name: 'Course', credits: 5, level: 'academic', department: 'custom', fulfills: [],
     term: 'full-year', confirmed: false,
     level_override: null, updated_by: 'u', created_at: '2026-12-20T00:00:00Z',
-    updated_at: '2026-12-20T00:00:00Z', counts_in_gpa: true, final_override: null, finished: false,
+    updated_at: '2026-12-20T00:00:00Z', counts_in_gpa: true, final_letter: null, final_override: null, finished: false,
     quarter_period: null, genesis_name: null, genesis_code: null, ...over,
   };
 }

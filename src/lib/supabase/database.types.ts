@@ -68,6 +68,7 @@ export type Database = {
           created_at: string;
           credits: number;
           department: string;
+          final_letter: string | null;
           final_override: number | null;
           finished: boolean;
           fulfills: string[];
@@ -93,6 +94,7 @@ export type Database = {
           created_at?: string;
           credits: number;
           department: string;
+          final_letter?: string | null;
           final_override?: number | null;
           finished?: boolean;
           fulfills?: string[];
@@ -117,6 +119,7 @@ export type Database = {
           created_at?: string;
           credits?: number;
           department?: string;
+          final_letter?: string | null;
           final_override?: number | null;
           finished?: boolean;
           fulfills?: string[];
@@ -273,7 +276,8 @@ export type Database = {
       grades: {
         Row: {
           enrollment_id: string;
-          percent: number;
+          letter: string | null;
+          percent: number | null;
           period: string;
           source: string;
           updated_at: string;
@@ -282,7 +286,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           enrollment_id: string;
-          percent: number;
+          letter?: string | null;
+          percent?: number | null;
           period: string;
           source?: string;
           updated_at?: string;
@@ -290,7 +295,8 @@ export type Database = {
         };
         Update: {
           enrollment_id?: string;
-          percent?: number;
+          letter?: string | null;
+          percent?: number | null;
           period?: string;
           source?: string;
           updated_at?: string;

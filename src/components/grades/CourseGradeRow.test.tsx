@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { CourseGradeRow, PERCENT_ERROR, type GradeRowCourse } from './CourseGradeRow';
+import { CourseGradeRow, GRADE_ERROR, type GradeRowCourse } from './CourseGradeRow';
 import type { GradingFields } from '@/lib/accounts/grades';
 import type { GradeMap } from '@/lib/grades/grade-math';
 
@@ -57,6 +57,17 @@ describe('CourseGradeRow', () => {
     expect(setGrade).toHaveBeenCalledWith('e1', 'MP3', 91.5);
   });
 
+  it('takes a letter, shows it back, and shows the final as a letter only', () => {
+    const { setGrade } = setup({ grades: { MP4: 'B' } });
+    fireEvent.change(input('MP3')!, { target: { value: 'b' } });
+    fireEvent.blur(input('MP3')!);
+    expect(setGrade).toHaveBeenCalledWith('e1', 'MP3', 'B');
+    expect((input('MP4') as HTMLInputElement).value).toBe('B');
+    expect(screen.getByText('B')).toBeTruthy();
+    // A number-only keypad would make letters impossible on a phone.
+    expect(input('MP3')!.getAttribute('inputmode')).toBeNull();
+  });
+
   it('Enter saves too, once', () => {
     const { setGrade } = setup();
     fireEvent.change(input('MP4')!, { target: { value: '88' } });
@@ -70,9 +81,9 @@ describe('CourseGradeRow', () => {
     fireEvent.change(input('MP3')!, { target: { value: '101' } });
     fireEvent.blur(input('MP3')!);
     expect(setGrade).not.toHaveBeenCalled();
-    expect(screen.getByText(PERCENT_ERROR)).toBeTruthy();
+    expect(screen.getByText(GRADE_ERROR)).toBeTruthy();
     expect((input('MP3') as HTMLInputElement).value).toBe('101');
-    expect(PERCENT_ERROR).toBe('Enter a percentage from 0 to 100.');
+    expect(GRADE_ERROR).toBe('Enter 0 to 100, or A, B, C, D or F.');
   });
 
   it('clearing a stored grade clears that period', () => {
@@ -136,7 +147,7 @@ describe('CourseGradeRow', () => {
     fireEvent.blur(box);
     fireEvent.click(more);
     expect(screen.queryByRole('textbox', { name: 'Final grade from Genesis for Spanish II' })).toBeNull();
-    expect(screen.getByText(PERCENT_ERROR)).toBeTruthy();
+    expect(screen.getByText(GRADE_ERROR)).toBeTruthy();
     fireEvent.click(more);
     expect((screen.getByRole('textbox', { name: 'Final grade from Genesis for Spanish II' }) as HTMLInputElement).value).toBe('150');
     expect(setGrading).not.toHaveBeenCalled();
@@ -185,7 +196,7 @@ describe('CourseGradeRow', () => {
     fireEvent.change(box, { target: { value: 'abc' } });
     fireEvent.blur(box);
     expect(setGrading).not.toHaveBeenCalled();
-    expect(screen.getByText(PERCENT_ERROR)).toBeTruthy();
+    expect(screen.getByText(GRADE_ERROR)).toBeTruthy();
     fireEvent.change(box, { target: { value: '' } });
     fireEvent.blur(box);
     expect(setGrading).toHaveBeenCalledWith('e1', { finalOverride: null });

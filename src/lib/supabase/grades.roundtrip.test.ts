@@ -78,6 +78,21 @@ describe('grades round trip', () => {
     expect(loaded.updatedAt.has(`${quarter}:MP2`)).toBe(true);
   });
 
+  it('a letter replaces a percentage and back, for a period and for the final', async () => {
+    const load = async () => {
+      const g = await loadChildGrades(childId);
+      return [g.grades.get(fullYear)?.MP3, g.grading.get(fullYear)?.finalOverride];
+    };
+    await saveGrade(fullYear, 'MP3', 81);
+    await saveGrade(fullYear, 'MP3', 'B');
+    await saveGrading(fullYear, { finalOverride: 'A' });
+    expect(await load()).toEqual(['B', 'A']);
+    await saveGrade(fullYear, 'MP3', 81);
+    await saveGrading(fullYear, { finalOverride: 88.5 });
+    expect(await load()).toEqual([81, 88.5]);
+    await saveGrade(fullYear, 'MP3', null);
+  });
+
   it('a retried save changes nothing, and a cleared period is gone', async () => {
     await saveGrade(fullYear, 'MP2', 84);
     await saveGrade(fullYear, 'MP1', null);

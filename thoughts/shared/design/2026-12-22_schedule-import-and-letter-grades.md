@@ -1,6 +1,6 @@
 # Schedule import and letter grades
 
-Status: approved by Tom 2026-12-22. Section 1 (schedule import) is built. Section 2 is next.
+Status: approved by Tom 2026-12-22. Sections 1 (schedule import) and 2 (letter grades) are built. Section 3 waits for a printout with high school rows.
 
 ## Why
 

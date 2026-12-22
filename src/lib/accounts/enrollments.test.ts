@@ -40,6 +40,7 @@ function row(over: Partial<Enrollment>): Enrollment {
     created_at: '2026-12-20T00:00:00Z',
     updated_at: '2026-12-20T00:00:00Z',
     counts_in_gpa: true,
+    final_letter: null,
     final_override: null,
     finished: false,
     quarter_period: null,

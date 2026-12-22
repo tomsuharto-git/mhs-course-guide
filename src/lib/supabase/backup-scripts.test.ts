@@ -274,12 +274,13 @@ describe('backup and restore scripts', () => {
     });
     expect(saved.error).toBeNull();
     expect((await client.from('enrollments').update({ quarter_period: 'MP2' }).eq('id', id)).error).toBeNull();
-    const graded = await client.from('grades').insert({ enrollment_id: id, period: 'MP2', percent: 94 });
+    const graded = await client.from('grades').insert({ enrollment_id: id, period: 'MP2', letter: 'B' });
     expect(graded.error).toBeNull();
+    expect((await client.from('enrollments').update({ final_letter: 'A' }).eq('id', id)).error).toBeNull();
     // The family then moves the course to MP3: the MP2 grade stays, and no longer fits.
     expect((await client.from('enrollments').update({ quarter_period: 'MP3' }).eq('id', id)).error).toBeNull();
 
-    const stamp = `select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || ' ' || updated_by || ' ' || percent
+    const stamp = `select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || ' ' || updated_by || ' ' || letter
                    from public.grades where enrollment_id = '${id}' and period = 'MP2'`;
     const before = psql(env.DB_URL, stamp);
     // Sessions aren't backed up, so the stored date is what keeps a restored account from the purge.
@@ -331,7 +332,7 @@ describe('backup and restore scripts', () => {
     expect(new Uint8Array(await restored.data!.arrayBuffer())).toEqual(new Uint8Array(await JPEG.arrayBuffer()));
     expect(psql(target, stamp)).toBe(before);
     expect(psql(target, activity)).toBe('2026-05-04 03:02:01');
-    expect(psql(target, `select quarter_period from public.enrollments where id = '${id}'`)).toBe('MP3');
+    expect(psql(target, `select quarter_period || final_letter from public.enrollments where id = '${id}'`)).toBe('MP3A');
   });
   it('a backup leaves only an encrypted archive and a manifest', async () => {
     const { client, childId, photo } = await newChild('encrypted');
