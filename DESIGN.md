@@ -45,3 +45,7 @@ The page is white. Green means "met" or "saved".
 
 - A plan is a table on a wide screen and on paper, and one short list per grade on a phone. It's the same markup (`PlanTable`).
 - Touch targets are at least 40px tall.
+
+## The Claude design system
+
+The same rules as a Claude design system, for flyers, slides and handouts: https://claude.ai/artifact/2oNA1SJVWZ1ktkGAAf2Ch5 (private to Tom's personal account, slug `0e9263b6-2621-4c99-a5d7-a11c40410188`). Made from this site on 2026-12-22. It doesn't update itself: when a color, type size or rule changes here, change it there too.
