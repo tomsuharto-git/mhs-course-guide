@@ -60,7 +60,12 @@ function CourseCatalogInner() {
   const clearFilters = () =>
     updateFilters(() => ({ q: "", departments: [], grades: [], levels: [] }));
 
-  const setQuery = (q: string) => updateFilters((f) => ({ ...f, q }));
+  // Replaces the address instead of adding to history: one Back leaves the search, not one
+  // Back per letter.
+  const setQuery = (q: string) => {
+    const qs = filtersToParams({ ...filters, q }).toString();
+    window.history.replaceState(null, "", qs ? `/courses?${qs}` : "/courses");
+  };
 
   return (
     <div className="space-y-4">
