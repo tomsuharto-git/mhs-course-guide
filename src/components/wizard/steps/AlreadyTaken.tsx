@@ -12,7 +12,7 @@ import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import { hasPhysicalEducation } from '@/lib/journey/wizard-edits';
 import type { CoursePlan } from '@/lib/journey/plan-state';
 import { GenesisStep, type GenesisFile } from '@/components/genesis/GenesisGuide';
-import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
+import { ImportReview, semesterLabel, type AlreadyPlanned } from '@/components/genesis/ImportReview';
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
 
 const CORE: Department[] = ['english', 'math', 'science', 'social-studies', 'world-languages'];
@@ -56,6 +56,8 @@ export function AlreadyTaken({
   const [custom, setCustom] = useState<number | null>(null);
   // `n` starts the review afresh when another file is chosen.
   const [importing, setImporting] = useState<{ file: File; expects: GenesisFile; n: number } | null>(null);
+  // Which half this year's semester courses run in, as the schedule just said ("9:film-making").
+  const [semesters, setSemesters] = useState<Record<string, string>>({});
   const [added, setAdded] = useState<Partial<Record<GenesisFile, string>>>({});
 
   const inYear = (grade: number) =>
@@ -95,6 +97,10 @@ export function AlreadyTaken({
     const grades = all.some((a) => a.gymMarks.pe || a.gymMarks.health || [...a.courses, ...a.custom].some((c) => c.marks));
     const parts = [...(count > 0 ? [`${count} course${count === 1 ? '' : 's'}`] : []), ...(grades ? ['grades'] : [])];
     setAdded((prev) => ({ ...prev, [from]: parts.length > 0 ? `Added ${parts.join(' and ')} for ${where}.` : 'Nothing new to add.' }));
+    setSemesters((prev) => ({
+      ...prev,
+      ...Object.fromEntries(all.flatMap((a) => a.courses.flatMap((c) => (c.semester ? [[`${a.grade}:${c.id}`, c.semester]] : [])))),
+    }));
     setImporting(null);
     window.scrollTo({ top: 0 });
   };
@@ -219,7 +225,14 @@ export function AlreadyTaken({
                   <ul className="space-y-1.5" aria-label={`Grade ${grade} electives`}>
                     {electives.map((c) => (
                       <li key={c.id} className="flex items-center justify-between gap-2 border-b border-border py-1.5 text-[15px]">
-                        <span className="min-w-0">{courseLabel(c)}</span>
+                        <span className="min-w-0">
+                          {courseLabel(c)}
+                          {c.duration === 'semester' && (
+                            <span className="block text-[13px] text-text-muted">
+                              {semesterLabel(semesters[`${grade}:${c.id}`]) ?? 'Half year'}
+                            </span>
+                          )}
+                        </span>
                         {locked(grade, c.id) ? (
                           <span className="text-[13px] text-text-muted">Change on Review</span>
                         ) : (
