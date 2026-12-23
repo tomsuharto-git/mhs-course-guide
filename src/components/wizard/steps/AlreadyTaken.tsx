@@ -131,6 +131,7 @@ export function AlreadyTaken({
         grade={now}
         planned={planned}
         allowCustom={!!child}
+        childName={child?.name}
         marksOf={child?.marks}
         askAboutGrades
         onFile={chooseFile(importing.expects)}

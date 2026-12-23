@@ -298,6 +298,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         grade={now}
         planned={planned}
         allowCustom
+        childName={child.display_name}
         marksOf={(grade, id) => marksIn(g.data!, entry(grade, id)?.id)}
         onFile={chooseFile(importing.expects)}
         onAdd={addImport}

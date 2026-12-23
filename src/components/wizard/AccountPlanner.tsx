@@ -220,6 +220,7 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     const today = new Date();
     const entry = (grade: number, key: string) => meta[metaKey(grade, key)];
     return {
+      name: child.display_name,
       hasGrades: (grade, key) => {
         const e = entry(grade, key);
         return e !== undefined && isGraded(e.id, grade);
@@ -240,7 +241,7 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       marks: gradeData ? (grade, key) => marksIn(gradeData, entry(grade, key)?.id) : undefined,
       saveMarks: gradeData ? saveMarks : undefined,
     };
-  }, [meta, classOf, setConfirmed, setLevelOverride, setSemester, removeCourse, addCustomCourse, isGraded, gradeData, saveMarks]);
+  }, [child.display_name, meta, classOf, setConfirmed, setLevelOverride, setSemester, removeCourse, addCustomCourse, isGraded, gradeData, saveMarks]);
 
   const source: PlanSource = useMemo(
     () => ({
