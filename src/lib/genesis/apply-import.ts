@@ -33,7 +33,7 @@ export interface ImportTarget {
   addCourse: (grade: number, id: string) => void;
   removeCourse: (grade: number, id: string) => void;
   child?: Pick<ChildPlanControls, 'addCustomCourse' | 'hasGrades' | 'setSemester'>;
-  /** The Grades page only: the planner adds courses and leaves grades out. */
+  /** Without it, grades are left out. */
   saveMarks?: (grade: number, entries: MarksEntry[]) => void;
 }
 

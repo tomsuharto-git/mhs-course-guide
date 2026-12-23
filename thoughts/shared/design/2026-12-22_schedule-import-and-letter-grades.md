@@ -1,6 +1,6 @@
 # Schedule import and letter grades
 
-Status: approved by Tom 2026-12-22. Sections 1 (schedule import) and 2 (letter grades) are built. Revised 2026-12-23 with Tom: courses are the core. The planner imports the schedule (this year) and the printed Grade History (past years, section 3, built from a middle school printout), courses only. Grades stay as an optional page, filled in by hand or from a report card. Both sit behind a walkthrough with screenshots.
+Status: approved by Tom 2026-12-22. Sections 1 (schedule import) and 2 (letter grades) are built. Revised 2026-12-23 with Tom: courses are the core. The planner imports the schedule (this year) and the printed Grade History (past years, section 3, built from a middle school printout), courses only. Grades stay as an optional page, filled in by hand or from a report card. Each is its own numbered step that says why we ask, with a walkthrough and screenshots; past final grades come along only if the parent ticks a box.
 
 ## Why
 

@@ -18,7 +18,7 @@ import type { GradeRowCourse } from './CourseGradeRow';
 import { GpaFigures, GpaSmallPrint } from './GpaSummary';
 import { GradesView, latestPeriod, type GradesYear } from './GradesView';
 import { DEFAULT_GRADING, YearGrades } from './YearGrades';
-import { GenesisOffer } from '@/components/genesis/GenesisGuide';
+import { GenesisStep, type GenesisFile } from '@/components/genesis/GenesisGuide';
 import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
 import { gradeForClassOf } from '@/lib/school-year';
@@ -197,12 +197,12 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   };
 
   // Filling the page in from a report card. `n` starts the review afresh for another file.
-  const [importing, setImporting] = useState<{ file: File; n: number } | null>(null);
+  const [importing, setImporting] = useState<{ file: File; expects: GenesisFile; n: number } | null>(null);
   const [imported, setImported] = useState(false);
   const now = gradeForClassOf(classOf, today);
-  const chooseFile = (file: File) => {
+  const chooseFile = (expects: GenesisFile) => (file: File) => {
     setImported(false);
-    setImporting((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
+    setImporting((prev) => ({ file, expects, n: (prev?.n ?? 0) + 1 }));
     window.scrollTo({ top: 0 });
   };
   const entry = (grade: number, key: string) => cp.meta[metaKey(grade, key)];
@@ -290,29 +290,39 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
       <ImportReview
         key={importing.n}
         file={importing.file}
+        expects={importing.expects}
         grade={now}
         planned={planned}
         allowCustom
         marksOf={(grade, id) => marksIn(g.data!, entry(grade, id)?.id)}
-        onFile={chooseFile}
+        onFile={chooseFile(importing.expects)}
         onAdd={addImport}
         onCancel={() => setImporting(null)}
       />
     );
   }
-  const offer = typeof now === 'number' && (
-    <div className="mb-6 print:hidden">
+  const steps = typeof now === 'number' && (
+    <div className="my-8 border-b border-border print:hidden">
       {!anyGrades && (
-        <p className="mb-2 max-w-xl">
+        <p className="mb-4 max-w-xl">
           <span className="font-semibold">This page is optional.</span> Genesis already has your child&apos;s grades. Keep
           them here only if you like seeing everything in one place. The planner doesn&apos;t need them.
         </p>
       )}
-      <GenesisOffer
-        onFile={chooseFile}
-        label="Fill in the grades for me"
-        sources={now > 9 ? ['report-card', 'history'] : ['report-card']}
+      <GenesisStep
+        file="report-card"
+        title="This year's grades"
+        why="The newest report card has every marking period so far."
+        onFile={chooseFile('report-card')}
       />
+      {now > 9 && (
+        <GenesisStep
+          file="history"
+          title="Past years' grades"
+          why="Report cards only cover one year. Course history has the final grade for every past course."
+          onFile={chooseFile('history')}
+        />
+      )}
     </div>
   );
 
@@ -320,7 +330,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     return (
       <>
         {banner}
-        {offer}
+        {steps}
         <div className="py-6">
           <p className="text-[15px] text-text">{EMPTY_STATE}</p>
           <Link href="/planner" className="mt-2 inline-block text-[15px] font-medium text-mountie-blue hover:underline">
@@ -334,7 +344,8 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   return (
     <>
       {banner}
-      {offer}
+      {/* Reading comes first once there's something to read. */}
+      {!anyGrades && steps}
       {!editing && summary ? (
         <GradesView
           years={shown}
@@ -365,6 +376,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
           </button>
         </div>
       )}
+      {anyGrades && steps}
       <GpaSmallPrint />
     </>
   );

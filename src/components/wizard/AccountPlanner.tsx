@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { showNewChild, useActiveChild } from '@/lib/accounts/active-child';
 import type { Child } from '@/lib/accounts/children';
 import { useMembership } from '@/lib/accounts/use-membership';
+import { useChildGrades } from '@/lib/grades/use-child-grades';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
 import { metaKey } from '@/lib/accounts/enrollments';
-import { gradedEnrollmentIds } from '@/lib/accounts/grades';
+import { gradedEnrollmentIds, hasGrades, marksIn } from '@/lib/accounts/grades';
 import { usePlan } from '@/lib/journey/use-plan';
 import { getShareUrl } from '@/lib/journey/plan-state';
 import type { PlanChange } from '@/lib/journey/plan-edits';
@@ -168,14 +169,19 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
     [classOf],
   );
   const { graded, reloadGraded } = useGradedSet(child.id);
+  // Grades from Genesis can be added here too, if the parent wants them.
+  const { data: gradeData, saveMarks } = useChildGrades(child.id);
   const isGraded = useCallback(
     (enrollmentId: string, grade: number) => {
+      // Saved from a report card since the set loaded.
+      const gradeRows = Object.keys(gradeData?.grades.get(enrollmentId) ?? {}).length;
+      if (hasGrades({ gradeRows, finalOverride: gradeData?.grading.get(enrollmentId)?.finalOverride ?? null })) return true;
       if (graded) return graded.has(enrollmentId);
       // Not known yet (or the load failed): grades exist only for In progress and Completed
       // years, so treat those years' courses as graded rather than risk deleting grades.
       return yearState(grade, classOf, new Date()) !== 'planning';
     },
-    [graded, classOf],
+    [graded, gradeData, classOf],
   );
   const cp = useChildPlan(child.id, { completedYear, graded: isGraded });
   // Only for a share link's "Save to this device".
@@ -230,8 +236,11 @@ function ChildPlanner({ child, saveSharedAsChild }: { child: Child; saveSharedAs
       },
       addCustomCourse,
       setSemester,
+      // Absent until the grades load: an import must know what's there before it adds any.
+      marks: gradeData ? (grade, key) => marksIn(gradeData, entry(grade, key)?.id) : undefined,
+      saveMarks: gradeData ? saveMarks : undefined,
     };
-  }, [meta, classOf, setConfirmed, setLevelOverride, setSemester, removeCourse, addCustomCourse, isGraded]);
+  }, [meta, classOf, setConfirmed, setLevelOverride, setSemester, removeCourse, addCustomCourse, isGraded, gradeData, saveMarks]);
 
   const source: PlanSource = useMemo(
     () => ({
