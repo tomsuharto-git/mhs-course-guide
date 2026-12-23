@@ -305,8 +305,9 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     <div className="my-8 border-b border-border print:hidden">
       {!anyGrades && (
         <p className="mb-4 max-w-xl">
-          <span className="font-semibold">This page is optional.</span> Genesis already has your child&apos;s grades. Keep
-          them here only if you like seeing everything in one place. The planner doesn&apos;t need them.
+          <span className="font-semibold">This page is optional.</span> Genesis already has your child&apos;s grades. Add
+          them here if you&apos;d like the planner to check them against what later courses ask for, or to see everything
+          in one place.
         </p>
       )}
       <GenesisStep

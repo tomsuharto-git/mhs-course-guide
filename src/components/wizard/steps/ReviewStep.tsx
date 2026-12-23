@@ -75,7 +75,7 @@ export function ReviewStep({
     marks: child?.marks,
   })
     // A finished year whose grades were all enough needs nothing more.
-    .map((y) => (yearState?.(y.grade) === 'completed' ? { ...y, earn: y.earn.filter((e) => e.soFar?.standing !== 'met') } : y))
+    .map((y) => (yearState?.(y.grade) === 'completed' ? { ...y, earn: y.earn.filter((e) => e.targets.some((t) => t.standing !== 'met')) } : y))
     .filter((y) => y.earn.length > 0 || y.todo.length > 0);
 
   /** The lightest year ahead that has a course to offer for this requirement. */
@@ -203,7 +203,7 @@ export function ReviewStep({
         <ClearAll onClearAll={clearAll} isEmpty={isEmpty} />
       </div>
 
-      <WatchList years={watch} yearState={yearState} inOrder={problems.size === 0} />
+      <WatchList years={watch} yearState={yearState} inOrder={problems.size === 0} gradesHref={child?.marks ? '/grades' : undefined} />
 
       {/* Course picker modal */}
       {picker !== null && (

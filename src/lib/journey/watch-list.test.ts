@@ -61,9 +61,15 @@ describe('watchList', () => {
   it('compares grades entered so far', () => {
     const soFar = (letter: 'A' | 'B' | 'C') =>
       watchList(PLAN, { settled, marks: () => ({ grades: { MP1: letter }, final: null }) })
-        .find((y) => y.grade === 9)!.earn.map((e) => [e.courseId, e.soFar?.standing]);
+        .find((y) => y.grade === 9)!.earn.map((e) => [e.courseId, e.targets[0].standing]);
     expect(Object.fromEntries(soFar('B'))).toEqual({ 'alg-2-h': 'below', 'world-lit-h': 'unsure', 'bio-h': 'met' });
     expect(soFar('A').every(([, s]) => s === 'met')).toBe(true);
+  });
+  it('can be enough for one course and short for another', () => {
+    const e = watchList(PLAN, { settled, marks: (_, id) => (id === 'alg-2-h' ? { grades: { MP1: 85 }, final: null } : null) })
+      .find((y) => y.grade === 9)!.earn.find((x) => x.courseId === 'alg-2-h')!;
+    expect(e.soFar).toBe(85);
+    expect(e.targets.map((t) => t.standing)).toEqual(['below', 'met', 'met', 'met']);
   });
   it('has nothing for an empty plan', () => expect(watchList({ 9: [], 10: [], 11: [], 12: [] })).toEqual([]));
 });
