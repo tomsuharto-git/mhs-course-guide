@@ -532,6 +532,14 @@ export function anyUnsaved(): boolean {
   return false;
 }
 
+/** The child's plan as the server has it, or null while it's loading or has unsaved edits. */
+export function savedPlanOf(childId: string): ChildPlanState | null {
+  const s = syncs.get(childId);
+  if (!s || s.hasUnsaved()) return null;
+  const { loaded, plan, meta } = s.getSnapshot();
+  return loaded ? { plan, meta } : null;
+}
+
 /** Calls `listener` whenever any child's sync state changes. Returns the unsubscribe. */
 export function subscribeAnyUnsaved(listener: () => void): () => void {
   anyListeners.add(listener);
@@ -638,6 +646,13 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     sync.edit((s) => withMeta(s, grade, key, { levelOverride: level }));
   }, [sync]);
 
+  const setSemester = useCallback((grade: number, key: string, term: 's1' | 's2') => {
+    sync.edit((s) => {
+      const now = s.meta[metaKey(grade, key)]?.term;
+      return now === 's1' || now === 's2' ? withMeta(s, grade, key, { term }) : s;
+    });
+  }, [sync]);
+
   /**
    * False if refused for the enrollment limit. Throws RangeError for input the database
    * would refuse, so a bad form value can't jam the saves.
@@ -692,6 +707,7 @@ export function useChildPlan(childId: string, { completedYear = noCompletedYears
     batchUpdate,
     setConfirmed,
     setLevelOverride,
+    setSemester,
     addCustomCourse,
     reload,
   };

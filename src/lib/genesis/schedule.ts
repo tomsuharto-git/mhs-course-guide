@@ -21,7 +21,6 @@ export interface ScheduleCourse {
 
 export type ParsedSchedule =
   | { kind: 'schedule'; courses: ScheduleCourse[]; /** The June its school year ends. */ yearEnd: number | null }
-  | { kind: 'report-card' }
   | { kind: 'interim' }
   | { kind: 'unreadable' };
 
@@ -103,6 +102,5 @@ export function parseSchedule(all: PageText[]): ParsedSchedule {
   if (courses.length > 0) return { kind: 'schedule', courses, yearEnd: printedYearEnd(items) };
   const text = items.map((i) => i.text).join(' ');
   if (/interim/i.test(text)) return { kind: 'interim' };
-  if (/report\s*card/i.test(text)) return { kind: 'report-card' };
   return { kind: 'unreadable' };
 }

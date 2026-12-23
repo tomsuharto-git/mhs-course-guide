@@ -7,9 +7,9 @@ import type { ScheduleCourse } from './schedule';
 // near match is reported as unknown.
 
 export type ScheduleLine =
-  | { kind: 'match'; name: string; course: Course }
+  | { kind: 'match'; name: string; course: Course; /** As printed: FY, S1, S2, Q1 to Q4. */ term: string }
   /** The same name in a regular and a Resource version: the parent says which. */
-  | { kind: 'choice'; name: string; options: Course[] }
+  | { kind: 'choice'; name: string; options: Course[]; term: string }
   | { kind: 'gym'; name: string }
   | { kind: 'unknown'; name: string; term: CustomCourseTerm; level: CourseLevel };
 
@@ -28,6 +28,14 @@ export function nameKey(name: string): string {
     .split(' ')
     .map((word) => ROMAN[word] ?? word)
     .join(' ');
+}
+
+/** Which half of a year of health and gym a name on the card is, or null for any other course. */
+export function gymPart(name: string): 'health' | 'pe' | null {
+  const key = nameKey(name);
+  if (/^(HEALTH|DRIVERS ED)/.test(key) && GYM.test(key)) return 'health';
+  const found = byKey.get(key) ?? [];
+  return GYM.test(key) || (found.length > 0 && found.every((c) => c.department === 'health-pe')) ? 'pe' : null;
 }
 
 const byKey = new Map<string, Course[]>();
@@ -72,8 +80,8 @@ export function matchSchedule(courses: ScheduleCourse[]): ScheduleLine[] {
     seen.add(once);
     if (gym) lines.push({ kind: 'gym', name: 'Health and gym' });
     else if (found.length > 1) {
-      lines.push({ kind: 'choice', name: tidyName(name), options: [...found].sort((a, b) => Number(a.level === 'resource') - Number(b.level === 'resource')) });
-    } else if (found.length === 1) lines.push({ kind: 'match', name: tidyName(name), course: found[0] });
+      lines.push({ kind: 'choice', name: tidyName(name), term, options: [...found].sort((a, b) => Number(a.level === 'resource') - Number(b.level === 'resource')) });
+    } else if (found.length === 1) lines.push({ kind: 'match', name: tidyName(name), course: found[0], term });
     else lines.push({ kind: 'unknown', name: tidyName(name), term: termOf(term), level: levelOf(key) });
   }
   return lines;

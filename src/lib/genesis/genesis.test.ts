@@ -66,7 +66,7 @@ describe('parseSchedule', () => {
 
   it('says what the wrong file is', () => {
     const line = (text: string) => [{ page: 1, x: 10, y: 10, text }];
-    expect(parseSchedule(line('REPORT CARD')).kind).toBe('report-card');
+    expect(parseSchedule(line('REPORT CARD')).kind).toBe('unreadable');
     expect(parseSchedule(line('INTERIM REPORT CARD')).kind).toBe('interim');
     expect(parseSchedule(line('A recipe')).kind).toBe('unreadable');
     expect(parseSchedule([]).kind).toBe('unreadable');

@@ -12,7 +12,7 @@ import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { AddFromCatalog, readAddParam } from './AddFromCatalog';
 import { AlreadyTaken } from './steps/AlreadyTaken';
 import { GradeQuestion } from './steps/GradeQuestion';
-import { ScheduleOffer } from './steps/ScheduleImport';
+import { GenesisOffer } from '@/components/genesis/GenesisGuide';
 import type { TakenControls } from './taken-context';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
@@ -141,7 +141,7 @@ export function PlannerCore({
   const [adding, setAdding] = useState<string | null>(null);
   // A question shown before the steps (or over them, from Review).
   const [intro, setIntro] = useState<'grade' | 'taken' | null>(null);
-  const [scheduleFile, setScheduleFile] = useState<File | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
   if (loaded && !restored) {
     setRestored(true);
     const add = readAddParam();
@@ -319,7 +319,7 @@ export function PlannerCore({
 
   const editTaken = useCallback((file: File | null = null) => {
     setNinth((prev) => (prev === 'no' ? 'open' : prev));
-    setScheduleFile(file);
+    setImportFile(file);
     setIntro('taken');
     window.scrollTo({ top: 0 });
   }, []);
@@ -363,7 +363,7 @@ export function PlannerCore({
   };
   const answerGrade = (grade: Grade | null) => {
     deviceGrade?.setGrade(grade);
-    setScheduleFile(null);
+    setImportFile(null);
     setNinth('no');
     setIntro(grade !== null && grade >= 10 ? 'taken' : null);
     window.scrollTo({ top: 0 });
@@ -429,7 +429,7 @@ export function PlannerCore({
                 suspended={!!shared}
                 lookup={lookup}
                 child={child}
-                scheduleFile={scheduleFile}
+                importFile={importFile}
               />
             )}
           </>
@@ -446,7 +446,7 @@ export function PlannerCore({
         >
           {inNinth && ninth === 'no' && wizard.currentStep === 0 && (
             <div className="mb-6">
-              <ScheduleOffer onFile={editTaken} label="Fill in 9th grade for me" />
+              <GenesisOffer onFile={editTaken} label="Fill in 9th grade for me" grades={!!child?.saveMarks} />
             </div>
           )}
           {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (

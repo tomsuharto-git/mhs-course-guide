@@ -67,7 +67,8 @@ export type GradeMap = Partial<Record<Period, GradeValue>>;
 
 const LETTER_POINTS: Record<Letter, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
-const asLetter = (v: GradeValue): Letter => (typeof v === 'number' ? letterFor(roundHalfUp(v)) : v);
+/** The letter a grade stands for: 97 and A are the same grade. */
+export const asLetter = (v: GradeValue): Letter => (typeof v === 'number' ? letterFor(roundHalfUp(v)) : v);
 
 /** Assumption: letters average as A 4 to F 0, rounded half up. A and B make an A. */
 function averageLetter(values: GradeValue[]): Letter {

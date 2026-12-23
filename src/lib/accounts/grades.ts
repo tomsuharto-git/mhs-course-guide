@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/lib/supabase/database.types';
 import { PERIODS, type GradeMap, type GradeValue, type Letter, type Period } from '@/lib/grades/grade-math';
+import type { Marks } from '@/lib/genesis/report-card';
 import { classifySaveError, SaveError } from './enrollments';
 
 // A signed-in family's grades for one child. Imports the Supabase client, so only account
@@ -98,6 +99,12 @@ export async function loadChildGrades(childId: string): Promise<ChildGrades> {
  */
 export function hasGrades({ gradeRows, finalOverride }: { gradeRows: number; finalOverride: GradeValue | null }): boolean {
   return gradeRows > 0 || finalOverride !== null;
+}
+
+/** One course's grades as a report card would list them, or null for a course with no id yet. */
+export function marksIn(data: ChildGrades, enrollmentId: string | undefined): Marks | null {
+  if (!enrollmentId) return null;
+  return { grades: data.grades.get(enrollmentId) ?? {}, final: data.grading.get(enrollmentId)?.finalOverride ?? null };
 }
 
 /** The ids of the child's enrollments that have grades (see hasGrades). */
