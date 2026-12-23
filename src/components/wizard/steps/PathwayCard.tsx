@@ -50,7 +50,16 @@ export function PathwayCard({
         <span className="min-w-0">
           <span className="block font-semibold text-text">{pathway.label}</span>
           {pathway.description && <span className="block text-[15px] text-text-muted">{pathway.description}</span>}
-          {!selected && <span className="mt-0.5 block text-[15px] leading-snug text-text-muted">{pathwayCourses(pathway)}</span>}
+          {!selected && (
+            <span className="mt-1.5 block space-y-1 text-[15px] leading-snug text-text-muted">
+              {pathwayYears(pathway, settledYears).map(({ grade, text }) => (
+                <span key={grade} className="flex gap-2.5">
+                  <span className="w-9 shrink-0 text-text">{grade}th</span>
+                  <span className="min-w-0">{text}</span>
+                </span>
+              ))}
+            </span>
+          )}
         </span>
       </button>
 
@@ -106,13 +115,22 @@ const label = (id: string) => {
   return note ? `${course.name} (${note})` : course.name;
 };
 
-/** The pathway's own courses in order: "Global Studies H, U.S. History I H, … or 8 others". */
-function pathwayCourses(pathway: PathwayOption): string {
-  return [9, 10, 11, 12]
-    .filter((g) => pathway.courses[g])
+/** What to do with the cards below it. */
+export function PickPath() {
+  return (
+    <>
+      <span className="font-semibold">Pick the path that fits best.</span>{' '}
+      <span className="text-text-muted">It fills in each year, and you can change any of them later.</span>
+    </>
+  );
+}
+
+/** The pathway's own courses, year by year. A year already taken isn't this pathway's to offer. */
+function pathwayYears(pathway: PathwayOption, settled: SettledYears): { grade: number; text: string }[] {
+  return ([9, 10, 11, 12] as const)
+    .filter((g) => pathway.courses[g] && !settled[g])
     .map((g) => {
       const others = (pathway.choices?.[g]?.length ?? 1) - 1;
-      return label(pathway.courses[g]) + (others > 0 ? ` (or ${others} other${others === 1 ? '' : 's'})` : '');
-    })
-    .join(', ');
+      return { grade: g, text: label(pathway.courses[g]) + (others > 0 ? ` (or ${others} other${others === 1 ? '' : 's'})` : '') };
+    });
 }

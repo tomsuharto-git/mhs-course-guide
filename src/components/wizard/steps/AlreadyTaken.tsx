@@ -28,7 +28,9 @@ interface AlreadyTakenProps {
   locked: (grade: number, key: string) => boolean;
   addCourse: (grade: number, courseId: string) => void;
   removeCourse: (grade: number, courseId: string) => void;
-  /** `saved`: Continue, not Skip. */
+  /** The main button, and what happens after it. */
+  next: { label: string; note?: string };
+  /** `saved`: the main button, not Skip. */
   onDone: (saved: boolean) => void;
   suspended?: boolean;
   lookup?: CourseLookup;
@@ -47,6 +49,7 @@ export function AlreadyTaken({
   locked,
   addCourse,
   removeCourse,
+  next,
   onDone,
   suspended = false,
   lookup = CATALOG_LOOKUP,
@@ -158,7 +161,7 @@ export function AlreadyTaken({
           />
         )}
         <GenesisStep
-          number={older ? 2 : 1}
+          number={older ? 2 : child?.saveMarks ? 1 : undefined}
           file="schedule"
           title="This year's courses"
           why={
@@ -182,7 +185,7 @@ export function AlreadyTaken({
       </div>
 
       <p className="mb-6 text-text-muted">
-        {Object.keys(added).length > 0 ? 'Check the courses below, then press Continue.' : 'Or pick the courses by hand:'}
+        {Object.keys(added).length > 0 ? 'Check the courses below. Anything missing? Add it here.' : 'Or pick the courses by hand:'}
       </p>
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {years.map((grade) => {
@@ -277,13 +280,14 @@ export function AlreadyTaken({
         })}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
+      {next.note && <p className="mt-9 max-w-xl border-t border-border pt-5 text-text-muted">{next.note}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
         <button
           type="button"
           onClick={finish}
           className="px-5 py-2.5 rounded-lg bg-mountie-blue text-white text-[15px] font-medium hover:bg-mountie-dark transition-colors"
         >
-          Continue
+          {next.label}
         </button>
         <button type="button" onClick={() => onDone(false)} className="py-2 text-[15px] text-text-muted hover:text-text hover:underline">
           Skip for now

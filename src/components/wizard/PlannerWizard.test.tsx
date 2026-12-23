@@ -209,7 +209,7 @@ describe('a 10th to 12th grader', () => {
     start(10);
     change('Grade 9 Mathematics', 'geom-h');
     change('Grade 10 Mathematics', 'alg-2-h');
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Next: plan|Back to)/ }));
   };
 
   it('a 9th grader goes straight to step 1', () => {
@@ -224,12 +224,31 @@ describe('a 10th to 12th grader', () => {
     });
     step(1);
     expect(screen.queryByText('What was your middle school math level?')).toBeNull();
-    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
+    fireEvent.click(screen.getByText('Honors'));
     expect(saved()[9]).toContain('geom-h');
     expect(saved()[10]).toContain('alg-2-h');
     expect([saved()[11], saved()[12]]).toEqual([['precalc-h'], ['calc-h']]);
     const note = within(screen.getByRole('complementary', { name: 'Still possible' }));
     expect(note.getByText(/Still possible by 12th grade/).parentElement!.textContent).toMatch(/AP Calculus \(AB\)/);
+  });
+
+  it('says where the button goes, what each subject needs, and ticks only subjects planned ahead', () => {
+    start(10);
+    change('Grade 9 Mathematics', 'geom-h');
+    change('Grade 10 Mathematics', 'alg-2-h');
+    expect(screen.getByText(/one subject at a time, starting with English/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: plan 11th and 12th grade' }));
+    expect(screen.getByText(/Step 1 of/)).toBeTruthy();
+    step(1);
+    expect(screen.getByText('Choose Math for 11th and 12th grade.')).toBeTruthy();
+    // Each path lists only the years left to choose.
+    expect(screen.getByText('Honors').closest('button')!.textContent).toMatch(/^Honors11thPrecalculus/);
+    const mathOption = () => screen.getByRole('option', { name: /^2\. Math/ }).textContent;
+    expect(mathOption()).toBe('2. Math');
+    expect(screen.getByRole('button', { name: 'Skip to Science' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Honors'));
+    expect(mathOption()).toBe('2. Math ✓');
+    expect(screen.getByRole('button', { name: 'Next: Science' })).toBeTruthy();
   });
 
   it('Skip leaves finished years empty through every step, and says so', () => {
@@ -248,9 +267,9 @@ describe('a 10th to 12th grader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     step(1);
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
+    fireEvent.click(screen.getByText('Honors'));
     expect(saved()[10]).toEqual(['alg-2-h']);
-    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
+    fireEvent.click(screen.getByText('Academic'));
     expect(saved()[10]).toEqual(['alg-2']);
   });
 
@@ -259,9 +278,9 @@ describe('a 10th to 12th grader', () => {
     change('Grade 9 Mathematics', 'alg-2-h');
     change('Grade 10 Mathematics', 'ap-precalc');
     change('Grade 11 Mathematics', 'ap-stats');
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Next: plan|Back to)/ }));
     step(1);
-    expect(screen.getByText(/None of our pathways follow on/)).toBeTruthy();
+    expect(screen.getByText('Pick a course for each year.')).toBeTruthy();
     const list = screen.getByLabelText(/^Grade 12/) as HTMLSelectElement;
     const options = [...list.options].map((o) => o.value);
     expect(options).toContain('ap-calc-ab');
@@ -293,23 +312,23 @@ describe('a 10th to 12th grader', () => {
     render(<PlannerWizard />);
     fireEvent.click(screen.getByRole('button', { name: 'Set grade' }));
     fireEvent.click(screen.getByRole('button', { name: /^10Class of/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Next: plan|Back to)/ }));
     expect(saved()[9]).toEqual(['geom-h', 'pe-yoga', 'health-9']);
   });
 
-  it("this year's suggestion becomes settled once Continue is pressed", () => {
+  it("this year's suggestion becomes settled once the main button is pressed", () => {
     start(10);
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     step(1);
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
+    fireEvent.click(screen.getByText('Honors'));
     step(7);
     fireEvent.click(screen.getByRole('button', { name: 'Edit what you took' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Next: plan|Back to)/ }));
     step(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all pathways' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all paths' }));
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
+    fireEvent.click(screen.getByText('Academic'));
     expect(saved()[10]).toContain('alg-2-h');
     expect(saved()[10]).not.toContain('alg-2');
   });
@@ -336,7 +355,7 @@ describe('a 10th to 12th grader', () => {
   it('changing 12th grade keeps the Still possible note', () => {
     enterMath();
     step(1);
-    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
+    fireEvent.click(screen.getByText('Honors'));
     fireEvent.click(screen.getByText('AP Statistics'));
     expect(saved()[12]).toEqual(['ap-stats']);
     expect(screen.getByRole('complementary', { name: 'Still possible' })).toBeTruthy();

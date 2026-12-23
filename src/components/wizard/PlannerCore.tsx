@@ -11,6 +11,8 @@ import { WIZARD_STEPS } from '@/data/wizard/steps';
 import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { AddFromCatalog, readAddParam } from './AddFromCatalog';
 import { AlreadyTaken } from './steps/AlreadyTaken';
+import { HEALTH_AUTO_COURSES } from '@/data/wizard/health-auto';
+import { gradesText } from '@/lib/journey/grades-text';
 import { GradeQuestion } from './steps/GradeQuestion';
 import type { TakenControls } from './taken-context';
 import { WizardLayout } from './WizardLayout';
@@ -18,10 +20,10 @@ import { WizardContent } from './WizardContent';
 import { getCourseById } from '@/data/courses';
 import { useDeviceGrade, type DeviceGrade } from '@/lib/journey/device-grade';
 import type { YearState } from '@/lib/journey/year-state';
-import type { CourseLookup } from '@/lib/journey/course-lookup';
+import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import type { KeepEntry, PlanChange } from '@/lib/journey/plan-edits';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
-import { departmentCourses, restoreWizard } from '@/lib/journey/restore-wizard';
+import { restoreWizard } from '@/lib/journey/restore-wizard';
 import { departmentClearChanges, type GradeOpen, gradeChoiceBlockers, gradeChoiceChanges, pathwayChanges } from '@/lib/journey/wizard-edits';
 
 // The planner wizard, minus where its plan lives. No account code here: this ships on the
@@ -329,18 +331,17 @@ export function PlannerCore({
     if (takenYears.length > 1) editTaken();
   }, [clearAll, takenYears, editTaken]);
 
-  // Determine which steps have been "completed"
+  // The years still to plan. For a student with nothing ahead (a senior), every year counts.
+  const ahead = [9, 10, 11, 12].filter((g) => !takenYears.includes(g));
+  const toPlan = ahead.length > 0 ? ahead : [9, 10, 11, 12];
+  // A subject is ticked once the years ahead have something in it: what was already taken
+  // doesn't make it done. A plan changed by hand matches no pathway but still counts.
   const completedSteps = new Set<number>();
-  // A plan changed by hand matches no pathway but still covers the department.
+  const has = (match: (id: string) => boolean) => toPlan.some((g) => (plan[g] ?? []).some(match));
   (['english', 'math', 'science', 'social-studies', 'world-languages'] as const).forEach((dept, i) => {
-    if (wizard.selections[dept] || departmentCourses(plan, dept).length > 0) completedSteps.add(i);
+    if (has((id) => (lookup ?? CATALOG_LOOKUP).get(id)?.department === dept)) completedSteps.add(i);
   });
-  const healthCourses = ['health-9', 'drivers-ed-10', 'health-11', 'health-12'];
-  if (healthCourses.some((id) =>
-    [9, 10, 11, 12].some((g) => (plan[g] ?? []).includes(id))
-  )) {
-    completedSteps.add(5);
-  }
+  if (has((id) => Object.values(HEALTH_AUTO_COURSES).includes(id))) completedSteps.add(5);
 
   const emptyYears = takenYears.filter((g) => yearState?.(g) === 'completed' && (plan[g] ?? []).length === 0);
 
@@ -349,12 +350,22 @@ export function PlannerCore({
     setNinth('used');
     setSuggested((prev) => new Set([...prev].filter((k) => k !== `${grade}:${key}`)));
   };
+  const nothingAhead = ahead.length > 0 && ahead.every((g) => (plan[g] ?? []).length === 0);
+  const backTo = nothingAhead ? 0 : wizard.currentStep;
+  const afterTaken =
+    backTo === 0 && ahead.length > 0
+      ? {
+          label: `Next: plan ${gradesText(ahead)}`,
+          note: `Next, choose courses for ${gradesText(ahead)}, one subject at a time, starting with English. The courses above stay as they are.`,
+        }
+      : { label: `Back to ${WIZARD_STEPS[backTo].label}` };
   const closeIntro = (saved: boolean) => {
     // Opened and skipped with nothing changed: 9th grade works as it always did.
     setNinth((prev) => (prev === 'open' ? (saved ? 'used' : 'no') : prev));
     if (saved) setSuggested(new Set());
-    // The answers may have changed what the plan matches; stay on the same step.
-    setWizard((prev) => ({ ...restoreWizard(plan), currentStep: prev.currentStep }));
+    // The answers may have changed what the plan matches. Back to the same step, or to the
+    // first subject when the years ahead are still empty.
+    setWizard((prev) => ({ ...restoreWizard(plan), currentStep: saved && nothingAhead ? 0 : prev.currentStep }));
     setIntro(null);
     window.scrollTo({ top: 0 });
   };
@@ -421,6 +432,7 @@ export function PlannerCore({
                   settle(grade, id);
                   removeCourse(grade, id);
                 }}
+                next={afterTaken}
                 onDone={closeIntro}
                 suspended={!!shared}
                 lookup={lookup}

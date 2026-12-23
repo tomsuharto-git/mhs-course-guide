@@ -6,7 +6,7 @@ import { WizardState } from '@/data/wizard/types';
 import { languageEntryPoints } from '@/data/wizard/language-pathways';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
-import { PathwayCard } from './PathwayCard';
+import { PathwayCard, PickPath } from './PathwayCard';
 import { PlannedCoursesNote } from './PlannedCoursesNote';
 import { departmentCourses } from '@/lib/journey/restore-wizard';
 import { settledYears } from '@/lib/journey/from-taken';
@@ -145,6 +145,9 @@ export function LanguageSelectStep({
         Change language: {entryPoint?.label}
       </button>
 
+      <p className="mb-3">
+        <PickPath />
+      </p>
       <div className="space-y-3">
         {entryPoint?.pathways.map((pathway) => (
           <PathwayCard

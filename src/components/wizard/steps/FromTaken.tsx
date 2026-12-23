@@ -6,12 +6,14 @@ import type { Department } from '@/data/types';
 import type { PathwayOption, WizardState } from '@/data/wizard/types';
 import { courseLabel } from '@/lib/journey/course-label';
 import { fittingPathways, type SettledYears } from '@/lib/journey/from-taken';
+import { gradesText } from '@/lib/journey/grades-text';
+import { WIZARD_STEPS } from '@/data/wizard/steps';
 import type { CoursePlan } from '@/lib/journey/plan-state';
 import { canFollow, takenBefore } from '@/lib/journey/still-possible';
 import type { TakenControls } from '../taken-context';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
-import { PathwayCard } from './PathwayCard';
+import { PathwayCard, PickPath } from './PathwayCard';
 import { StillPossible } from './StillPossible';
 
 interface FromTakenProps {
@@ -63,13 +65,16 @@ export function FromTaken({
 
   return (
     <div>
-      <WizardHeader stepIndex={stepIndex} subtitle="Continue from what you’ve taken" />
+      <WizardHeader
+        stepIndex={stepIndex}
+        subtitle={open.length > 0 ? `Choose ${WIZARD_STEPS[stepIndex].label} for ${gradesText(open)}.` : undefined}
+      />
 
       <div className="mb-5 flex items-start justify-between gap-3 border-y border-border py-3 text-[15px]">
         <ul>
           {Object.entries(years).map(([grade, ids]) => (
             <li key={grade}>
-              <span className="text-text-muted">Grade {grade}:</span>{' '}
+              <span className="text-text-muted">{grade}th grade:</span>{' '}
               {ids && ids.length > 0 ? ids.map((id) => courseLabel(getCourseById(id)!)).join(', ') : 'Not entered'}
             </li>
           ))}
@@ -83,12 +88,15 @@ export function FromTaken({
         <p className="text-[15px] text-text-muted">Every year is filled in for this subject.</p>
       ) : (
         <>
-          <p className="mb-3 text-[15px] text-text-muted">
-            {eachYear
-              ? fits.length === 0
-                ? 'None of our pathways follow on from these courses. Pick each year yourself.'
-                : 'Each list shows the courses that can come next.'
-              : 'These pathways follow on from your courses so far.'}
+          <p className="mb-3">
+            {eachYear ? (
+              <>
+                <span className="font-semibold">Pick a course for each year.</span>{' '}
+                <span className="text-text-muted">Each list shows what can come next.</span>
+              </>
+            ) : (
+              <PickPath />
+            )}
           </p>
           {eachYear ? (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -122,11 +130,11 @@ export function FromTaken({
                 onClick={() => setEachYear(!eachYear)}
                 className="py-1.5 text-[15px] font-medium text-mountie-blue hover:underline"
               >
-                {eachYear ? 'Show pathways that fit' : 'Pick each year yourself'}
+                {eachYear ? 'Choose a path instead' : 'Pick each year yourself'}
               </button>
             )}
             <button type="button" onClick={onShowAll} className="py-1.5 text-[15px] text-text-muted hover:text-text hover:underline">
-              Show all pathways
+              Show all paths
             </button>
           </div>
         </>
@@ -134,7 +142,15 @@ export function FromTaken({
 
       <StillPossible plan={plan} department={department} nextGrade={open[0] ?? 13} lastChange={wizard.lastChange} />
 
-      <WizardNavButtons currentStep={stepIndex} onNext={goNext} onBack={goBack} canAdvance />
+      <WizardNavButtons
+        currentStep={stepIndex}
+        onNext={goNext}
+        onBack={goBack}
+        canAdvance
+        // Nothing chosen for the years ahead: the button says so.
+        skipping={open.length > 0 && !plannedLater}
+        nextLabel={open.length > 0 && !plannedLater ? `Skip to ${WIZARD_STEPS[stepIndex + 1].label}` : undefined}
+      />
     </div>
   );
 }

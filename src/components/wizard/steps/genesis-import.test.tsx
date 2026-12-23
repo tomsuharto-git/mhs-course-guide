@@ -155,13 +155,13 @@ describe('schedule import, signed out', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add 2 courses' }));
     expect(screen.getByText('What are you taking this year?')).toBeTruthy();
     expect(screen.queryByText('Grade 10')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^(Next: plan|Back to)/ }));
     expect(saved()[9]).toEqual(['alg-2-h', 'film-making', 'health-9', 'pe-year-9']);
     fireEvent.change(screen.getByLabelText('Go to step'), { target: { value: '1' } });
     expect(screen.getAllByText(/Algebra II Honors/).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all pathways' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all paths' }));
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
+    fireEvent.click(screen.getByText('Academic'));
     expect(saved()[9]).toContain('alg-2-h');
     expect(saved()[9]).not.toContain('geom');
   });
@@ -258,6 +258,7 @@ describe('grades on a child’s plan', () => {
         locked={() => false}
         addCourse={addCourse}
         removeCourse={vi.fn()}
+        next={{ label: 'Continue' }}
         onDone={vi.fn()}
         child={{ addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks: () => null } as unknown as ChildPlanControls}
       />,
@@ -300,6 +301,7 @@ describe('schedule import on a child’s plan', () => {
         locked={() => false}
         addCourse={vi.fn()}
         removeCourse={vi.fn()}
+        next={{ label: 'Continue' }}
         onDone={vi.fn()}
         child={{ addCustomCourse } as unknown as ChildPlanControls}
       />,
