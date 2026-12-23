@@ -1,7 +1,8 @@
 import type { PageText } from './schedule';
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const MAX_PAGES = 10;
+// A printed course history holds about six courses a page.
+const MAX_PAGES = 40;
 
 /**
  * The file's text with its place on each page. Runs in the browser: the file is never sent

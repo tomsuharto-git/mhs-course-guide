@@ -5,28 +5,33 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 // The way in to the Genesis import: one quiet line, then a full-screen walkthrough that ends in
 // the file picker. Always optional: everything can be entered by hand.
 
-/** The line that offers it. */
+/** The three files parents can get from Genesis. */
+export type GenesisSource = 'schedule' | 'history' | 'report-card';
+
+const NAMES: Record<GenesisSource, string> = {
+  schedule: "This year's schedule",
+  history: 'Past course history',
+  'report-card': 'Report card',
+};
+
+/** The line that offers it. The first source opens first. */
 export function GenesisOffer({
   onFile,
   label,
-  grades = false,
-  earlierYears = false,
+  sources,
 }: {
   onFile: (file: File) => void;
   label: string;
-  /** Grades are kept too (signed in). */
-  grades?: boolean;
-  /** The student has finished years a report card could fill in. */
-  earlierYears?: boolean;
+  sources: GenesisSource[];
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="text-[15px] text-text-muted">
-      Have a report card in Genesis?{' '}
+      Use Genesis?{' '}
       <button type="button" onClick={() => setOpen(true)} className="rounded py-2 font-medium text-mountie-blue hover:underline">
         {label}
       </button>
-      {open && <GenesisGuide onFile={onFile} onClose={() => setOpen(false)} grades={grades} earlierYears={earlierYears} />}
+      {open && <GenesisGuide onFile={onFile} onClose={() => setOpen(false)} sources={sources} />}
     </div>
   );
 }
@@ -45,29 +50,29 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
 
 const B = ({ children }: { children: ReactNode }) => <b className="font-semibold">{children}</b>;
 
+const INTRO: Record<GenesisSource, string> = {
+  schedule: "One file fills in this year's courses.",
+  history: 'One file fills in every finished high school year.',
+  'report-card': 'One file fills in the grades so far, and any courses that are missing.',
+};
+
 function GenesisGuide({
   onFile,
   onClose,
-  grades,
-  earlierYears,
+  sources,
 }: {
   onFile: (file: File) => void;
   onClose: () => void;
-  grades: boolean;
-  earlierYears: boolean;
+  sources: GenesisSource[];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
-  const [schedule, setSchedule] = useState(false);
+  const [source, setSource] = useState(sources[0]);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  const swap = (to: boolean) => {
-    setSchedule(to);
-    ref.current?.scrollTo?.({ top: 0 });
-  };
   return (
     <dialog
       ref={ref}
@@ -85,21 +90,26 @@ function GenesisGuide({
         <h2 id={title} className="mt-4 text-5xl leading-none font-[family-name:var(--font-heading)]">
           Fill it in from Genesis
         </h2>
-        <p className="mt-3 text-text-muted">
-          {schedule
-            ? "The schedule fills in this year's courses."
-            : grades
-              ? 'One report card fills in the courses and the grades so far.'
-              : 'One report card fills in the courses.'}{' '}
-          You&apos;ll see everything before it&apos;s added.
-        </p>
-        <p className="mt-1">
-          <button type="button" onClick={() => swap(!schedule)} className={LINK}>
-            {schedule ? 'Use a report card instead' : 'No report card yet, or missing a second-semester course? Use the schedule'}
-          </button>
-        </p>
-        <ol className="mt-5 space-y-9">
-          {schedule ? (
+        {sources.length > 1 && (
+          <div role="group" aria-label="Which file" className="mt-5 flex flex-wrap gap-x-6 border-b border-border">
+            {sources.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={s === source}
+                onClick={() => setSource(s)}
+                className={`-mb-px border-b-2 py-2 text-[15px] ${
+                  s === source ? 'border-text font-semibold text-text' : 'border-transparent text-mountie-blue hover:underline'
+                }`}
+              >
+                {NAMES[s]}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="mt-4 text-text-muted">{INTRO[source]} You&apos;ll see everything before it&apos;s added.</p>
+        <ol className="mt-6 space-y-9">
+          {source === 'schedule' && (
             <>
               <Step title="1. Open Summary in Genesis">
                 <p className="mt-2">
@@ -122,7 +132,8 @@ function GenesisGuide({
                 />
               </Step>
             </>
-          ) : (
+          )}
+          {source !== 'schedule' && (
             <>
               <Step title="1. Open Grading in Genesis">
                 <p className="mt-2">
@@ -130,6 +141,7 @@ function GenesisGuide({
                 </p>
                 <Shot name="menu-grading" width={825} height={825} alt="The Genesis menu, with Grading circled under Student Data." small />
               </Step>
+              {source === 'report-card' ? (
               <Step title="2. Open the newest report card">
                 <p className="mt-2">
                   Choose <B>Available Report Cards</B>. On a phone it&apos;s at the bottom: swipe the bar to the left.
@@ -140,14 +152,30 @@ function GenesisGuide({
                   one: it has the earlier marking periods too.
                 </p>
                 <Shot name="report-cards" width={1188} height={456} alt="The list of report cards. The PDF icon next to MP1 Report Card is circled, not the one next to Interim Report 1." />
-                {earlierYears && (
-                  <p className="mt-4">
-                    For an earlier high school year, choose that year&apos;s MP4 report card. Add one file at a time.
-                  </p>
-                )}
               </Step>
+              ) : (
+                <Step title="2. Open Grade History">
+                  <p className="mt-2">
+                    Choose <B>Grade History</B>. On a phone it&apos;s at the bottom. It lists every finished year.
+                  </p>
+                  <Shot name="tab-history" width={1188} height={170} alt="The bar at the bottom of Grading, with Grade History circled." />
+                </Step>
+              )}
             </>
           )}
+          {source === 'history' && (
+            <Step title="3. Print it to a PDF">
+              <p className="mt-2">
+                This one is a web page, so it has to be printed to a file. On an iPhone, open your browser&apos;s <B>Share</B>{' '}
+                menu and choose <B>Print</B>. In the preview, tap <B>Share</B> again, then <B>Save to Files</B>.
+              </p>
+              <Shot name="save-to-files" width={1078} height={270} alt="The iPhone Share menu, with Save to Files circled." />
+              <p className="mt-4">
+                On a computer or an Android phone, choose <B>Print</B>, then <B>Save as PDF</B>.
+              </p>
+            </Step>
+          )}
+          {source !== 'history' && (
           <Step title="3. Save the PDF">
             <p className="mt-2">
               On an iPhone, open your browser&apos;s <B>Share</B> menu and choose <B>Save to Files</B>. If you don&apos;t see
@@ -156,9 +184,11 @@ function GenesisGuide({
             <Shot name="save-to-files" width={1078} height={270} alt="The iPhone Share menu, with Save to Files circled." />
             <p className="mt-4">On a computer or an Android phone, download it.</p>
           </Step>
+          )}
           <Step title="4. Choose the file">
             <p className="mt-2 mb-4">
-              Come back to this page and choose the PDF you saved. Genesis may have named it &ldquo;parents&rdquo;.
+              Come back to this page and choose the PDF you saved.
+              {source !== 'history' && <> Genesis may have named it &ldquo;parents&rdquo;.</>}
             </p>
             <FileLink
               onFile={(file) => {

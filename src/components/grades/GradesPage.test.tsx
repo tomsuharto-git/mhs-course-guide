@@ -302,12 +302,51 @@ describe('from a report card', () => {
     render(<GradesPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Fill in the grades for me' }));
     fireEvent.change(screen.getByLabelText('Choose the PDF'), { target: { files: [new File(['x'], 'parents.pdf')] } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 course and 2 grades' }));
+    await screen.findByRole('button', { name: 'Add 1 course and 2 grades' });
+    // The typed 97 agrees with the printed A, so it stays and nobody is asked.
+    expect(screen.queryByLabelText('Which grades to keep for Geometry H')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 course and 2 grades' }));
     expect((childPlan.current.addCourse as ReturnType<typeof vi.fn>).mock.calls).toEqual([[10, 'bio-h']]);
     expect(saveMarks.mock.calls).toEqual([[10, [
       { key: 'geom-h', marks: { grades: { MP2: 'B' }, final: null } },
       { key: 'bio-h', marks: { grades: { MP1: 'A' }, final: null } },
     ]]]);
-    expect(screen.getByRole('status').textContent).toBe('Added from the report card.');
+    expect(screen.getByRole('status').textContent).toBe('Added from Genesis.');
+  });
+
+  it('asks before replacing a typed grade that differs', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    signedIn(child(2029));
+    planWith({ 10: ['geom-h'] }, { '10:geom-h': entry('e-g', 'Geometry Honors', { courseId: 'geom-h', department: 'math' }) });
+    gradesWith({ grades: new Map([['e-g', { MP1: 72 }]]) });
+    const saveMarks = vi.fn();
+    Object.assign(childGrades.current, { saveMarks });
+    const at = (x: number, y: number, text: string) => ({ page: 1, x, y, text });
+    readPdf.mockResolvedValue([
+      at(612, 47, 'REPORT CARD'), at(628, 66, 'School Year:'), at(680, 67, '2026-27'),
+      at(76, 139, 'Course Name'), at(194, 139, 'Teacher'), at(256, 139, 'MP1'), at(35, 160, 'GEOMETRY H'), at(259, 160, 'B'),
+    ]);
+    render(<GradesPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the grades for me' }));
+    fireEvent.change(screen.getByLabelText('Choose the PDF'), { target: { files: [new File(['x'], 'parents.pdf')] } });
+    const which = await screen.findByLabelText('Which grades to keep for Geometry H');
+    expect(which.textContent).toBe('Keep yours: MP1 72Use the one from Genesis: MP1 B');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    fireEvent.change(which, { target: { value: 'file' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 grade' }));
+    expect(saveMarks.mock.calls).toEqual([[10, [{ key: 'geom-h', marks: { grades: { MP1: 'B' }, final: null } }]]]);
+  });
+
+  it('says the page is optional until there are grades', () => {
+    signedIn(child(2029));
+    gradesWith();
+    const { unmount } = render(<GradesPage />);
+    expect(screen.getByText('This page is optional.')).toBeTruthy();
+    unmount();
+    gradesWith({ grades: new Map([['e-c', { MP1: 90 }]]) });
+    render(<GradesPage />);
+    expect(screen.queryByText('This page is optional.')).toBeNull();
   });
 });

@@ -98,8 +98,8 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
             <Link href="/planner" onClick={() => setActive(child.id)} aria-label={`Plan courses for ${child.display_name}`} className="hover:underline">
               Plan courses
             </Link>
-            <Link href="/grades" onClick={() => setActive(child.id)} aria-label={`Grades for ${child.display_name}`} className="hover:underline">
-              Grades
+            <Link href="/grades" onClick={() => setActive(child.id)} aria-label={`Grades (optional) for ${child.display_name}`} className="hover:underline">
+              Grades (optional)
             </Link>
           </div>
         </div>

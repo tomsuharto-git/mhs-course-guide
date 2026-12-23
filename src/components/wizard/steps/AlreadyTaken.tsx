@@ -16,6 +16,7 @@ import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportRe
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
 
 const CORE: Department[] = ['english', 'math', 'science', 'social-studies', 'world-languages'];
+const joinWithAnd = (grades: number[]) => grades.join(', ').replace(/, (?=\d+$)/, ' and ');
 const isPe = (c: Course) => c.department === 'health-pe';
 
 interface AlreadyTakenProps {
@@ -60,7 +61,7 @@ export function AlreadyTaken({
   const [importing, setImporting] = useState<{ file: File; n: number } | null>(
     importFile ? { file: importFile, n: 0 } : null,
   );
-  const [added, setAdded] = useState<{ count: number; grade: number } | null>(null);
+  const [added, setAdded] = useState<{ count: number; grades: number[] } | null>(null);
 
   const inYear = (grade: number) =>
     (plan[grade] ?? []).map((id) => lookup.get(id)).filter((c): c is Course => c !== undefined);
@@ -89,13 +90,13 @@ export function AlreadyTaken({
     setImporting((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
   };
   const planned: AlreadyPlanned = (id, into) => {
-    const at = [9, 10, 11, 12].find((g) => (plan[g] ?? []).includes(id));
+    const at = [into, 9, 10, 11, 12].find((g) => (plan[g] ?? []).includes(id));
     return at === undefined ? null : { grade: at, skip: at === into || years.includes(at) || lockedLater(id) };
   };
-  const addImport = (adds: ImportAdds) => {
-    const count = applyImport(adds, { plan, lookup, addCourse, removeCourse, child });
-    if (adds.gym) setGym((prev) => ({ ...prev, [adds.grade]: true }));
-    setAdded({ count, grade: adds.grade });
+  const addImport = (all: ImportAdds[]) => {
+    const count = all.reduce((n, adds) => n + applyImport(adds, { plan, lookup, addCourse, removeCourse, child }), 0);
+    setGym((prev) => ({ ...prev, ...Object.fromEntries(all.filter((a) => a.gym).map((a) => [a.grade, true])) }));
+    setAdded({ count, grades: all.map((a) => a.grade) });
     setImporting(null);
     window.scrollTo({ top: 0 });
   };
@@ -122,7 +123,6 @@ export function AlreadyTaken({
         grade={now}
         planned={planned}
         allowCustom={!!child}
-        marksOf={child?.marks}
         onFile={chooseFile}
         onAdd={addImport}
         onCancel={() => setImporting(null)}
@@ -143,15 +143,15 @@ export function AlreadyTaken({
           <p role="status" className="text-[15px] font-medium text-green-800">
             {added.count === 0
               ? 'No new courses to add.'
-              : `Added ${added.count} course${added.count === 1 ? '' : 's'} to grade ${added.grade}, below.`}{' '}
+              : `Added ${added.count} course${added.count === 1 ? '' : 's'} to ${added.grades.length > 1 ? 'grades' : 'grade'} ${joinWithAnd(added.grades)}, below.`}{' '}
             {years.length > 1 ? 'Fill in the other years, then press Continue.' : 'Check the list, then press Continue.'}
           </p>
         )}
         <GenesisOffer
           onFile={chooseFile}
           label={added === null ? 'Fill this in for me' : 'Add another'}
-          grades={!!child?.saveMarks}
-          earlierYears={years.length > 1}
+          // Past years first, then whichever is left.
+          sources={years.length === 1 ? ['schedule'] : added && !added.grades.includes(now) ? ['schedule', 'history'] : ['history', 'schedule']}
         />
       </div>
 

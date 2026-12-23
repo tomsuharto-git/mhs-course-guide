@@ -7,26 +7,39 @@ import type { Course } from '@/data/types';
 import { DeptDot } from '@/components/shared/DeptDot';
 import type { ImportAdds } from '@/lib/genesis/apply-import';
 import { compareMarks, countMarks, marksText, mergeMarks } from '@/lib/genesis/compare-marks';
-import { gymPart, matchSchedule, nameKey, scheduleGrade, type ScheduleLine } from '@/lib/genesis/match';
+import { gymPart, matchSchedule, nameKey, scheduleGrade, tidyName, type ScheduleLine } from '@/lib/genesis/match';
 import { readPdf } from '@/lib/genesis/read-pdf';
-import { parseGenesis, termOfMarks, type Marks, type ParsedCard, type ParsedFile } from '@/lib/genesis/report-card';
-import type { ParsedSchedule } from '@/lib/genesis/schedule';
+import { parseGenesis, termOfMarks, type CardCourse, type Marks, type ParsedFile } from '@/lib/genesis/report-card';
 import { courseLabel } from '@/lib/journey/course-label';
 import { schoolYearEnd } from '@/lib/school-year';
 import { FileLink } from './GenesisGuide';
 
-// Shows what a report card or schedule PDF would add, before anything is added. The file is
+// Shows what a schedule, course history or report card PDF would add, before anything is added. The file is
 // read here, in the browser, and never sent anywhere.
 
 /** Where a course already is: `skip` when it stays there, otherwise it moves to `grade`. */
 export type AlreadyPlanned = (courseId: string, grade: number) => { grade: number; skip: boolean } | null;
 
-type Readable = ParsedCard | Extract<ParsedSchedule, { kind: 'schedule' }>;
-
 const PROBLEMS = {
-  interim: 'This is an interim report. Choose a report card, or the schedule.',
-  unreadable: "We couldn't read this file. Choose a report card, or the List schedule (not Bell). You can also enter everything by hand.",
+  interim: 'This is an interim report. Choose a report card, the schedule or the course history.',
+  unreadable:
+    "We couldn't read this file. Check that it's the one shown in the steps (for the schedule: List, not Bell). You can also enter everything by hand.",
 };
+
+const TITLES = { schedule: 'From the schedule', 'report-card': 'From the report card', history: 'From the course history' };
+type Source = keyof typeof TITLES;
+
+/** One school year's worth of what the file says. */
+interface YearLines {
+  grade: number;
+  lines: ScheduleLine[];
+  /** The grade level printed in the file, when it might disagree. */
+  fileGrade: number | null;
+  marks: Map<string, Marks>;
+  gym: ImportAdds['gymMarks'];
+  /** Taken, but no credit earned. */
+  noCredit: string[];
+}
 
 const schoolYear = (end: number) => `${end - 1}–${String(end).slice(2)}`;
 
@@ -46,10 +59,11 @@ export function ImportReview({
   planned: AlreadyPlanned;
   /** Signed in: a course we don't list can be added with its credits. */
   allowCustom: boolean;
-  /** Signed in: the grades a course has now. Without it, grades on the file are left out. */
+  /** The Grades page: the grades a course has now. Without it, grades in the file are left out. */
   marksOf?: (grade: number, courseId: string) => Marks | null;
   onFile: (file: File) => void;
-  onAdd: (adds: ImportAdds) => void;
+  /** One entry per school year in the file. */
+  onAdd: (adds: ImportAdds[]) => void;
   onCancel: () => void;
 }) {
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
@@ -69,22 +83,9 @@ export function ImportReview({
     };
   }, [file]);
 
-  const thisYear = schoolYearEnd(new Date());
-  let ready: Readable | null = null;
-  let into = grade;
-  let problem: string | null = null;
-  if (parsed?.kind === 'interim' || parsed?.kind === 'unreadable') problem = PROBLEMS[parsed.kind];
-  else if (parsed) {
-    const yearEnd = parsed.yearEnd ?? thisYear;
-    into = grade - (thisYear - yearEnd);
-    if (parsed.kind === 'schedule' && yearEnd !== thisYear) {
-      problem = `This schedule is from ${schoolYear(yearEnd)}. Choose one from ${schoolYear(thisYear)}.`;
-    } else if (yearEnd > thisYear) {
-      problem = `This report card is from ${schoolYear(yearEnd)}, which hasn't started.`;
-    } else if (into < 9) {
-      problem = `This report card is from ${schoolYear(yearEnd)}, before high school.`;
-    } else ready = parsed;
-  }
+  const read = parsed && yearsOf(parsed, grade);
+  const problem = read && 'problem' in read ? read.problem : null;
+  const ready = read && 'years' in read ? read : null;
 
   return (
     <section aria-labelledby="genesis-import" aria-busy={!parsed}>
@@ -94,7 +95,7 @@ export function ImportReview({
         tabIndex={-1}
         className="text-4xl leading-none font-[family-name:var(--font-heading)] outline-none!"
       >
-        {ready ? (ready.kind === 'schedule' ? 'From the schedule' : 'From the report card') : 'From Genesis'}
+        {ready ? TITLES[ready.source] : 'From Genesis'}
       </h2>
       {!parsed && (
         <p role="status" className="mt-4 text-text-muted">
@@ -114,18 +115,69 @@ export function ImportReview({
       )}
       {ready && (
         <ReviewList
-          parsed={ready}
-          grade={into}
-          thisYear={into === grade}
-          planned={(id) => planned(id, into)}
+          source={ready.source}
+          years={ready.years}
+          now={grade}
+          planned={planned}
           allowCustom={allowCustom}
-          marksOf={marksOf && ((id) => marksOf(into, id))}
+          marksOf={marksOf}
           onAdd={onAdd}
           onCancel={onCancel}
         />
       )}
     </section>
   );
+}
+
+/** The years a file covers, or why it can't be used. `now` is the student's grade this year. */
+function yearsOf(parsed: ParsedFile, now: number): { source: Source; years: YearLines[] } | { problem: string } {
+  if (parsed.kind === 'interim' || parsed.kind === 'unreadable') return { problem: PROBLEMS[parsed.kind] };
+  if (parsed.kind === 'history') {
+    const years = [9, 10, 11, 12]
+      .filter((g) => g <= now)
+      .flatMap((g) => {
+        const mine = parsed.courses.filter((c) => c.grade === g);
+        const passed = mine.filter((c) => c.earned);
+        const noCredit = mine.filter((c) => !c.earned).map((c) => tidyName(c.name));
+        return mine.length > 0
+          ? [{ grade: g, fileGrade: null, noCredit, ...linesOf(passed.map(({ name, final }) => ({ name, grades: {}, final }))) }]
+          : [];
+      });
+    return years.length > 0 ? { source: 'history', years } : { problem: 'This course history has no high school courses yet.' };
+  }
+  const thisYear = schoolYearEnd(new Date());
+  const yearEnd = parsed.yearEnd ?? thisYear;
+  const into = now - (thisYear - yearEnd);
+  if (parsed.kind === 'schedule') {
+    if (yearEnd !== thisYear) return { problem: `This schedule is from ${schoolYear(yearEnd)}. Choose one from ${schoolYear(thisYear)}.` };
+    const lines = matchSchedule(parsed.courses);
+    const gym = { health: null, pe: null };
+    return { source: 'schedule', years: [{ grade: now, lines, fileGrade: scheduleGrade(parsed.courses), marks: new Map(), gym, noCredit: [] }] };
+  }
+  if (yearEnd > thisYear) return { problem: `This report card is from ${schoolYear(yearEnd)}, which hasn't started.` };
+  if (into < 9) return { problem: `This report card is from ${schoolYear(yearEnd)}, before high school.` };
+  return { source: 'report-card', years: [{ grade: into, fileGrade: parsed.grade, noCredit: [], ...linesOf(parsed.courses) }] };
+}
+
+/** Courses with grades, in the schedule's shape, and each course's grades by name. */
+function linesOf(courses: CardCourse[]): Pick<YearLines, 'lines' | 'marks' | 'gym'> {
+  const marks = new Map<string, Marks>();
+  const gym: ImportAdds['gymMarks'] = { health: null, pe: null };
+  for (const { name, grades, final } of courses) {
+    const mine = { grades, final };
+    if (countMarks(mine) === 0) continue;
+    const part = gymPart(name);
+    // Gym is several quarter courses in Genesis: their grades sit in different marking periods.
+    if (part) gym[part] = gym[part] ? mergeMarks(gym[part], mine) : mine;
+    else {
+      const key = nameKey(name);
+      const before = marks.get(key);
+      marks.set(key, before ? mergeMarks(before, mine) : mine);
+    }
+  }
+  const lines = matchSchedule(courses.map(({ name }) => ({ name, term: termOfMarks(marks.get(nameKey(name))?.grades ?? {}) })));
+  // Which half it ran in is no reason to call an unlisted course a semester one.
+  return { lines: lines.map((l) => (l.kind === 'unknown' ? { ...l, term: 'full-year' } : l)), marks, gym };
 }
 
 function CancelLink({ onCancel }: { onCancel: () => void }) {
@@ -138,37 +190,6 @@ function CancelLink({ onCancel }: { onCancel: () => void }) {
 
 const fieldClass = 'rounded-lg border border-border bg-white px-2 py-2 text-base text-text sm:text-[15px]';
 
-/** The card's courses in the schedule's shape, and each course's grades by name. */
-function linesOf(parsed: Readable): { lines: ScheduleLine[]; fileGrade: number | null; marks: Map<string, Marks>; gym: ImportAdds['gymMarks'] } {
-  const marks = new Map<string, Marks>();
-  const gym: ImportAdds['gymMarks'] = { health: null, pe: null };
-  if (parsed.kind === 'schedule') {
-    return { lines: matchSchedule(parsed.courses), fileGrade: scheduleGrade(parsed.courses), marks, gym };
-  }
-  for (const { name, grades, final } of parsed.courses) {
-    const mine = { grades, final };
-    if (countMarks(mine) === 0) continue;
-    const part = gymPart(name);
-    // Gym is several quarter courses in Genesis: their grades sit in different marking periods.
-    if (part) gym[part] = gym[part] ? mergeMarks(gym[part], mine) : mine;
-    else {
-      const key = nameKey(name);
-      const before = marks.get(key);
-      marks.set(key, before ? mergeMarks(before, mine) : mine);
-    }
-  }
-  const lines = matchSchedule(
-    parsed.courses.map(({ name }) => ({ name, term: termOfMarks(marks.get(nameKey(name))?.grades ?? {}) })),
-  );
-  // Which half it ran in is no reason to call an unlisted course a semester one.
-  return {
-    lines: lines.map((l) => (l.kind === 'unknown' ? { ...l, term: 'full-year' } : l)),
-    fileGrade: parsed.grade,
-    marks,
-    gym,
-  };
-}
-
 /** A course in two versions: the one already in this year, or the regular one. */
 function alreadyHere(options: Course[], planned: (id: string) => { grade: number } | null, grade: number): string {
   return (options.find((c) => planned(c.id)?.grade === grade) ?? options[0]).id;
@@ -176,197 +197,229 @@ function alreadyHere(options: Course[], planned: (id: string) => { grade: number
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+const lineKey = (grade: number, name: string) => `${grade}:${name}`;
+
 function ReviewList({
-  parsed,
-  grade,
-  thisYear,
+  source,
+  years,
+  now,
   planned,
   allowCustom,
   marksOf,
   onAdd,
   onCancel,
 }: {
-  parsed: Readable;
-  /** The year this file goes into. */
-  grade: number;
-  thisYear: boolean;
-  planned: (courseId: string) => { grade: number; skip: boolean } | null;
+  source: Source;
+  years: YearLines[];
+  now: number;
+  planned: AlreadyPlanned;
   allowCustom: boolean;
-  marksOf?: (courseId: string) => Marks | null;
-  onAdd: (adds: ImportAdds) => void;
+  marksOf?: (grade: number, courseId: string) => Marks | null;
+  onAdd: (adds: ImportAdds[]) => void;
   onCancel: () => void;
 }) {
+  // All keyed by lineKey.
   const [versions, setVersions] = useState<Record<string, string>>({});
   const [credits, setCredits] = useState<Record<string, string>>({});
-  /** Lines whose grades differ, where the parent chose the report card's. */
-  const [useCard, setUseCard] = useState<Record<string, boolean>>({});
+  /** Lines whose grades differ, where the parent chose the file's. */
+  const [useFile, setUseFile] = useState<Record<string, boolean>>({});
   const [checked, setChecked] = useState(false);
-  const { lines, fileGrade, marks, gym } = linesOf(parsed);
 
-  const compare = (key: string, card: Marks | null | undefined, id: string | null) => {
-    if (!card || !marksOf) return null;
-    const { missing, different, mine } = compareMarks(card, id ? marksOf(id) : null);
-    const save = useCard[key] ? mergeMarks(missing, different) : missing;
-    return { different, mine, save: countMarks(save) > 0 ? save : null };
+  // The same course in two years of one file was taken twice, so it goes in both.
+  const inFile = (grade: number, id: string) =>
+    years.some((y) => y.grade === grade && y.lines.some((l) => (l.kind === 'match' ? l.course.id === id : l.kind === 'choice' && l.options.some((o) => o.id === id))));
+
+  const compare = (key: string, printed: Marks | null | undefined, grade: number, id: string | null) => {
+    if (!printed || !marksOf) return null;
+    const { missing, different, mine } = compareMarks(printed, id ? marksOf(grade, id) : null);
+    const save = useFile[key] ? mergeMarks(missing, different) : missing;
+    return { key, different, mine, save: countMarks(save) > 0 ? save : null };
   };
-  const rows = lines.map((line) => {
-    const id =
-      line.kind === 'match' ? line.course.id : line.kind === 'choice' ? (versions[line.name] ?? alreadyHere(line.options, planned, grade)) : null;
-    const where = id ? planned(id) : null;
-    // In another year already: it stays there, and so do its grades.
-    const elsewhere = where !== null && where.skip && where.grade !== grade;
-    const card = elsewhere ? null : marks.get(nameKey(line.name));
-    return { line, id, where, elsewhere, card, compared: compare(line.name, card, id) };
-  });
-  const healthId = `health:${grade}`;
-  const health = compare(healthId, gym.health, HEALTH_ID[grade]);
-  const pe = compare('pe', gym.pe, `pe-year-${grade}`);
 
-  // Blank credits leave the course out.
-  const custom = rows.flatMap(({ line, compared }) =>
-    line.kind === 'unknown' && allowCustom && credits[line.name]?.trim()
-      ? [{ name: line.name, marks: compared?.save ?? null, result: validateCustomCourse({ ...line, credits: credits[line.name] }) }]
-      : [],
-  );
-  const courses: ImportAdds['courses'] = rows.flatMap(({ line, id, where, elsewhere, compared }) => {
-    if (!id || elsewhere || line.kind === 'gym' || line.kind === 'unknown') return [];
-    const save = compared?.save ?? null;
-    if (where?.grade === grade && !save) return [];
-    return [{ id, semester: line.term === 'S1' ? 's1' : line.term === 'S2' ? 's2' : null, marks: save }];
+  const reviewed = years.map((year) => {
+    const { grade } = year;
+    const at = (id: string) => planned(id, grade);
+    const rows = year.lines.map((line) => {
+      const key = lineKey(grade, line.name);
+      const id = line.kind === 'match' ? line.course.id : line.kind === 'choice' ? (versions[key] ?? alreadyHere(line.options, at, grade)) : null;
+      const found = id ? at(id) : null;
+      const where = id && found && found.grade !== grade && inFile(found.grade, id) ? null : found;
+      // In another finished year already: it stays there, and so do its grades.
+      const elsewhere = where !== null && where.skip && where.grade !== grade;
+      const printed = elsewhere ? null : year.marks.get(nameKey(line.name));
+      return { key, line, id, where, elsewhere, printed, compared: compare(key, printed, grade, id) };
+    });
+    const health = compare(lineKey(grade, 'health'), year.gym.health, grade, HEALTH_ID[grade]);
+    const pe = compare(lineKey(grade, 'gym'), year.gym.pe, grade, `pe-year-${grade}`);
+    // Blank credits leave the course out.
+    const custom = rows.flatMap(({ key, line, compared }) =>
+      line.kind === 'unknown' && allowCustom && credits[key]?.trim()
+        ? [{ key, marks: compared?.save ?? null, result: validateCustomCourse({ ...line, credits: credits[key] }) }]
+        : [],
+    );
+    const courses: ImportAdds['courses'] = rows.flatMap(({ line, id, where, elsewhere, compared }) => {
+      if (!id || elsewhere || line.kind === 'gym' || line.kind === 'unknown') return [];
+      const save = compared?.save ?? null;
+      if (where?.grade === grade && !save) return [];
+      return [
+        {
+          id,
+          movesFrom: where && !where.skip ? where.grade : null,
+          semester: line.term === 'S1' ? 's1' : line.term === 'S2' ? 's2' : null,
+          marks: save,
+        },
+      ];
+    });
+    const newCourses = rows.filter((r) => courses.some((c) => c.id === r.id) && r.where?.grade !== grade).length + custom.length;
+    const newGrades = [...courses, ...custom, { marks: health?.save ?? null }, { marks: pe?.save ?? null }].reduce(
+      (n, { marks }) => n + (marks ? countMarks(marks) : 0),
+      0,
+    );
+    return { year, rows, health, pe, custom, courses, newCourses, newGrades };
   });
-  const newCourses = courses.filter((c) => planned(c.id)?.grade !== grade).length + custom.length;
-  const newGrades = [...courses, ...custom, { marks: health?.save ?? null }, { marks: pe?.save ?? null }].reduce(
-    (n, { marks: m }) => n + (m ? countMarks(m) : 0),
-    0,
-  );
 
   const submit = () => {
     setChecked(true);
-    const valid = custom.flatMap(({ result, marks: m }) => (result.course ? [{ course: result.course, marks: m }] : []));
-    if (valid.length < custom.length) return;
-    onAdd({
-      grade,
-      courses,
-      custom: valid,
-      gym: lines.some((l) => l.kind === 'gym'),
-      gymMarks: { health: health?.save ?? null, pe: pe?.save ?? null },
-    });
+    if (reviewed.some((r) => r.custom.some(({ result }) => !result.course))) return;
+    onAdd(
+      reviewed.map(({ year, courses, custom, health, pe }) => ({
+        grade: year.grade,
+        courses,
+        custom: custom.flatMap(({ result, marks }) => (result.course ? [{ course: result.course, marks }] : [])),
+        gym: year.lines.some((l) => l.kind === 'gym'),
+        gymMarks: { health: health?.save ?? null, pe: pe?.save ?? null },
+      })),
+    );
   };
 
-  const parts = [...(newCourses > 0 ? [plural(newCourses, 'course')] : []), ...(newGrades > 0 ? [plural(newGrades, 'grade')] : [])];
+  const total = (of: 'newCourses' | 'newGrades') => reviewed.reduce((n, r) => n + r[of], 0);
+  const parts = [
+    ...(total('newCourses') > 0 ? [plural(total('newCourses'), 'course')] : []),
+    ...(total('newGrades') > 0 ? [plural(total('newGrades'), 'grade')] : []),
+  ];
+  const differs = (name: string, compared: ReturnType<typeof compare>) =>
+    compared && (
+      <Differs
+        name={name}
+        compared={compared}
+        useFile={!!useFile[compared.key]}
+        onChange={(v) => setUseFile((prev) => ({ ...prev, [compared.key]: v }))}
+      />
+    );
 
   return (
     <>
       <p className="mt-3 text-text-muted">Nothing is added until you press the button.</p>
-      {fileGrade !== null && fileGrade !== grade && (
-        <p role="alert" className="mt-4 rounded-lg bg-warn-bg px-3 py-2.5 text-[15px] text-warn">
-          This looks like a {fileGrade}th grade {parsed.kind === 'schedule' ? 'schedule' : 'report card'}, and you&apos;re
-          adding it to grade {grade}.
-        </p>
-      )}
-      <div className="mt-6 flex items-baseline justify-between border-b-2 border-text pb-1.5" aria-hidden="true">
-        <span className="text-3xl leading-none font-[family-name:var(--font-heading)]">Grade {grade}</span>
-        <span className="text-[13px] text-text-muted">{thisYear ? 'This year' : 'Finished'}</span>
-      </div>
-      <ul aria-label={`Courses on the ${parsed.kind === 'schedule' ? 'schedule' : 'report card'}`}>
-        {rows.map(({ line, id, where, card, compared }) => {
-          const errors = custom.find((c) => c.name === line.name)?.result.errors;
-          const leftOut = line.kind === 'unknown' && (!allowCustom || !credits[line.name]?.trim());
-          return (
-            <li
-              key={`${line.kind}-${line.name}`}
-              className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 text-[15px]"
-            >
-              {line.kind === 'match' && (
-                <span className="flex items-center gap-2">
-                  <DeptDot department={line.course.department} />
-                  {courseLabel(line.course)}
-                </span>
-              )}
-              {line.kind === 'gym' && (
-                <>
-                  <span className="flex items-center gap-2">
-                    <DeptDot department="health-pe" />
-                    {line.name}
-                  </span>
-                  {marksOf && (gym.pe || gym.health) && (
-                    <span className="text-right text-[15px]">
-                      {gym.pe && <span className="block">Gym {marksText(gym.pe)}</span>}
-                      {gym.health && <span className="block">Health {marksText(gym.health)}</span>}
+      {reviewed.map(({ year, rows, health, pe, custom }) => (
+        <div key={year.grade}>
+          {year.fileGrade !== null && year.fileGrade !== year.grade && (
+            <p role="alert" className="mt-4 rounded-lg bg-warn-bg px-3 py-2.5 text-[15px] text-warn">
+              This looks like a {year.fileGrade}th grade {source === 'schedule' ? 'schedule' : 'report card'}, and you&apos;re
+              adding it to grade {year.grade}.
+            </p>
+          )}
+          <div className="mt-6 flex items-baseline justify-between border-b-2 border-text pb-1.5" aria-hidden="true">
+            <span className="text-3xl leading-none font-[family-name:var(--font-heading)]">Grade {year.grade}</span>
+            <span className="text-[13px] text-text-muted">{year.grade === now ? 'This year' : 'Finished'}</span>
+          </div>
+          <ul aria-label={`Grade ${year.grade} courses in the file`}>
+            {rows.map(({ key, line, id, where, printed, compared }) => {
+              const errors = custom.find((c) => c.key === key)?.result.errors;
+              const leftOut = line.kind === 'unknown' && (!allowCustom || !credits[key]?.trim());
+              return (
+                <li
+                  key={`${line.kind}-${key}`}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 text-[15px]"
+                >
+                  {line.kind === 'match' && (
+                    <span className="flex items-center gap-2">
+                      <DeptDot department={line.course.department} />
+                      {courseLabel(line.course)}
                     </span>
                   )}
-                  {pe && <Differs name="gym" compared={pe} useCard={!!useCard.pe} onChange={(v) => setUseCard((p) => ({ ...p, pe: v }))} />}
-                  {health && (
-                    <Differs name="health" compared={health} useCard={!!useCard[healthId]} onChange={(v) => setUseCard((p) => ({ ...p, [healthId]: v }))} />
+                  {line.kind === 'gym' && (
+                    <>
+                      <span className="flex items-center gap-2">
+                        <DeptDot department="health-pe" />
+                        {line.name}
+                      </span>
+                      {marksOf && (year.gym.pe || year.gym.health) && (
+                        <span className="text-right">
+                          {year.gym.pe && <span className="block">Gym {marksText(year.gym.pe)}</span>}
+                          {year.gym.health && <span className="block">Health {marksText(year.gym.health)}</span>}
+                        </span>
+                      )}
+                      {differs('gym', pe)}
+                      {differs('health', health)}
+                    </>
                   )}
-                </>
-              )}
-              {line.kind === 'choice' && (
-                <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="flex items-center gap-2">
-                    <DeptDot department={line.options[0].department} />
-                    {line.options[0].name}
-                  </span>
-                  <span className="flex items-center gap-2 text-[13px] text-text-muted">
-                    Comes in two versions
-                    <select
-                      aria-label={`Version of ${line.options[0].name}`}
-                      value={id ?? ''}
-                      onChange={(e) => setVersions((prev) => ({ ...prev, [line.name]: e.target.value }))}
-                      className={fieldClass}
-                    >
-                      {line.options.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.level === 'resource' ? 'Resource' : 'Academic'}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                </span>
-              )}
-              {line.kind === 'unknown' && (
-                <>
-                  <span className={allowCustom ? '' : 'text-text-muted'}>{line.name}</span>
-                  {allowCustom ? (
-                    <span className="flex items-center gap-2 text-[13px] text-text-muted">
-                      Not in our list. Enter its credits to add it
-                      <input
-                        inputMode="decimal"
-                        aria-label={`Credits for ${line.name}`}
-                        aria-invalid={checked && !!errors}
-                        value={credits[line.name] ?? ''}
-                        onChange={(e) => setCredits((prev) => ({ ...prev, [line.name]: e.target.value }))}
-                        className={`w-16 shrink-0 ${fieldClass}`}
-                      />
-                    </span>
-                  ) : (
-                    <span className="text-[13px] text-text-muted">Not in our list. Left out.</span>
-                  )}
-                  {checked && errors && (
-                    <span role="alert" className="basis-full text-[13px] text-red-700">
-                      {errors.credits ?? errors.name}
+                  {line.kind === 'choice' && (
+                    <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="flex items-center gap-2">
+                        <DeptDot department={line.options[0].department} />
+                        {line.options[0].name}
+                      </span>
+                      <span className="flex items-center gap-2 text-[13px] text-text-muted">
+                        Comes in two versions
+                        <select
+                          aria-label={`Version of ${line.options[0].name}`}
+                          value={id ?? ''}
+                          onChange={(e) => setVersions((prev) => ({ ...prev, [key]: e.target.value }))}
+                          className={fieldClass}
+                        >
+                          {line.options.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.level === 'resource' ? 'Resource' : 'Academic'}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
                     </span>
                   )}
-                </>
-              )}
-              {marksOf && card && <span className={leftOut ? 'text-text-muted' : ''}>{marksText(card)}</span>}
-              {where && (where.grade !== grade || parsed.kind === 'schedule') && (
-                <span className="text-[13px] text-text-muted">
-                  {where.skip ? `Already in grade ${where.grade}` : `Moves from grade ${where.grade}`}
-                </span>
-              )}
-              {compared && (
-                <Differs
-                  name={line.name}
-                  compared={compared}
-                  useCard={!!useCard[line.name]}
-                  onChange={(v) => setUseCard((prev) => ({ ...prev, [line.name]: v }))}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  {line.kind === 'unknown' && (
+                    <>
+                      <span className={allowCustom ? '' : 'text-text-muted'}>{line.name}</span>
+                      {allowCustom ? (
+                        <span className="flex items-center gap-2 text-[13px] text-text-muted">
+                          Not in our list. Enter its credits to add it
+                          <input
+                            inputMode="decimal"
+                            aria-label={`Credits for ${line.name}`}
+                            aria-invalid={checked && !!errors}
+                            value={credits[key] ?? ''}
+                            onChange={(e) => setCredits((prev) => ({ ...prev, [key]: e.target.value }))}
+                            className={`w-16 shrink-0 ${fieldClass}`}
+                          />
+                        </span>
+                      ) : (
+                        <span className="text-[13px] text-text-muted">Not in our list. Left out.</span>
+                      )}
+                      {checked && errors && (
+                        <span role="alert" className="basis-full text-[13px] text-red-700">
+                          {errors.credits ?? errors.name}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {marksOf && printed && <span className={leftOut ? 'text-text-muted' : ''}>{marksText(printed)}</span>}
+                  {where && (where.grade !== year.grade || !marksOf) && (
+                    <span className="text-[13px] text-text-muted">
+                      {where.skip ? `Already in grade ${where.grade}` : `Moves from grade ${where.grade}`}
+                    </span>
+                  )}
+                  {differs(line.name, compared)}
+                </li>
+              );
+            })}
+            {year.noCredit.map((name) => (
+              <li key={`none-${name}`} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 border-b border-border py-2 text-[15px] text-text-muted">
+                {name}
+                <span className="text-[13px]">No credit earned. Left out.</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
         <button
           type="button"
@@ -385,13 +438,13 @@ function ReviewList({
 function Differs({
   name,
   compared: { different, mine },
-  useCard,
+  useFile,
   onChange,
 }: {
   name: string;
   compared: { different: Marks; mine: Marks };
-  useCard: boolean;
-  onChange: (useCard: boolean) => void;
+  useFile: boolean;
+  onChange: (useFile: boolean) => void;
 }) {
   if (countMarks(different) === 0) return null;
   return (
@@ -399,12 +452,12 @@ function Differs({
       Different from what you have
       <select
         aria-label={`Which grades to keep for ${name}`}
-        value={useCard ? 'card' : 'mine'}
-        onChange={(e) => onChange(e.target.value === 'card')}
+        value={useFile ? 'file' : 'mine'}
+        onChange={(e) => onChange(e.target.value === 'file')}
         className={fieldClass}
       >
         <option value="mine">Keep yours: {marksText(mine)}</option>
-        <option value="card">Use the report card: {marksText(different)}</option>
+        <option value="file">Use the one from Genesis: {marksText(different)}</option>
       </select>
     </span>
   );

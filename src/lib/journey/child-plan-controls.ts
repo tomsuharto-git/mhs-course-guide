@@ -1,5 +1,4 @@
 import type { CourseLevel } from '@/data/types';
-import type { Marks } from '@/lib/genesis/report-card';
 import type { YearState } from './year-state';
 
 // What the year columns and course slots need for a child's plan (year states, Confirmed,
@@ -21,9 +20,6 @@ export interface RemoveOptions {
   withGrades?: boolean;
 }
 
-/** Grades to save for one course: by its plan key, or by name for a custom course just added. */
-export type MarksEntry = ({ key: string } | { customName: string }) & { marks: Marks };
-
 export interface ChildPlanControls {
   yearState: (grade: number) => YearState;
   isConfirmed: (grade: number, key: string) => boolean;
@@ -42,8 +38,4 @@ export interface ChildPlanControls {
   addCustomCourse: (grade: number, course: CustomCourseInput) => boolean;
   /** Moves a semester course to the other half of the year. Any other course is left alone. */
   setSemester?: (grade: number, key: string, term: 's1' | 's2') => void;
-  /** The grades a course has now, or null for a course not in the plan. Absent until they load. */
-  marks?: (grade: number, key: string) => Marks | null;
-  /** Saves grades once the courses they belong to are saved. */
-  saveMarks?: (grade: number, entries: MarksEntry[]) => void;
 }

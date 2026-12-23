@@ -21,7 +21,6 @@ import { DEFAULT_GRADING, YearGrades } from './YearGrades';
 import { GenesisOffer } from '@/components/genesis/GenesisGuide';
 import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
-import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { gradeForClassOf } from '@/lib/school-year';
 
 // The Grades page for the active child. Imports the Supabase client (through the hooks), so
@@ -208,23 +207,23 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   };
   const entry = (grade: number, key: string) => cp.meta[metaKey(grade, key)];
   const planned: AlreadyPlanned = (id, into) => {
-    const at = [9, 10, 11, 12].find((y) => (cp.plan[y] ?? []).includes(id));
+    const at = [into, 9, 10, 11, 12].find((y) => (cp.plan[y] ?? []).includes(id));
     if (at === undefined) return null;
     // A course in a year that has started stays there; a later one moves, unless Confirmed.
     const started = yearState(at, classOf, today) !== 'planning';
     return { grade: at, skip: at === into || started || entry(at, id)?.confirmed === true };
   };
-  const addImport = (adds: ImportAdds) => {
-    const child: Pick<ChildPlanControls, 'addCustomCourse' | 'hasGrades' | 'setSemester' | 'saveMarks'> = {
+  const addImport = (all: ImportAdds[]) => {
+    const child = {
       addCustomCourse: cp.addCustomCourse,
-      hasGrades: (grade, key) => {
+      hasGrades: (grade: number, key: string) => {
         const marks = g.data && marksIn(g.data, entry(grade, key)?.id);
         return !!marks && (Object.keys(marks.grades).length > 0 || marks.final !== null);
       },
       setSemester: cp.setSemester,
-      saveMarks: g.saveMarks,
     };
-    applyImport(adds, { plan: cp.plan, lookup: cp.lookup, addCourse: cp.addCourse, removeCourse: cp.removeCourse, child });
+    const target = { plan: cp.plan, lookup: cp.lookup, addCourse: cp.addCourse, removeCourse: cp.removeCourse, child, saveMarks: g.saveMarks };
+    for (const adds of all) applyImport(adds, target);
     setImporting(null);
     setImported(true);
     show(false);
@@ -246,7 +245,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         )}
         {imported && !cp.hasUnsaved && !g.hasUnsaved && (
           <p role="status" className="mt-2 text-[15px] font-medium text-green-800 print:hidden">
-            Added from the report card.
+            Added from Genesis.
           </p>
         )}
         {imported && cp.status === 'failed' && (
@@ -303,7 +302,17 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   }
   const offer = typeof now === 'number' && (
     <div className="mb-6 print:hidden">
-      <GenesisOffer onFile={chooseFile} label="Fill in the grades for me" grades earlierYears={now > 9} />
+      {!anyGrades && (
+        <p className="mb-2 max-w-xl">
+          <span className="font-semibold">This page is optional.</span> Genesis already has your child&apos;s grades. Keep
+          them here only if you like seeing everything in one place. The planner doesn&apos;t need them.
+        </p>
+      )}
+      <GenesisOffer
+        onFile={chooseFile}
+        label="Fill in the grades for me"
+        sources={now > 9 ? ['report-card', 'history'] : ['report-card']}
+      />
     </div>
   );
 

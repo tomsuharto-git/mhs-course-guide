@@ -446,7 +446,7 @@ export function PlannerCore({
         >
           {inNinth && ninth === 'no' && wizard.currentStep === 0 && (
             <div className="mb-6">
-              <GenesisOffer onFile={editTaken} label="Fill in 9th grade for me" grades={!!child?.saveMarks} />
+              <GenesisOffer onFile={editTaken} label="Fill in 9th grade for me" sources={['schedule']} />
             </div>
           )}
           {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (
