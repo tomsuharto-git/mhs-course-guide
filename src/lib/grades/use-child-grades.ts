@@ -14,9 +14,13 @@ import {
   backoff,
   emitAnyUnsaved,
   registerUnsavedSource,
+  savedPlanOf,
+  subscribeAnyUnsaved,
   type SyncStatus,
 } from '@/lib/journey/use-child-plan';
-import { PERIODS, type GradeValue, type Period } from './grade-math';
+import { metaKey, type Term } from '@/lib/accounts/enrollments';
+import type { MarksEntry } from '@/lib/journey/child-plan-controls';
+import { PERIODS, periodsForTerm, type GradeValue, type Period } from './grade-math';
 
 // A signed-in family's grades for one child, synced to Supabase. Imports the Supabase client
 // (through grades.ts), so only account pages may import this, behind the flag.
@@ -101,6 +105,9 @@ class ChildGradesSync {
   private loadFailed = false;
   private version = 0;
   private error: string | null = null;
+  /** Grades read from a report card, waiting for their courses to be saved. */
+  private held: { grade: number; entries: MarksEntry[] }[] = [];
+  private unwatchPlan: (() => void) | null = null;
   private stopped = false;
   private listeners = new Set<() => void>();
   private snap: Snapshot;
@@ -121,13 +128,15 @@ class ChildGradesSync {
   getSnapshot = (): Snapshot => this.snap;
 
   hasUnsaved(): boolean {
-    return this.inFlight !== null || this.retryTimer !== null || this.queue.size > 0 || this.failed.size > 0;
+    return (
+      this.inFlight !== null || this.retryTimer !== null || this.queue.size > 0 || this.failed.size > 0 || this.held.length > 0
+    );
   }
 
   private status(): SyncStatus {
     if (this.failed.size > 0) return 'failed';
     if (this.attempt > 0) return 'retrying';
-    if (this.inFlight || this.queue.size > 0) return 'saving';
+    if (this.inFlight || this.queue.size > 0 || this.held.length > 0) return 'saving';
     return 'saved';
   }
 
@@ -234,6 +243,64 @@ class ChildGradesSync {
     this.emit();
   }
 
+  /**
+   * Saves a report card's grades. A grade can't be stored before its course is, and the plan
+   * saves on its own, so these wait here (counted as unsaved) until it has.
+   */
+  hold(grade: number, entries: MarksEntry[]): void {
+    if (entries.length === 0 || this.stopped) return;
+    this.held.push({ grade, entries });
+    this.unwatchPlan ??= subscribeAnyUnsaved(() => this.release());
+    this.emit();
+    this.release();
+  }
+
+  private release(): void {
+    if (this.held.length === 0 || !this.local || this.reloading || this.stopped) return;
+    const saved = savedPlanOf(this.childId);
+    if (!saved) return;
+    const ready = this.held;
+    this.held = [];
+    this.unwatchPlan?.();
+    this.unwatchPlan = null;
+    for (const { grade, entries } of ready) {
+      for (const entry of entries) {
+        const key =
+          'key' in entry
+            ? entry.key
+            : saved.plan[grade]?.findLast((k) => {
+                const m = saved.meta[metaKey(grade, k)];
+                return m?.courseId === null && m.name === entry.customName;
+              });
+        const course = key === undefined ? undefined : saved.meta[metaKey(grade, key)];
+        // The course never made it into the plan (refused, or dropped by a reload).
+        if (!course) continue;
+        this.saveMarks(course.id, course.term, entry.marks);
+      }
+    }
+    this.emit();
+  }
+
+  private saveMarks(enrollmentId: string, term: Term, { grades, final }: MarksEntry['marks']): void {
+    // Added since the grades loaded: give it the row every course starts with.
+    const withRow = (s: ChildGrades | null) =>
+      s && !s.grading.has(enrollmentId) ? { ...s, grading: new Map(s.grading).set(enrollmentId, DEFAULT_GRADING) } : s;
+    this.local = withRow(this.local);
+    this.server = withRow(this.server);
+    const got = PERIODS.filter((p) => grades[p] !== undefined);
+    let quarter = this.local?.grading.get(enrollmentId)?.quarterPeriod ?? null;
+    if (term === 'quarter' && quarter === null && got.length > 0) {
+      quarter = got[0];
+      this.edit({ kind: 'grading', enrollmentId, patch: { quarterPeriod: quarter } });
+    }
+    // The server refuses a grade for a marking period the course doesn't have.
+    for (const period of periodsForTerm(term, quarter)) {
+      const value = grades[period];
+      if (value !== undefined) this.edit({ kind: 'grade', enrollmentId, period, value });
+    }
+    if (final !== null) this.edit({ kind: 'grading', enrollmentId, patch: { finalOverride: final } });
+  }
+
   private queueFlush(): void {
     if (this.flushQueued) return;
     this.flushQueued = true;
@@ -320,6 +387,9 @@ class ChildGradesSync {
     if (this.loadTimer) clearTimeout(this.loadTimer);
     this.retryTimer = null;
     this.loadTimer = null;
+    this.held = [];
+    this.unwatchPlan?.();
+    this.unwatchPlan = null;
     this.listeners.clear();
   }
 }
@@ -399,6 +469,15 @@ export function useChildGrades(childId: string) {
     sync.edit({ kind: 'grading', enrollmentId, patch });
   }, [sync]);
 
+  /** Saves a report card's grades once the plan holding their courses is saved. */
+  const saveMarks = useCallback((grade: number, entries: MarksEntry[]) => {
+    for (const { marks } of entries) {
+      for (const v of Object.values(marks.grades)) checkGrade(v, 'A grade');
+      checkGrade(marks.final, 'A final grade');
+    }
+    sync.hold(grade, entries);
+  }, [sync]);
+
   /** Replaces the grades with the server's copy, dropping unsaved edits. Ask first. */
   const reload = useCallback(() => sync.reload(), [sync]);
 
@@ -412,6 +491,7 @@ export function useChildGrades(childId: string) {
     loadFailed: snap.loadFailed,
     setGrade,
     setGrading,
+    saveMarks,
     reload,
   };
 }

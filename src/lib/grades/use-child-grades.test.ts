@@ -19,8 +19,14 @@ vi.mock('@/lib/accounts/grades', async (orig) => ({
   saveGrading: (...a: [string, Partial<GradingFields>]) => api.saveGrading(...a),
 }));
 
+const plans = vi.hoisted(() => ({ save: undefined as unknown as Mock<() => Promise<void>> }));
+vi.mock('@/lib/accounts/enrollments', async (orig) => {
+  const real = await orig<typeof import('@/lib/accounts/enrollments')>();
+  return { ...real, loadChildPlan: async () => real.emptyChildPlanState(), saveChildPlanDiff: () => plans.save() };
+});
+
 import { forgetChildGrades, resetChildGradesSyncs, useChildGrades } from './use-child-grades';
-import { anyUnsaved, resetChildPlanSyncs } from '@/lib/journey/use-child-plan';
+import { anyUnsaved, resetChildPlanSyncs, useChildPlan } from '@/lib/journey/use-child-plan';
 
 const settle = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -48,6 +54,7 @@ beforeEach(() => {
   api.loadChildGrades = vi.fn(async () => fresh());
   api.saveGrade = vi.fn(async (_id: string, _p: Period, v: number | null) => (v === null ? null : '2026-12-20T12:00:00Z'));
   api.saveGrading = vi.fn(async () => {});
+  plans.save = vi.fn(async () => {});
 });
 afterEach(() => {
   cleanup();
@@ -62,6 +69,67 @@ async function mount(child = newChild()) {
   expect(hook.result.current.data).not.toBeNull();
   return hook;
 }
+
+describe('saveMarks', () => {
+  async function both() {
+    const child = newChild();
+    const hook = renderHook(() => ({ plan: useChildPlan(child), grades: useChildGrades(child) }));
+    await settle();
+    return hook;
+  }
+
+  it('waits for the courses to be saved, then saves only what each course can hold', async () => {
+    let done = () => {};
+    plans.save = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
+    const { result } = await both();
+    act(() => {
+      result.current.plan.addCourse(9, 'film-making');
+      result.current.plan.setSemester(9, 'film-making', 's2');
+      result.current.plan.addCourse(9, 'health-9');
+      result.current.plan.addCustomCourse(9, { name: 'Chess', credits: 5, level: 'academic', term: 'full-year' });
+      result.current.grades.saveMarks(9, [
+        { key: 'film-making', marks: { grades: { MP2: 'C', MP3: 'A' }, final: null } },
+        { key: 'health-9', marks: { grades: { MP2: 'B' }, final: null } },
+        { customName: 'Chess', marks: { grades: { MP1: 'A' }, final: 'B' } },
+        { key: 'geom-h', marks: { grades: { MP1: 'A' }, final: null } },
+      ]);
+    });
+    await settle();
+    expect(api.saveGrade).not.toHaveBeenCalled();
+    expect(result.current.grades.status).toBe('saving');
+    expect(anyUnsaved()).toBe(true);
+    done();
+    await settle();
+    const id = (key: string) => result.current.plan.meta[`9:${key}`].id;
+    const chess = Object.values(result.current.plan.meta).find((m) => m.name === 'Chess')!.id;
+    expect(api.saveGrade.mock.calls).toEqual([
+      [id('film-making'), 'MP3', 'A'],
+      [id('health-9'), 'MP2', 'B'],
+      [chess, 'MP1', 'A'],
+    ]);
+    expect(api.saveGrading.mock.calls).toEqual([
+      [id('health-9'), { quarterPeriod: 'MP2' }],
+      [chess, { finalOverride: 'B' }],
+    ]);
+    // The quarter goes first: without it the server refuses the grade.
+    expect(api.saveGrading.mock.invocationCallOrder[0]).toBeLessThan(api.saveGrade.mock.invocationCallOrder[1]);
+    expect(anyUnsaved()).toBe(false);
+  });
+
+  it('drops waiting grades on sign-out', async () => {
+    plans.save = vi.fn(() => new Promise<void>(() => {}));
+    const { result } = await both();
+    act(() => {
+      result.current.plan.addCourse(9, 'bio-h');
+      result.current.grades.saveMarks(9, [{ key: 'bio-h', marks: { grades: { MP1: 'A' }, final: null } }]);
+    });
+    await settle();
+    resetChildPlanSyncs();
+    resetChildGradesSyncs();
+    expect(anyUnsaved()).toBe(false);
+    expect(api.saveGrade).not.toHaveBeenCalled();
+  });
+});
 
 describe('useChildGrades', () => {
   it('loads the child', async () => {

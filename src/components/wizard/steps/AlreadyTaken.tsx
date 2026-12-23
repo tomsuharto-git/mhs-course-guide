@@ -11,7 +11,9 @@ import { courseLabel } from '@/lib/journey/course-label';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import { hasPhysicalEducation } from '@/lib/journey/wizard-edits';
 import type { CoursePlan } from '@/lib/journey/plan-state';
-import { ScheduleOffer, ScheduleReview, type AlreadyPlanned, type ScheduleAdds } from './ScheduleImport';
+import { GenesisOffer } from '@/components/genesis/GenesisGuide';
+import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
+import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
 
 const CORE: Department[] = ['english', 'math', 'science', 'social-studies', 'world-languages'];
 const isPe = (c: Course) => c.department === 'health-pe';
@@ -30,8 +32,8 @@ interface AlreadyTakenProps {
   suspended?: boolean;
   lookup?: CourseLookup;
   child?: ChildPlanControls;
-  /** A schedule PDF chosen on the way here. */
-  scheduleFile?: File | null;
+  /** A Genesis PDF chosen on the way here. */
+  importFile?: File | null;
 }
 
 /**
@@ -50,15 +52,15 @@ export function AlreadyTaken({
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
-  scheduleFile = null,
+  importFile = null,
 }: AlreadyTakenProps) {
   const [picking, setPicking] = useState<number | null>(null);
   const [custom, setCustom] = useState<number | null>(null);
   // `n` starts the review afresh when another file is chosen.
-  const [schedule, setSchedule] = useState<{ file: File; n: number } | null>(
-    scheduleFile ? { file: scheduleFile, n: 0 } : null,
+  const [importing, setImporting] = useState<{ file: File; n: number } | null>(
+    importFile ? { file: importFile, n: 0 } : null,
   );
-  const [added, setAdded] = useState<number | null>(null);
+  const [added, setAdded] = useState<{ count: number; grade: number } | null>(null);
 
   const inYear = (grade: number) =>
     (plan[grade] ?? []).map((id) => lookup.get(id)).filter((c): c is Course => c !== undefined);
@@ -82,20 +84,19 @@ export function AlreadyTaken({
   };
 
   const now = years[years.length - 1];
-  const chooseSchedule = (file: File) => {
+  const chooseFile = (file: File) => {
     setAdded(null);
-    setSchedule((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
+    setImporting((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
   };
-  const planned: AlreadyPlanned = (id) => {
+  const planned: AlreadyPlanned = (id, into) => {
     const at = [9, 10, 11, 12].find((g) => (plan[g] ?? []).includes(id));
-    return at === undefined ? null : { grade: at, skip: years.includes(at) || lockedLater(id) };
+    return at === undefined ? null : { grade: at, skip: at === into || years.includes(at) || lockedLater(id) };
   };
-  const addSchedule = (adds: ScheduleAdds) => {
-    for (const id of adds.courseIds) add(now, id);
-    const kept = adds.custom.filter((c) => child?.addCustomCourse(now, c)).length;
-    if (adds.gym) setGym((prev) => ({ ...prev, [now]: true }));
-    setAdded(adds.courseIds.length + kept);
-    setSchedule(null);
+  const addImport = (adds: ImportAdds) => {
+    const count = applyImport(adds, { plan, lookup, addCourse, removeCourse, child });
+    if (adds.gym) setGym((prev) => ({ ...prev, [adds.grade]: true }));
+    setAdded({ count, grade: adds.grade });
+    setImporting(null);
     window.scrollTo({ top: 0 });
   };
 
@@ -113,17 +114,18 @@ export function AlreadyTaken({
     onDone(true);
   };
 
-  if (schedule) {
+  if (importing) {
     return (
-      <ScheduleReview
-        key={schedule.n}
-        file={schedule.file}
+      <ImportReview
+        key={importing.n}
+        file={importing.file}
         grade={now}
         planned={planned}
         allowCustom={!!child}
-        onFile={chooseSchedule}
-        onAdd={addSchedule}
-        onCancel={() => setSchedule(null)}
+        marksOf={child?.marks}
+        onFile={chooseFile}
+        onAdd={addImport}
+        onCancel={() => setImporting(null)}
       />
     );
   }
@@ -137,14 +139,20 @@ export function AlreadyTaken({
         Fill in what you know. The planner builds the rest of high school from here, and leaves these courses alone.
       </p>
       <div className="mb-7">
-        {added === null ? (
-          <ScheduleOffer onFile={chooseSchedule} />
-        ) : (
+        {added !== null && (
           <p role="status" className="text-[15px] font-medium text-green-800">
-            {added === 0 ? 'No new courses to add.' : `Added ${added} course${added === 1 ? '' : 's'} to grade ${now}, below.`}{' '}
-            {years.length > 1 ? 'Fill in the earlier years, then press Continue.' : 'Check the list, then press Continue.'}
+            {added.count === 0
+              ? 'No new courses to add.'
+              : `Added ${added.count} course${added.count === 1 ? '' : 's'} to grade ${added.grade}, below.`}{' '}
+            {years.length > 1 ? 'Fill in the other years, then press Continue.' : 'Check the list, then press Continue.'}
           </p>
         )}
+        <GenesisOffer
+          onFile={chooseFile}
+          label={added === null ? 'Fill this in for me' : 'Add another'}
+          grades={!!child?.saveMarks}
+          earlierYears={years.length > 1}
+        />
       </div>
 
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">

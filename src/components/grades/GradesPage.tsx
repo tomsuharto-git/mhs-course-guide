@@ -8,6 +8,7 @@ import type { Child } from '@/lib/accounts/children';
 import { listMembers, type Member } from '@/lib/accounts/family';
 import { useMembership } from '@/lib/accounts/use-membership';
 import { metaKey } from '@/lib/accounts/enrollments';
+import { marksIn } from '@/lib/accounts/grades';
 import { finalGrade, gpaSummary, type GpaCourse } from '@/lib/grades/grade-math';
 import { useChildGrades } from '@/lib/grades/use-child-grades';
 import { useChildPlan } from '@/lib/journey/use-child-plan';
@@ -17,6 +18,11 @@ import type { GradeRowCourse } from './CourseGradeRow';
 import { GpaFigures, GpaSmallPrint } from './GpaSummary';
 import { GradesView, latestPeriod, type GradesYear } from './GradesView';
 import { DEFAULT_GRADING, YearGrades } from './YearGrades';
+import { GenesisOffer } from '@/components/genesis/GenesisGuide';
+import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
+import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
+import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
+import { gradeForClassOf } from '@/lib/school-year';
 
 // The Grades page for the active child. Imports the Supabase client (through the hooks), so
 // it is loaded only behind the flag (see src/app/grades/page.tsx).
@@ -191,6 +197,39 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     show(false);
   };
 
+  // Filling the page in from a report card. `n` starts the review afresh for another file.
+  const [importing, setImporting] = useState<{ file: File; n: number } | null>(null);
+  const [imported, setImported] = useState(false);
+  const now = gradeForClassOf(classOf, today);
+  const chooseFile = (file: File) => {
+    setImported(false);
+    setImporting((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
+    window.scrollTo({ top: 0 });
+  };
+  const entry = (grade: number, key: string) => cp.meta[metaKey(grade, key)];
+  const planned: AlreadyPlanned = (id, into) => {
+    const at = [9, 10, 11, 12].find((y) => (cp.plan[y] ?? []).includes(id));
+    if (at === undefined) return null;
+    // A course in a year that has started stays there; a later one moves, unless Confirmed.
+    const started = yearState(at, classOf, today) !== 'planning';
+    return { grade: at, skip: at === into || started || entry(at, id)?.confirmed === true };
+  };
+  const addImport = (adds: ImportAdds) => {
+    const child: Pick<ChildPlanControls, 'addCustomCourse' | 'hasGrades' | 'setSemester' | 'saveMarks'> = {
+      addCustomCourse: cp.addCustomCourse,
+      hasGrades: (grade, key) => {
+        const marks = g.data && marksIn(g.data, entry(grade, key)?.id);
+        return !!marks && (Object.keys(marks.grades).length > 0 || marks.final !== null);
+      },
+      setSemester: cp.setSemester,
+      saveMarks: g.saveMarks,
+    };
+    applyImport(adds, { plan: cp.plan, lookup: cp.lookup, addCourse: cp.addCourse, removeCourse: cp.removeCourse, child });
+    setImporting(null);
+    setImported(true);
+    show(false);
+  };
+
   const current = shown.find((y) => y.state === 'in-progress') ?? null;
   const period = current && g.data ? latestPeriod(current.courses, g.data) : null;
   const banner = (
@@ -203,6 +242,16 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
           <p className="mt-2 text-text-muted">
             Grade {current.grade}
             {period && `, after marking period ${period}`}
+          </p>
+        )}
+        {imported && !cp.hasUnsaved && !g.hasUnsaved && (
+          <p role="status" className="mt-2 text-[15px] font-medium text-green-800 print:hidden">
+            Added from the report card.
+          </p>
+        )}
+        {imported && cp.status === 'failed' && (
+          <p role="alert" className="mt-2 text-[15px] text-red-700">
+            {cp.error}
           </p>
         )}
         {(editing || g.status !== 'saved' || g.hasUnsaved) && (
@@ -237,10 +286,32 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     );
   }
 
+  if (importing && typeof now === 'number') {
+    return (
+      <ImportReview
+        key={importing.n}
+        file={importing.file}
+        grade={now}
+        planned={planned}
+        allowCustom
+        marksOf={(grade, id) => marksIn(g.data!, entry(grade, id)?.id)}
+        onFile={chooseFile}
+        onAdd={addImport}
+        onCancel={() => setImporting(null)}
+      />
+    );
+  }
+  const offer = typeof now === 'number' && (
+    <div className="mb-6 print:hidden">
+      <GenesisOffer onFile={chooseFile} label="Fill in the grades for me" grades earlierYears={now > 9} />
+    </div>
+  );
+
   if (shown.length === 0) {
     return (
       <>
         {banner}
+        {offer}
         <div className="py-6">
           <p className="text-[15px] text-text">{EMPTY_STATE}</p>
           <Link href="/planner" className="mt-2 inline-block text-[15px] font-medium text-mountie-blue hover:underline">
@@ -254,6 +325,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
   return (
     <>
       {banner}
+      {offer}
       {!editing && summary ? (
         <GradesView
           years={shown}

@@ -66,8 +66,8 @@ export function PrivacyWithoutAccounts() {
             for this site removes it.
           </p>
           <p>
-            If you choose a schedule PDF, it is read on your device and never
-            sent to us. We keep only the courses you add.
+            If you choose a report card or schedule PDF, it is read on your
+            device and never sent to us. We keep only the courses you add.
           </p>
           <p>
             The share feature builds a link that contains your course selections

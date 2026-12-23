@@ -28,6 +28,9 @@ vi.mock('@/lib/accounts/family', async (orig) => ({
 }));
 vi.mock('@/lib/accounts/children', () => ({ childPhotoUrl: vi.fn(async () => null) }));
 
+const { readPdf } = vi.hoisted(() => ({ readPdf: vi.fn() }));
+vi.mock('@/lib/genesis/read-pdf', () => ({ readPdf }));
+
 import { GradesPage } from './GradesPage';
 
 function child(classOf: number): Child {
@@ -274,5 +277,37 @@ describe('GradesPage', () => {
     render(<GradesPage />);
     openBoxes();
     expect(screen.getByText('Last changed just now by a parent')).toBeTruthy();
+  });
+});
+
+describe('from a report card', () => {
+  it('adds missing courses with their grades and fills in the rest', async () => {
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    signedIn(child(2029));
+    planWith({ 10: ['geom-h'] }, { '10:geom-h': entry('e-g', 'Geometry Honors', { courseId: 'geom-h', department: 'math' }) });
+    Object.assign(childPlan.current, { addCourse: vi.fn(), removeCourse: vi.fn(), addCustomCourse: vi.fn(), setSemester: vi.fn() });
+    gradesWith({ grades: new Map([['e-g', { MP1: 97 }]]) });
+    const saveMarks = vi.fn();
+    Object.assign(childGrades.current, { saveMarks });
+    const at = (x: number, y: number, text: string) => ({ page: 1, x, y, text });
+    readPdf.mockResolvedValue([
+      at(612, 47, 'REPORT CARD'), at(628, 66, 'School Year:'), at(680, 67, '2026-27'),
+      at(76, 139, 'Course Name'), at(194, 139, 'Teacher'), at(256, 139, 'MP1'), at(286, 139, 'MP2'),
+      at(35, 160, 'GEOMETRY H'), at(259, 160, 'A'), at(289, 160, 'B'),
+      at(35, 184, 'BIOLOGY H'), at(259, 184, 'A'),
+    ]);
+    render(<GradesPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the grades for me' }));
+    fireEvent.change(screen.getByLabelText('Choose the PDF'), { target: { files: [new File(['x'], 'parents.pdf')] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 course and 2 grades' }));
+    expect((childPlan.current.addCourse as ReturnType<typeof vi.fn>).mock.calls).toEqual([[10, 'bio-h']]);
+    expect(saveMarks.mock.calls).toEqual([[10, [
+      { key: 'geom-h', marks: { grades: { MP2: 'B' }, final: null } },
+      { key: 'bio-h', marks: { grades: { MP1: 'A' }, final: null } },
+    ]]]);
+    expect(screen.getByRole('status').textContent).toBe('Added from the report card.');
   });
 });
