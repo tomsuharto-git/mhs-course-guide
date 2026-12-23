@@ -141,7 +141,7 @@ describe('GradesPage', () => {
     some();
     render(<GradesPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Sam’s grades');
-    expect(screen.getByText('Grade 10, after marking period 2')).toBeTruthy();
+    expect(screen.getByText(/^Grade 10, (after marking period 2|in marking period 2 until February 1)$/)).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(cells('English II H')).toEqual(['97', '88', '–', '–', '93 A']);
     expect(cells('Algebra I')).toEqual(['5', '85 B']);
@@ -300,7 +300,7 @@ describe('from a report card', () => {
       at(35, 184, 'BIOLOGY H'), at(259, 184, 'A'),
     ]);
     render(<GradesPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a report card from Genesis' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the Grade Summary from Genesis' }));
     fireEvent.change(screen.getByLabelText('Choose the PDF'), { target: { files: [new File(['x'], 'parents.pdf')] } });
     await screen.findByRole('button', { name: 'Add 1 course and 2 grades' });
     // The typed 97 agrees with the printed A, so it stays and nobody is asked.
@@ -329,7 +329,7 @@ describe('from a report card', () => {
       at(76, 139, 'Course Name'), at(194, 139, 'Teacher'), at(256, 139, 'MP1'), at(35, 160, 'GEOMETRY H'), at(259, 160, 'B'),
     ]);
     render(<GradesPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a report card from Genesis' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the Grade Summary from Genesis' }));
     fireEvent.change(screen.getByLabelText('Choose the PDF'), { target: { files: [new File(['x'], 'parents.pdf')] } });
     const which = await screen.findByLabelText('Which grades to keep for Geometry H');
     expect(which.textContent).toBe('Keep yours: MP1 72Use the one from Genesis: MP1 B');

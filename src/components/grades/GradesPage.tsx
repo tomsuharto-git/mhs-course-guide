@@ -21,7 +21,8 @@ import { DEFAULT_GRADING, YearGrades } from './YearGrades';
 import { GenesisStep, type GenesisFile } from '@/components/genesis/GenesisGuide';
 import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
-import { gradeForClassOf } from '@/lib/school-year';
+import { gradeForClassOf, schoolYearEnd } from '@/lib/school-year';
+import { openPeriod } from '@/data/marking-periods';
 
 // The Grades page for the active child. Imports the Supabase client (through the hooks), so
 // it is loaded only behind the flag (see src/app/grades/page.tsx).
@@ -196,7 +197,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
     show(false);
   };
 
-  // Filling the page in from a report card. `n` starts the review afresh for another file.
+  // Filling the page in from Genesis. `n` starts the review afresh for another file.
   const [importing, setImporting] = useState<{ file: File; expects: GenesisFile; n: number } | null>(null);
   const [imported, setImported] = useState(false);
   const now = gradeForClassOf(classOf, today);
@@ -231,6 +232,9 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
 
   const current = shown.find((y) => y.state === 'in-progress') ?? null;
   const period = current && g.data ? latestPeriod(current.courses, g.data) : null;
+  // Grades in the period that's still open will change, so the page says so.
+  const open = period ? openPeriod(schoolYearEnd(today), today) : null;
+  const stillOpen = open && Number(open.period.slice(2)) === period ? open : null;
   const banner = (
     <div className="mb-9 flex flex-wrap items-end justify-between gap-x-8 gap-y-6 print:mb-5">
       <div className="min-w-0">
@@ -240,7 +244,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         {current && (
           <p className="mt-2 text-text-muted">
             Grade {current.grade}
-            {period && `, after marking period ${period}`}
+            {period && (stillOpen ? `, in marking period ${period} until ${stillOpen.ends}` : `, after marking period ${period}`)}
           </p>
         )}
         {imported && !cp.hasUnsaved && !g.hasUnsaved && (
@@ -311,16 +315,16 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         </p>
       )}
       <GenesisStep
-        file="report-card"
+        file="gradebook"
         title="This year's grades"
-        why="The newest report card has every marking period so far."
-        onFile={chooseFile('report-card')}
+        why="The Grade Summary has the exact percentage for every course, this marking period included. Add it again any time to bring the grades up to date."
+        onFile={chooseFile('gradebook')}
       />
       {now > 9 && (
         <GenesisStep
           file="history"
           title="Past years' grades"
-          why="Report cards only cover one year. Course history has the final grade for every past course."
+          why="The Grade Summary only covers this year. Course history has the final grade for every past course."
           onFile={chooseFile('history')}
         />
       )}
@@ -356,7 +360,7 @@ function ChildGradesView({ child, me }: { child: Child; me: string }) {
         />
       ) : (
         <div ref={boxes}>
-          <p className="mb-6 text-text-muted">Type each grade as a number or a letter, as it is on the report card.</p>
+          <p className="mb-6 text-text-muted">Type each grade as a number or a letter. Numbers are better: some courses ask for an 87 or a 91.</p>
           {years.map((y) => (
             <YearGrades
               key={y.grade}

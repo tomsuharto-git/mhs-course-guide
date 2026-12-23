@@ -98,3 +98,7 @@ Both privacy texts and the terms say there is no connection to Genesis. Still tr
 ## Tests
 
 Made-up schedules and students only. The real files stay out of the project. Check on an iPhone-size screen and with a file picked from the phone's Files app.
+
+## Change, 2026-12-23: Gradebook replaces the schedule and the report card
+
+Tom asked for a better page than the report card, whose letters can't settle cutoffs such as 87 or 91. Gradebook › Grade Summary has every course of the year (one that starts in February included) with exact percentages, so one file now covers this year's courses and, if the parent ticks a box, the grades. Past years still come from Grade History. Our final-grade average matched Genesis's FG on all nine graded courses in Tom's file.
