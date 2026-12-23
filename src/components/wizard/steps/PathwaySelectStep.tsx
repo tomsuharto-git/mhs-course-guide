@@ -8,7 +8,7 @@ import { PATHWAY_MAP } from '@/data/wizard/pathways';
 import { Department } from '@/data/types';
 import { WizardHeader } from '../WizardHeader';
 import { WizardNavButtons } from '../WizardNavButtons';
-import { PathwayCard } from './PathwayCard';
+import { PathwayCard, PickPath } from './PathwayCard';
 import { PlannedCoursesNote } from './PlannedCoursesNote';
 import { departmentCourses } from '@/lib/journey/restore-wizard';
 import { settledYears } from '@/lib/journey/from-taken';
@@ -95,6 +95,9 @@ export function PathwaySelectStep({
       <WizardHeader stepIndex={stepIndex} />
       {!selectedId && <PlannedCoursesNote plan={plan} department={department} />}
 
+      <p className="mb-3">
+        <PickPath />
+      </p>
       <div className="space-y-3">
         {pathways.map((pathway) => (
           <PathwayCard

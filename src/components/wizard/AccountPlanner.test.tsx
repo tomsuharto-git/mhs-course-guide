@@ -275,7 +275,7 @@ describe('AccountPlanner on a child plan', () => {
     await settleGrades();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
+    fireEvent.click(screen.getByText('Academic'));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     expect(removes).toEqual([{ grade: 9, courseId: 'geom-h' }]);
     expect(adds.map((a) => a.grade)).toEqual([9, 11, 12]);
@@ -293,10 +293,10 @@ describe('AccountPlanner on a child plan', () => {
     render(<AccountPlanner />);
     await settleGrades();
     goToStep('Math');
-    fireEvent.click(screen.getByRole('button', { name: 'Show pathways that fit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a path instead' }));
     // Only the pathway through both courses is offered.
     expect(screen.queryByText('Geometry → Algebra II → Precalculus → Prob & Stats')).toBeNull();
-    fireEvent.click(screen.getByText(/^Geometry Honors, Algebra II Honors[ ,]/));
+    fireEvent.click(screen.getByText('Honors'));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
     expect(adds.map((a) => a.grade)).toEqual([11, 12]);
@@ -308,7 +308,7 @@ describe('AccountPlanner on a child plan', () => {
     childPlanWith({ plan: { 9: [], 10: [], 11: ['ap-eng-lang'], 12: [] }, meta: meta(11, 'ap-eng-lang') });
     render(<AccountPlanner />);
     goToStep('English');
-    expect(screen.getByText('Grade 11:').parentElement!.textContent).toContain(getCourseById('ap-eng-lang')!.name);
+    expect(screen.getByText('11th grade:').parentElement!.textContent).toContain(getCourseById('ap-eng-lang')!.name);
     expect(screen.queryByText(getCourseById('eng-11-h')!.name)).toBeNull();
   });
 
@@ -506,7 +506,7 @@ describe('Courses with grades', () => {
     await flush();
     goToStep('Math');
     fireEvent.click(screen.getByText('Algebra B Accel. or Algebra B'));
-    fireEvent.click(screen.getByText(/^Geometry, Algebra II/));
+    fireEvent.click(screen.getByText('Academic'));
     const [removes, adds] = batchUpdate.mock.calls.at(-1) as unknown as [unknown[], { grade: number }[]];
     // The ungraded grade-11 neighbour is still swapped; grade 10 gets nothing new.
     expect(removes).toEqual([{ grade: 11, courseId: 'precalc-h' }]);
