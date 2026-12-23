@@ -33,6 +33,8 @@ const FILES: Record<Exclude<ParsedFile['kind'], 'unreadable'>, string> = {
   interim: 'an interim report',
 };
 
+const whose = (name: string) => `${name}’s`;
+
 /** One school year's worth of what the file says. */
 interface YearLines {
   grade: number;
@@ -57,6 +59,7 @@ export function ImportReview({
   grade,
   planned,
   allowCustom,
+  childName,
   marksOf,
   askAboutGrades = false,
   onFile,
@@ -71,6 +74,8 @@ export function ImportReview({
   planned: AlreadyPlanned;
   /** Signed in: a course we don't list can be added with its credits. */
   allowCustom: boolean;
+  /** Signed in: whose plan this goes into. We never read the name in the file, so the parent checks. */
+  childName?: string;
   /** Signed in: the grades a course has now. Without it, grades in the file are left out. */
   marksOf?: (grade: number, courseId: string) => Marks | null;
   /** Grades are an extra here: left out unless the parent ticks the box. */
@@ -127,6 +132,11 @@ export function ImportReview({
             <CancelLink onCancel={onCancel} />
           </div>
         </>
+      )}
+      {ready && childName && (
+        <p className="mt-3">
+          Adding to <span className="font-semibold">{whose(childName)}</span> plan. Check that these are {whose(childName)} courses.
+        </p>
       )}
       {ready && (
         <ReviewList

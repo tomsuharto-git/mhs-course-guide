@@ -261,7 +261,7 @@ describe('grades on a child’s plan', () => {
         removeCourse={vi.fn()}
         next={{ label: 'Continue' }}
         onDone={vi.fn()}
-        child={{ addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks } as unknown as ChildPlanControls}
+        child={{ name: 'Sam', addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks } as unknown as ChildPlanControls}
       />,
     );
     return { saveMarks, addCourse };
@@ -285,6 +285,7 @@ describe('grades on a child’s plan', () => {
     const { saveMarks } = openChild((_, id) => (id === 'geom-h' ? { grades: { MP1: 'A', MP2: 85 }, final: null } : null));
     choose();
     await screen.findByRole('button', { name: 'Add 1 course' });
+    expect(screen.getByText(/Check that these are Sam.s courses/)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: /Keep the grades too/ }));
     expect(screen.getByText('MP1 97.7, MP2 88')).toBeTruthy();
     expect(screen.getByText('Replaces MP2 85')).toBeTruthy();

@@ -23,6 +23,8 @@ export interface RemoveOptions {
 }
 
 export interface ChildPlanControls {
+  /** The child's name, to say whose plan a file is going into. */
+  name?: string;
   yearState: (grade: number) => YearState;
   isConfirmed: (grade: number, key: string) => boolean;
   setConfirmed: (grade: number, key: string, confirmed: boolean) => void;
