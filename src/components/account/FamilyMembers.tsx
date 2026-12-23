@@ -311,8 +311,8 @@ const INVITE_SUBJECT = "Join our family on MHS Course Guide";
 function inviteText(role: Role, linkLine: string): string {
   const first =
     role === "student"
-      ? "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan and grades."
-      : "I'd like you to join our family on MHS Course Guide, so we can plan courses and keep track of grades together.";
+      ? "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan."
+      : "I'd like you to join our family on MHS Course Guide, so we can plan courses together.";
   return `${first}\n\n${linkLine}\n\nIt works once and expires in 7 days.\n\nMHS Course Guide is an unofficial guide made by a parent. It is not affiliated with Montclair High School.`;
 }
 

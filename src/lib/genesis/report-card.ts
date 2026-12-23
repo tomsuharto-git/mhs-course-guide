@@ -1,4 +1,5 @@
 import { parseGrade, PERIODS, type GradeMap, type GradeValue, type Period } from '@/lib/grades/grade-math';
+import { parseHistory, type ParsedHistory } from './history';
 import { parseSchedule, type PageText, type ParsedSchedule, type ScheduleCourse } from './schedule';
 
 // Reads the MHS report card PDF from Genesis. Only course names, grades, the school year and
@@ -25,7 +26,7 @@ export interface ParsedCard {
   grade: number | null;
 }
 
-export type ParsedFile = ParsedSchedule | ParsedCard;
+export type ParsedFile = ParsedSchedule | ParsedCard | ParsedHistory;
 
 const SAME_LINE = 4;
 // The heading is up to two lines tall ("Final" over "Grade").
@@ -34,8 +35,10 @@ const NEXT_LINE = 12;
 
 const has = (item: PageText, text: string) => item.text.trim().toLowerCase() === text.toLowerCase();
 
-/** Reads whichever of the two files this is. */
+/** Reads whichever of the three files this is. */
 export function parseGenesis(all: PageText[]): ParsedFile {
+  const history = parseHistory(all);
+  if (history) return history;
   if (/interim/i.test(all.map((i) => i.text).join(' '))) return { kind: 'interim' };
   return parseReportCard(all) ?? parseSchedule(all);
 }

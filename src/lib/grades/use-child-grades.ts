@@ -19,7 +19,7 @@ import {
   type SyncStatus,
 } from '@/lib/journey/use-child-plan';
 import { metaKey, type Term } from '@/lib/accounts/enrollments';
-import type { MarksEntry } from '@/lib/journey/child-plan-controls';
+import type { MarksEntry } from '@/lib/genesis/apply-import';
 import { PERIODS, periodsForTerm, type GradeValue, type Period } from './grade-math';
 
 // A signed-in family's grades for one child, synced to Supabase. Imports the Supabase client

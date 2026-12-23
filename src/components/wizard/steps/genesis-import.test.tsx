@@ -7,7 +7,6 @@ vi.mock('@/lib/genesis/read-pdf', () => ({ readPdf }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }));
 
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
-import type { Marks } from '@/lib/genesis/report-card';
 import { classOfForGrade, schoolYearEnd, type Grade } from '@/lib/school-year';
 import { PlannerWizard } from '../PlannerWizard';
 import { AlreadyTaken } from './AlreadyTaken';
@@ -202,49 +201,51 @@ describe('report card import, signed out', () => {
   });
 });
 
-describe('report card import on a child’s plan', () => {
-  function openChild(plan: Record<number, string[]>, existing: Record<string, Marks>) {
-    const saveMarks = vi.fn();
-    const addCourse = vi.fn();
-    render(
-      <AlreadyTaken
-        plan={{ 9: [], 10: [], 11: [], 12: [], ...plan }}
-        years={[9, 10]}
-        finished={(g) => g === 9}
-        locked={() => false}
-        addCourse={addCourse}
-        removeCourse={vi.fn()}
-        onDone={vi.fn()}
-        child={{ addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks: (_g: number, key: string) => existing[key] ?? null } as unknown as ChildPlanControls}
-      />,
-    );
-    choose();
-    return { saveMarks, addCourse };
-  }
+/** A made-up course history, laid out like the printed Genesis page. */
+function historyPage(rows: [grade: number, name: string, final: string, earned?: string][]) {
+  return rows.flatMap(([grade, name, final, earned = '5.00'], i) => {
+    const y = 100 + i * 83;
+    return [
+      at(31, y, `Grade ${String(grade).padStart(2, '0')}`), at(35, y + 14, '2025-26'),
+      at(123, y - 1, 'Montclair High School'), at(127, y + 13, name), at(459, y + 7, final),
+      at(525, y - 14, 'Attempted'), at(537, y - 2, '5.00'), at(532, y + 13, 'Earned'), at(538, y + 25, earned),
+    ];
+  });
+}
 
-  it('adds courses and grades, gym included', async () => {
-    readPdf.mockResolvedValue(card([['GEOMETRY H', { MP1: 'A', MP2: 'B' }], ['PHYSICAL EDUCATION 10', { MP1: 'A' }]]));
-    const { saveMarks, addCourse } = openChild({}, {});
-    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 course and 3 grades' }));
-    expect(addCourse.mock.calls).toEqual([[10, 'geom-h'], [10, 'drivers-ed-10'], [10, 'pe-year-10']]);
-    expect(saveMarks.mock.calls).toEqual([
-      [10, [
-        { key: 'geom-h', marks: { grades: { MP1: 'A', MP2: 'B' }, final: null } },
-        { key: 'pe-year-10', marks: { grades: { MP1: 'A' }, final: null } },
-      ]],
-    ]);
+describe('course history import', () => {
+  it('fills in every finished year from one file, a repeated course included', async () => {
+    readPdf.mockResolvedValue(historyPage([
+      [9, 'GEOMETRY H', '94'], [9, 'CHOIR', '99'], [9, 'PHYSICAL EDUCATION/HEALTH 9', '98'],
+      [10, 'ALGEBRA II H', '91'], [10, 'CHESS', '90'], [10, 'BIOLOGY H', '50', '0.00'], [8, 'SCIENCE 8', '95'],
+    ]));
+    open(11);
+    choose();
+    expect(await screen.findByRole('heading', { name: 'From the course history' })).toBeTruthy();
+    expect(screen.getByText('No credit earned. Left out.')).toBeTruthy();
+    expect(screen.queryByText(/Science 8|94/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Add \d courses$/ }));
+    expect(saved()[9]).toContain('geom-h');
+    expect(saved()[10]).toEqual(['alg-2-h']);
+    expect(saved()[11]).toEqual([]);
+    expect(screen.getByRole('status').textContent).toContain('to grades 9 and 10, below.');
+    // What's left is this year, so the schedule opens first.
+    fireEvent.click(screen.getByRole('button', { name: 'Add another' }));
+    expect(screen.getByRole('button', { name: "This year's schedule" }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('keeps a typed grade that agrees, and asks about one that does not', async () => {
-    readPdf.mockResolvedValue(card([['GEOMETRY H', { MP1: 'A', MP2: 'B' }]]));
-    const { saveMarks, addCourse } = openChild({ 10: ['geom-h'] }, { 'geom-h': { grades: { MP1: 97, MP2: 72 }, final: null } });
-    const which = await screen.findByLabelText('Which grades to keep for Geometry H');
-    expect(which.textContent).toBe('Keep yours: MP2 72Use the report card: MP2 B');
-    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
-    fireEvent.change(which, { target: { value: 'card' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add 1 grade' }));
-    expect(addCourse).not.toHaveBeenCalled();
-    expect(saveMarks.mock.calls).toEqual([[10, [{ key: 'geom-h', marks: { grades: { MP2: 'B' }, final: null } }]]]);
+  it('says so when there are no high school years yet', async () => {
+    readPdf.mockResolvedValue(historyPage([[8, 'SCIENCE 8', '95', '0.00']]));
+    open(10);
+    choose();
+    expect((await screen.findByRole('alert')).textContent).toBe('This course history has no high school courses yet.');
+  });
+
+  it('is offered to 10th to 12th graders only', () => {
+    open(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in 9th grade for me' }));
+    expect(screen.getByRole('heading', { name: '2. Open the List schedule' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Past course history' })).toBeNull();
   });
 });
 

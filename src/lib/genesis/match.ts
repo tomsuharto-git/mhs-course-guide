@@ -43,7 +43,7 @@ for (const c of plannableCourses) byKey.set(nameKey(c.name), [...(byKey.get(name
 
 const SKIP = /^LUNCH( \d+)?$/;
 // Quarters of gym, and the health class that fills the other one.
-const GYM = /^(PHYSICAL EDUCATION|PE|HEALTH|DRIVERS ED(UCATION)?)( GRADE)?( \d+)?$/;
+const GYM = /^(PHYSICAL EDUCATION( HEALTH)?|PE|HEALTH|DRIVERS ED(UCATION)?)( GRADE)?( \d+)?$/;
 
 /** "POETRY WORKSHOP II H" reads better as "Poetry Workshop II H". */
 export function tidyName(name: string): string {

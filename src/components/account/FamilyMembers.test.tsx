@@ -137,9 +137,9 @@ describe('FamilyMembers', () => {
     const TAIL =
       'Open this link and sign in with Google:\n' + url + '\n\nIt works once and expires in 7 days.\n\nMHS Course Guide is an unofficial guide made by a parent. It is not affiliated with Montclair High School.';
     const PARENT_BODY =
-      "I'd like you to join our family on MHS Course Guide, so we can plan courses and keep track of grades together.\n\n" + TAIL;
+      "I'd like you to join our family on MHS Course Guide, so we can plan courses together.\n\n" + TAIL;
     const STUDENT_BODY =
-      "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan and grades.\n\n" + TAIL;
+      "I'd like you to link your MHS Course Guide login to your profile, so you can see your plan.\n\n" + TAIL;
 
     // The open-invite list must include the new invite, or the panel treats it as cancelled.
     function listed(id: string, role: 'parent' | 'student', childId: string | null) {
