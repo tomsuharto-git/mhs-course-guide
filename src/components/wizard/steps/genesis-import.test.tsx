@@ -84,6 +84,25 @@ describe('schedule import, signed out', () => {
     expect(store.has(KEY)).toBe(false);
   });
 
+  it('says which half of the year a semester course is in', async () => {
+    readPdf.mockResolvedValue([
+      at(47, 130, 'Per'), at(77, 130, 'Course'), at(307, 130, 'Sem'),
+      at(53, 144, '1'), at(77, 144, 'ART I H'), at(312, 144, 'FY'),
+      at(53, 158, '6'), at(77, 158, 'FILM MAKING'), at(312, 158, 'S2'),
+    ]);
+    open(10);
+    choose();
+    expect((await screen.findByText('Film Making')).closest('li')!.textContent).toBe('Film MakingSecond semester');
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 courses' }));
+    expect(screen.getByRole('button', { name: 'Remove Film Making' }).closest('li')!.textContent).toContain('Second semester');
+    // Choosing it again adds nothing, and still knows the half.
+    choose('Add this year\'s schedule again');
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('status').textContent).toBe('Nothing new to add.');
+    expect(screen.getByRole('button', { name: 'Remove Film Making' }).closest('li')!.textContent).toContain('Second semester');
+    expect(screen.getByRole('button', { name: /^Remove Art I/ }).closest('li')!.textContent).not.toMatch(/semester|Half/);
+  });
+
   it('Cancel changes nothing', async () => {
     readPdf.mockResolvedValue(schedule(['GEOMETRY H']));
     open(10);

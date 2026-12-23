@@ -229,6 +229,12 @@ function alreadyHere(options: Course[], planned: (id: string) => { grade: number
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** Which half of the year a schedule's S1 or S2 course is in. */
+export function semesterLabel(term: string | null | undefined): string | null {
+  const t = term?.toLowerCase();
+  return t === 's1' ? 'First semester' : t === 's2' ? 'Second semester' : null;
+}
+
 const lineKey = (grade: number, name: string) => `${grade}:${name}`;
 
 function ReviewList({
@@ -295,12 +301,14 @@ function ReviewList({
     const courses: ImportAdds['courses'] = rows.flatMap(({ line, id, where, elsewhere, compared }) => {
       if (!id || elsewhere || line.kind === 'gym' || line.kind === 'unknown') return [];
       const save = compared?.save ?? null;
-      if (where?.grade === grade && !save) return [];
+      const semester = line.term === 'S1' ? 's1' : line.term === 'S2' ? 's2' : null;
+      // Already there: only worth sending for its grades or its half of the year.
+      if (where?.grade === grade && !save && !semester) return [];
       return [
         {
           id,
           movesFrom: where && !where.skip ? where.grade : null,
-          semester: line.term === 'S1' ? 's1' : line.term === 'S2' ? 's2' : null,
+          semester,
           marks: save,
         },
       ];
@@ -435,6 +443,9 @@ function ReviewList({
                         </span>
                       )}
                     </>
+                  )}
+                  {source === 'schedule' && line.kind !== 'gym' && semesterLabel(line.term) && (
+                    <span className="text-[13px] text-text-muted">{semesterLabel(line.term)}</span>
                   )}
                   {marksOf && printed && <span className={leftOut ? 'text-text-muted' : ''}>{marksText(printed)}</span>}
                   {where && (where.grade !== year.grade || source !== 'report-card') && (
