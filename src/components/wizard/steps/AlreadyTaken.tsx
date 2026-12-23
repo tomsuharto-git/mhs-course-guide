@@ -131,9 +131,8 @@ export function AlreadyTaken({
         grade={now}
         planned={planned}
         allowCustom={!!child}
-        // The schedule has none, and a report card is nothing but: only course history asks.
         marksOf={child?.marks}
-        askAboutGrades={importing.expects === 'history'}
+        askAboutGrades
         onFile={chooseFile(importing.expects)}
         onAdd={(all) => addImport(importing.expects, all)}
         onCancel={() => setImporting(null)}
@@ -161,27 +160,15 @@ export function AlreadyTaken({
           />
         )}
         <GenesisStep
-          number={older ? 2 : child?.saveMarks ? 1 : undefined}
-          file="schedule"
+          number={older ? 2 : undefined}
+          file="gradebook"
           title="This year's courses"
-          why={
-            older
-              ? "Course history stops at last year. The schedule has this year's courses, second semester included."
-              : "So the planner builds on what your child is taking now. The schedule has the whole year, second semester included."
-          }
-          done={added.schedule}
-          onFile={chooseFile('schedule')}
+          why={`${
+            older ? 'Course history stops at last year.' : 'So the planner builds on what your child is taking now.'
+          } The Grade Summary has every course this year, second semester included.${child?.saveMarks ? ' Keeping the grades is up to you.' : ''}`}
+          done={added.gradebook}
+          onFile={chooseFile('gradebook')}
         />
-        {child?.saveMarks && (
-          <GenesisStep
-            number={older ? 3 : 2}
-            file="report-card"
-            title="This year's grades (optional)"
-            why="Some courses ask for a minimum grade in an earlier one. Add grades if you'd like us to check them for you."
-            done={added['report-card']}
-            onFile={chooseFile('report-card')}
-          />
-        )}
       </div>
 
       <p className="mb-6 text-text-muted">

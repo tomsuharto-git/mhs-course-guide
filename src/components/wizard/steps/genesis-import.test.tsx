@@ -9,6 +9,7 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }));
 import type { ChildPlanControls } from '@/lib/journey/child-plan-controls';
 import { classOfForGrade, schoolYearEnd, type Grade } from '@/lib/school-year';
 import { PlannerWizard } from '../PlannerWizard';
+import { gradebookPages } from '@/lib/genesis/sample-gradebook';
 import { AlreadyTaken } from './AlreadyTaken';
 
 const KEY = 'mhs-journey-plan';
@@ -48,9 +49,8 @@ function open(grade: Grade, plan = {}) {
   if (Object.keys(plan).length > 0) store.set(KEY, JSON.stringify({ 9: [], 10: [], 11: [], 12: [], ...plan }));
   render(<PlannerWizard />);
 }
-const SCHEDULE = "Add this year's schedule from Genesis";
+const SCHEDULE = 'Add the Grade Summary from Genesis';
 const HISTORY = 'Add course history from Genesis';
-const CARD = 'Add a report card from Genesis';
 const pick = (label: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { files: [new File(['x'], 'parents.pdf')] } });
 /** Opens a step's walkthrough and chooses a file at the end of it. */
@@ -79,7 +79,7 @@ describe('schedule import, signed out', () => {
   it('the walkthrough closes without changing anything', () => {
     open(10);
     fireEvent.click(screen.getByRole('button', { name: SCHEDULE }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pick the courses by hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter it by hand' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(store.has(KEY)).toBe(false);
   });
@@ -96,7 +96,7 @@ describe('schedule import, signed out', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 courses' }));
     expect(screen.getByRole('button', { name: 'Remove Film Making' }).closest('li')!.textContent).toContain('Second semester');
     // Choosing it again adds nothing, and still knows the half.
-    choose('Add this year\'s schedule again');
+    choose('Add the Grade Summary again');
     fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
     expect(screen.getByRole('status').textContent).toBe('Nothing new to add.');
     expect(screen.getByRole('button', { name: 'Remove Film Making' }).closest('li')!.textContent).toContain('Second semester');
@@ -142,7 +142,7 @@ describe('schedule import, signed out', () => {
     readPdf.mockResolvedValue(schedule(['HEALTH 9', 'GEOMETRY H']));
     open(10);
     choose();
-    expect((await screen.findByRole('alert')).textContent).toMatch(/9th grade schedule.*grade 10/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/9th grade file.*grade 10/);
   });
 
   it('a 9th grader: offered on the first step, and pathways then leave the courses alone', async () => {
@@ -239,15 +239,16 @@ describe('course history import', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('This is the schedule. This step needs the course history.');
   });
 
-  it('has no grades step signed out', () => {
+  it('names the page it needs when it gets the wrong one', async () => {
+    readPdf.mockResolvedValue(historyPage([[9, 'GEOMETRY H', '94']]));
     open(10);
-    expect(screen.queryByRole('button', { name: CARD })).toBeNull();
-    expect(screen.queryByText(/grades \(optional\)/)).toBeNull();
+    choose();
+    expect((await screen.findByRole('alert')).textContent).toBe('This is the course history. This step needs the Grade Summary, from Gradebook.');
   });
 });
 
 describe('grades on a child’s plan', () => {
-  function openChild() {
+  function openChild(marks: ChildPlanControls['marks'] = () => null) {
     const saveMarks = vi.fn();
     const addCourse = vi.fn();
     render(
@@ -260,7 +261,7 @@ describe('grades on a child’s plan', () => {
         removeCourse={vi.fn()}
         next={{ label: 'Continue' }}
         onDone={vi.fn()}
-        child={{ addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks: () => null } as unknown as ChildPlanControls}
+        child={{ addCustomCourse: vi.fn(() => true), setSemester: vi.fn(), saveMarks, marks } as unknown as ChildPlanControls}
       />,
     );
     return { saveMarks, addCourse };
@@ -279,13 +280,42 @@ describe('grades on a child’s plan', () => {
     expect(screen.getByRole('status').textContent).toBe('Added 1 course and grades for 9th grade.');
   });
 
+  it('the Grade Summary keeps grades only when asked, and newer numbers replace older ones', async () => {
+    readPdf.mockResolvedValue(gradebookPages([['FY', 'GEOMETRY H', { MP1: '97.70 (A)', MP2: '88.00 (B)' }], ['Q2', 'HEALTH 10', { MP2: '96.70 (A)' }]]));
+    const { saveMarks } = openChild((_, id) => (id === 'geom-h' ? { grades: { MP1: 'A', MP2: 85 }, final: null } : null));
+    choose();
+    await screen.findByRole('button', { name: 'Add 1 course' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Keep the grades too/ }));
+    expect(screen.getByText('MP1 97.7, MP2 88')).toBeTruthy();
+    expect(screen.getByText('Replaces MP2 85')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 course and 3 grades' }));
+    expect(saveMarks.mock.calls[0][1]).toEqual([
+      { key: 'geom-h', marks: { grades: { MP1: 97.7, MP2: 88 }, final: null } },
+      { key: 'drivers-ed-10', marks: { grades: { MP2: 96.7 }, final: null } },
+    ]);
+  });
+
   it('a report card adds this year’s grades, gym included', async () => {
     readPdf.mockResolvedValue(card([['GEOMETRY H', { MP1: 'A', MP2: 'B' }], ['PHYSICAL EDUCATION 10', { MP1: 'A' }]]));
     const { saveMarks, addCourse } = openChild();
-    choose(CARD);
+    choose();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Keep the grades too/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add 1 course and 3 grades' }));
     expect(addCourse.mock.calls).toEqual([[10, 'geom-h'], [10, 'drivers-ed-10'], [10, 'pe-year-10']]);
     expect(saveMarks.mock.calls[0][1]).toHaveLength(2);
+  });
+});
+
+describe('the Grade Summary', () => {
+  it('signed out: adds the courses, second semester included, and shows no grades', async () => {
+    readPdf.mockResolvedValue(gradebookPages([['FY', 'GEOMETRY H', { MP1: '97.70 (A)' }], ['S2', 'FILM MAKING', {}], ['Q2', 'HEALTH 10', { MP2: '96.70 (A)' }]]));
+    open(10);
+    choose();
+    expect((await screen.findByText('Film Making')).closest('li')!.textContent).toBe('Film MakingSecond semester');
+    expect(screen.queryByText(/97/)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Keep/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 courses' }));
+    expect(saved()[10]).toEqual(['geom-h', 'film-making']);
   });
 });
 

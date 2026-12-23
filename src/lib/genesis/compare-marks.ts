@@ -19,8 +19,11 @@ export function countMarks({ grades, final }: Marks): number {
  * What a report card adds to the grades a course already has. A typed 97 and a printed A are
  * the same grade, so the 97 stays. `missing` can be saved without asking; `different` can't:
  * `mine` is what's there now for the same marks.
+ *
+ * `exact`: the file has percentages (the Gradebook). A letter it agrees with gives way to the
+ * number, and any other change in the number counts as different.
  */
-export function compareMarks(card: Marks, existing: Marks | null): { missing: Marks; different: Marks; mine: Marks } {
+export function compareMarks(card: Marks, existing: Marks | null, exact = false): { missing: Marks; different: Marks; mine: Marks } {
   const have = existing ?? NONE;
   const missing: Marks = { grades: {}, final: null };
   const different: Marks = { grades: {}, final: null };
@@ -31,7 +34,8 @@ export function compareMarks(card: Marks, existing: Marks | null): { missing: Ma
     const typed = have.grades[p];
     if (printed === undefined) continue;
     if (typed === undefined) missing.grades[p] = printed;
-    else if (!same(printed, typed)) {
+    else if (exact && typeof printed === 'number' && typeof typed === 'string' && same(printed, typed)) missing.grades[p] = printed;
+    else if (exact ? printed !== typed : !same(printed, typed)) {
       different.grades[p] = printed;
       mine.grades[p] = typed;
     }

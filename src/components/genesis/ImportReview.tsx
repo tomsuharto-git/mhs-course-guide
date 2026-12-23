@@ -14,19 +14,19 @@ import { courseLabel } from '@/lib/journey/course-label';
 import { schoolYearEnd } from '@/lib/school-year';
 import { FileLink, type GenesisFile } from './GenesisGuide';
 
-// Shows what a schedule, course history or report card PDF would add, before anything is added. The file is
+// Shows what a Grade Summary or course history PDF would add, before anything is added. The file is
 // read here, in the browser, and never sent anywhere.
 
 /** Where a course already is: `skip` when it stays there, otherwise it moves to `grade`. */
 export type AlreadyPlanned = (courseId: string, grade: number) => { grade: number; skip: boolean } | null;
 
 const TITLES: Record<GenesisFile, string> = {
-  schedule: 'From the schedule',
-  'report-card': 'From the report card',
+  gradebook: 'From the Gradebook',
   history: 'From the course history',
 };
 
-const FILES: Record<GenesisFile | 'interim', string> = {
+const FILES: Record<Exclude<ParsedFile['kind'], 'unreadable'>, string> = {
+  gradebook: 'the Grade Summary',
   schedule: 'the schedule',
   'report-card': 'a report card',
   history: 'the course history',
@@ -41,6 +41,10 @@ interface YearLines {
   fileGrade: number | null;
   marks: Map<string, Marks>;
   gym: ImportAdds['gymMarks'];
+  /** The file says when each course runs. */
+  terms: boolean;
+  /** Percentages straight from the Gradebook, so newer ones replace older ones. */
+  exact: boolean;
   /** Taken, but no credit earned. */
   noCredit: string[];
 }
@@ -143,7 +147,7 @@ export function ImportReview({
                   className="mt-1 h-4 w-4 accent-mountie-blue"
                 />
                 <span>
-                  Keep the final grades too
+                  {expects === 'history' ? 'Keep the final grades too' : 'Keep the grades too'}
                   <span className="block text-[13px] text-text-muted">Optional. We&apos;ll check them against what later courses ask for.</span>
                 </span>
               </label>
@@ -160,10 +164,15 @@ export function ImportReview({
 /** The years a file covers, or why it can't be used. `now` is the student's grade this year. */
 function yearsOf(parsed: ParsedFile, expects: GenesisFile, now: number): { years: YearLines[] } | { problem: string } {
   if (parsed.kind === 'unreadable') {
-    const which = expects === 'schedule' ? ' (List, not Bell)' : '';
-    return { problem: `We couldn't read this file. Check that it's ${FILES[expects]}${which}. You can also enter everything by hand.` };
+    const which = expects === 'gradebook' ? 'Gradebook, then Grade Summary' : 'Grading, then Grade History';
+    return { problem: `We couldn't read this file. In Genesis, check that you printed ${which}. You can also enter everything by hand.` };
   }
-  if (parsed.kind !== expects) return { problem: `This is ${FILES[parsed.kind]}. This step needs ${FILES[expects]}.` };
+  // A schedule or report card is the wrong page, but it's about this year too, so it's used for what it has.
+  const thisYearFile = parsed.kind === 'gradebook' || parsed.kind === 'schedule' || parsed.kind === 'report-card';
+  if (expects === 'gradebook' ? !thisYearFile : parsed.kind !== expects) {
+    return { problem: `This is ${FILES[parsed.kind]}. This step needs ${FILES[expects]}${expects === 'gradebook' ? ', from Gradebook' : ''}.` };
+  }
+  if (parsed.kind === 'interim') return { problem: 'This is an interim report.' };
   if (parsed.kind === 'history') {
     const years = [9, 10, 11, 12]
       .filter((g) => g <= now)
@@ -172,10 +181,14 @@ function yearsOf(parsed: ParsedFile, expects: GenesisFile, now: number): { years
         const passed = mine.filter((c) => c.earned);
         const noCredit = mine.filter((c) => !c.earned).map((c) => tidyName(c.name));
         return mine.length > 0
-          ? [{ grade: g, fileGrade: null, noCredit, ...linesOf(passed.map(({ name, final }) => ({ name, grades: {}, final }))) }]
+          ? [{ grade: g, fileGrade: null, noCredit, terms: false, exact: false, ...linesOf(passed.map(({ name, final }) => ({ name, grades: {}, final }))) }]
           : [];
       });
     return years.length > 0 ? { years } : { problem: 'This course history has no high school courses yet.' };
+  }
+  if (parsed.kind === 'gradebook') {
+    const fileGrade = scheduleGrade(parsed.courses);
+    return { years: [{ grade: now, fileGrade, noCredit: [], terms: true, exact: true, ...linesOf(parsed.courses) }] };
   }
   const thisYear = schoolYearEnd(new Date());
   const yearEnd = parsed.yearEnd ?? thisYear;
@@ -184,15 +197,15 @@ function yearsOf(parsed: ParsedFile, expects: GenesisFile, now: number): { years
     if (yearEnd !== thisYear) return { problem: `This schedule is from ${schoolYear(yearEnd)}. Choose one from ${schoolYear(thisYear)}.` };
     const lines = matchSchedule(parsed.courses);
     const gym = { health: null, pe: null };
-    return { years: [{ grade: now, lines, fileGrade: scheduleGrade(parsed.courses), marks: new Map(), gym, noCredit: [] }] };
+    return { years: [{ grade: now, lines, fileGrade: scheduleGrade(parsed.courses), marks: new Map(), gym, noCredit: [], terms: true, exact: false }] };
   }
   if (yearEnd > thisYear) return { problem: `This report card is from ${schoolYear(yearEnd)}, which hasn't started.` };
   if (into < 9) return { problem: `This report card is from ${schoolYear(yearEnd)}, before high school.` };
-  return { years: [{ grade: into, fileGrade: parsed.grade, noCredit: [], ...linesOf(parsed.courses) }] };
+  return { years: [{ grade: into, fileGrade: parsed.grade, noCredit: [], terms: false, exact: false, ...linesOf(parsed.courses) }] };
 }
 
 /** Courses with grades, in the schedule's shape, and each course's grades by name. */
-function linesOf(courses: CardCourse[]): Pick<YearLines, 'lines' | 'marks' | 'gym'> {
+function linesOf(courses: (CardCourse & { term?: string })[]): Pick<YearLines, 'lines' | 'marks' | 'gym'> {
   const marks = new Map<string, Marks>();
   const gym: ImportAdds['gymMarks'] = { health: null, pe: null };
   for (const { name, grades, final } of courses) {
@@ -207,7 +220,10 @@ function linesOf(courses: CardCourse[]): Pick<YearLines, 'lines' | 'marks' | 'gy
       marks.set(key, before ? mergeMarks(before, mine) : mine);
     }
   }
-  const lines = matchSchedule(courses.map(({ name }) => ({ name, term: termOfMarks(marks.get(nameKey(name))?.grades ?? {}) })));
+  const lines = matchSchedule(
+    courses.map(({ name, term }) => ({ name, term: term ?? termOfMarks(marks.get(nameKey(name))?.grades ?? {}) })),
+  );
+  if (courses.some((c) => c.term)) return { lines, marks, gym };
   // Which half it ran in is no reason to call an unlisted course a semester one.
   return { lines: lines.map((l) => (l.kind === 'unknown' ? { ...l, term: 'full-year' } : l)), marks, gym };
 }
@@ -270,11 +286,11 @@ function ReviewList({
   const inFile = (grade: number, id: string) =>
     years.some((y) => y.grade === grade && y.lines.some((l) => (l.kind === 'match' ? l.course.id === id : l.kind === 'choice' && l.options.some((o) => o.id === id))));
 
-  const compare = (key: string, printed: Marks | null | undefined, grade: number, id: string | null) => {
+  const compare = (key: string, printed: Marks | null | undefined, grade: number, id: string | null, exact: boolean) => {
     if (!printed || !marksOf) return null;
-    const { missing, different, mine } = compareMarks(printed, id ? marksOf(grade, id) : null);
-    const save = useFile[key] ? mergeMarks(missing, different) : missing;
-    return { key, different, mine, save: countMarks(save) > 0 ? save : null };
+    const { missing, different, mine } = compareMarks(printed, id ? marksOf(grade, id) : null, exact);
+    const save = exact || useFile[key] ? mergeMarks(missing, different) : missing;
+    return { key, exact, different, mine, save: countMarks(save) > 0 ? save : null };
   };
 
   const reviewed = years.map((year) => {
@@ -288,10 +304,10 @@ function ReviewList({
       // In another finished year already: it stays there, and so do its grades.
       const elsewhere = where !== null && where.skip && where.grade !== grade;
       const printed = elsewhere ? null : year.marks.get(nameKey(line.name));
-      return { key, line, id, where, elsewhere, printed, compared: compare(key, printed, grade, id) };
+      return { key, line, id, where, elsewhere, printed, compared: compare(key, printed, grade, id, year.exact) };
     });
-    const health = compare(lineKey(grade, 'health'), year.gym.health, grade, HEALTH_ID[grade]);
-    const pe = compare(lineKey(grade, 'gym'), year.gym.pe, grade, `pe-year-${grade}`);
+    const health = compare(lineKey(grade, 'health'), year.gym.health, grade, HEALTH_ID[grade], year.exact);
+    const pe = compare(lineKey(grade, 'gym'), year.gym.pe, grade, `pe-year-${grade}`, year.exact);
     // Blank credits leave the course out.
     const custom = rows.flatMap(({ key, line, compared }) =>
       line.kind === 'unknown' && allowCustom && credits[key]?.trim()
@@ -357,7 +373,7 @@ function ReviewList({
         <div key={year.grade}>
           {year.fileGrade !== null && year.fileGrade !== year.grade && (
             <p role="alert" className="mt-4 rounded-lg bg-warn-bg px-3 py-2.5 text-[15px] text-warn">
-              This looks like a {year.fileGrade}th grade {source === 'schedule' ? 'schedule' : 'report card'}, and you&apos;re
+              This looks like a {year.fileGrade}th grade file, and you&apos;re
               adding it to grade {year.grade}.
             </p>
           )}
@@ -444,11 +460,11 @@ function ReviewList({
                       )}
                     </>
                   )}
-                  {source === 'schedule' && line.kind !== 'gym' && semesterLabel(line.term) && (
+                  {year.terms && line.kind !== 'gym' && semesterLabel(line.term) && (
                     <span className="text-[13px] text-text-muted">{semesterLabel(line.term)}</span>
                   )}
                   {marksOf && printed && <span className={leftOut ? 'text-text-muted' : ''}>{marksText(printed)}</span>}
-                  {where && (where.grade !== year.grade || source !== 'report-card') && (
+                  {where && (where.grade !== year.grade || source === 'history' || !marksOf) && (
                     <span className="text-[13px] text-text-muted">
                       {where.skip ? `Already in grade ${where.grade}` : `Moves from grade ${where.grade}`}
                     </span>
@@ -484,16 +500,17 @@ function ReviewList({
 /** Grades that don't agree with what was typed: the parent says which to keep. */
 function Differs({
   name,
-  compared: { different, mine },
+  compared: { exact, different, mine },
   useFile,
   onChange,
 }: {
   name: string;
-  compared: { different: Marks; mine: Marks };
+  compared: { exact: boolean; different: Marks; mine: Marks };
   useFile: boolean;
   onChange: (useFile: boolean) => void;
 }) {
   if (countMarks(different) === 0) return null;
+  if (exact) return <span className="basis-full text-[13px] text-text-muted">Replaces {marksText(mine)}</span>;
   return (
     <span className="flex basis-full flex-wrap items-center gap-2 text-[13px] text-text-muted">
       Different from what you have

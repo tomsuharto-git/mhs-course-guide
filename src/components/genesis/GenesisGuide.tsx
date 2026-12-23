@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 // full-screen walkthrough that ends in the file picker. Always optional: everything can be
 // entered by hand.
 
-/** The three files parents can get from Genesis, each with its own step. */
-export type GenesisFile = 'history' | 'schedule' | 'report-card';
+/** The two pages we ask for, each with its own step: finished years, and this year. */
+export type GenesisFile = 'history' | 'gradebook';
 
 /** One step: what it's for, why we ask, and the way in to its walkthrough. */
 export function GenesisStep({
@@ -63,34 +63,34 @@ interface GuideStep {
   body: ReactNode;
 }
 
-const OPEN_GRADING: GuideStep = {
-  title: 'Open Grading in Genesis',
+const PRINT: GuideStep = {
+  title: 'Print it to a PDF',
   body: (
     <>
       <p className="mt-2">
-        Sign in to the parent portal, open the menu and choose <B>Grading</B> under Student Data.
-      </p>
-      <Shot name="menu-grading" width={825} height={825} alt="The Genesis menu, with Grading circled under Student Data." small />
-    </>
-  ),
-};
-
-const SAVE_PDF: GuideStep = {
-  title: 'Save the PDF',
-  body: (
-    <>
-      <p className="mt-2">
-        On an iPhone, open your browser&apos;s <B>Share</B> menu and choose <B>Save to Files</B>. If you don&apos;t see it,
-        tap View More or scroll down.
+        This is a web page, so it has to be printed to a file. On an iPhone, open your browser&apos;s <B>Share</B> menu and
+        choose <B>Print</B>. In the preview, tap <B>Share</B> again, then <B>Save to Files</B>.
       </p>
       {SAVE_SHOT}
-      <p className="mt-4">On a computer or an Android phone, download it. Genesis may name it &ldquo;parents&rdquo;.</p>
+      <p className="mt-4">
+        On a computer or an Android phone, choose <B>Print</B>, then <B>Save as PDF</B>.
+      </p>
     </>
   ),
 };
 
 const HISTORY: GuideStep[] = [
-  OPEN_GRADING,
+  {
+    title: 'Open Grading in Genesis',
+    body: (
+      <>
+        <p className="mt-2">
+          Sign in to the parent portal, open the menu and choose <B>Grading</B>, not Gradebook.
+        </p>
+        <Shot name="menu-grading" width={825} height={825} alt="The Genesis menu, with Grading circled under Student Data." small />
+      </>
+    ),
+  },
   {
     title: 'Open Grade History',
     body: (
@@ -102,82 +102,46 @@ const HISTORY: GuideStep[] = [
       </>
     ),
   },
-  {
-    title: 'Print it to a PDF',
-    body: (
-      <>
-        <p className="mt-2">
-          This one is a web page, so it has to be printed to a file. On an iPhone, open your browser&apos;s <B>Share</B> menu
-          and choose <B>Print</B>. In the preview, tap <B>Share</B> again, then <B>Save to Files</B>.
-        </p>
-        {SAVE_SHOT}
-        <p className="mt-4">
-          On a computer or an Android phone, choose <B>Print</B>, then <B>Save as PDF</B>.
-        </p>
-      </>
-    ),
-  },
+  PRINT,
 ];
 
-const SCHEDULE: GuideStep[] = [
+const GRADEBOOK: GuideStep[] = [
   {
-    title: 'Open Summary in Genesis',
+    title: 'Open Gradebook in Genesis',
     body: (
       <>
         <p className="mt-2">
-          Sign in to the parent portal. If you&apos;re not already on <B>Summary</B>, open the menu and choose it under
-          Student Data.
+          Sign in to the parent portal, open the menu and choose <B>Gradebook</B>, not Grading. It&apos;s a little lower in the
+          list.
         </p>
-        <Shot name="menu" width={825} height={696} alt="The Genesis menu, with Summary circled under Student Data." small />
+        <Shot name="menu-gradebook" width={825} height={1160} alt="The Genesis menu, with Gradebook circled under Student Data." small />
       </>
     ),
   },
   {
-    title: 'Open the List schedule',
+    title: 'Check that it says Grade Summary',
     body: (
       <>
         <p className="mt-2">
-          Next to Print Schedule, tap <B>List</B>, not Bell.
+          It opens on <B>Grade Summary</B>. On a phone that&apos;s at the bottom.
         </p>
-        <Shot name="summary" width={1188} height={455} alt="The Summary page. Next to Print Schedule there are two PDF links, List and Bell. List is circled." />
-        <p className="mt-5">A one-page PDF opens. It looks like this:</p>
+        <Shot name="tab-grade-summary" width={1188} height={193} alt="The bar at the bottom of Gradebook, with Grade Summary circled." />
+        <p className="mt-5">Each course has its own colored box, like these:</p>
         <Shot
-          name="schedule"
-          width={1084}
-          height={592}
-          alt="A PDF headed Student Schedule, with a table of periods, courses, semesters, days, rooms and teachers. The student's details are blurred."
+          name="grade-summary"
+          width={1188}
+          height={932}
+          alt="Two courses in colored boxes, each with columns for the four marking periods and a final grade. Names and grades are blurred."
         />
       </>
     ),
   },
-  SAVE_PDF,
-];
-
-const REPORT_CARD: GuideStep[] = [
-  OPEN_GRADING,
-  {
-    title: 'Open the newest report card',
-    body: (
-      <>
-        <p className="mt-2">
-          Choose <B>Available Report Cards</B>. On a phone it&apos;s at the bottom: swipe the bar to the left.
-        </p>
-        <Shot name="tabs" width={1188} height={162} alt="The bar at the bottom of Grading, with Available Report Cards circled." />
-        <p className="mt-5">
-          Tap the PDF icon next to the newest <B>Report Card</B>, not an Interim Report. You only need the newest one: it has
-          the earlier marking periods too.
-        </p>
-        <Shot name="report-cards" width={1188} height={456} alt="The list of report cards. The PDF icon next to MP1 Report Card is circled, not the one next to Interim Report 1." />
-      </>
-    ),
-  },
-  SAVE_PDF,
+  PRINT,
 ];
 
 const GUIDES: Record<GenesisFile, { name: string; title: string; steps: GuideStep[]; byHand: string }> = {
   history: { name: 'course history', title: 'Add course history', steps: HISTORY, byHand: 'Pick the courses by hand' },
-  schedule: { name: "this year's schedule", title: "Add this year's schedule", steps: SCHEDULE, byHand: 'Pick the courses by hand' },
-  'report-card': { name: 'a report card', title: 'Add a report card', steps: REPORT_CARD, byHand: 'Type the grades by hand' },
+  gradebook: { name: 'the Grade Summary', title: 'Add the Grade Summary', steps: GRADEBOOK, byHand: 'Enter it by hand' },
 };
 
 function GenesisGuide({
