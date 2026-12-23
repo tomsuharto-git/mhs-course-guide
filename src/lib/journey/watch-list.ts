@@ -17,6 +17,8 @@ export interface Target {
   name: string;
   grade: number;
   min: number;
+  /** How the grades entered so far compare. Absent without grades. */
+  standing?: Standing;
 }
 
 export type Standing = 'met' | 'below' | 'unsure';
@@ -27,8 +29,8 @@ export interface GradeToEarn {
   name: string;
   /** Highest first. */
   targets: Target[];
-  /** How the grades entered so far compare with the highest target. Absent without grades. */
-  soFar?: { grade: GradeValue; standing: Standing };
+  /** The final, or the average of the grades entered so far. */
+  soFar?: GradeValue;
 }
 
 export interface WatchYear {
@@ -124,7 +126,8 @@ export function watchList(plan: CoursePlan, { lookup = CATALOG_LOOKUP, settled =
       const final = m && finalGrade({ grades: m.grades, term: 'full-year', quarterPeriod: null, finalOverride: m.final });
       if (final) {
         const value = final.percent ?? final.letter;
-        e.soFar = { grade: value, standing: standingOf(value, e.targets[0].min) };
+        e.soFar = value;
+        for (const t of e.targets) t.standing = standingOf(value, t.min);
       }
     }
     year.earn.sort((a, b) => b.targets[0].min - a.targets[0].min);

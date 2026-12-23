@@ -144,7 +144,7 @@ export function ImportReview({
                 />
                 <span>
                   Keep the final grades too
-                  <span className="block text-[13px] text-text-muted">Optional. The planner doesn&apos;t need them.</span>
+                  <span className="block text-[13px] text-text-muted">Optional. We&apos;ll check them against what later courses ask for.</span>
                 </span>
               </label>
             )

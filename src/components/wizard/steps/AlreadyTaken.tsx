@@ -177,7 +177,7 @@ export function AlreadyTaken({
             number={older ? 3 : 2}
             file="report-card"
             title="This year's grades (optional)"
-            why="Genesis already has these, and the planner doesn't need them. Add them only if you like seeing everything in one place."
+            why="Some courses ask for a minimum grade in an earlier one. Add grades if you'd like us to check them for you."
             done={added['report-card']}
             onFile={chooseFile('report-card')}
           />
