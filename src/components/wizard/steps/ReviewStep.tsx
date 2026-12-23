@@ -3,18 +3,26 @@
 import { useState, useCallback } from 'react';
 import { CoursePlan } from '@/lib/journey/plan-state';
 import { CATALOG_LOOKUP, CourseLookup } from '@/lib/journey/course-lookup';
-import { getDependentCourses } from '@/lib/journey/prerequisite-engine';
-import { calculateProgress, totalCredits, type RequirementProgress } from '@/lib/journey/credit-calculator';
+import { getAvailableCourses, getDependentCourses } from '@/lib/journey/prerequisite-engine';
+import { calculateProgress, countsToward, creditsForGrade, totalCredits, type RequirementProgress } from '@/lib/journey/credit-calculator';
 import { graduationRequirements, totalCreditsRequired } from '@/data/graduation-requirements';
 import { entryRules } from '@/lib/journey/entry-rules';
+import { watchList } from '@/lib/journey/watch-list';
 import type { Department } from '@/data/types';
 import { PlanTable, slotKey } from '@/components/journey/PlanTable';
 import { CoursePicker } from '@/components/journey/CoursePicker';
+import { WatchList } from '@/components/journey/WatchList';
 import { ClearAll, PlanActions } from '@/components/journey/PlanActions';
 import type { YearState } from '@/lib/journey/year-state';
 import type { ChildPlanControls, RemoveOptions } from '@/lib/journey/child-plan-controls';
 
 const GRADES = [9, 10, 11, 12] as const;
+
+/** Plainer names for the requirements the state names oddly. */
+const AREA_WORDS: Record<string, string> = {
+  '21st Century Life & Careers / CTE': 'career and technical courses',
+  'Financial Literacy': 'financial literacy',
+};
 
 interface ReviewStepProps {
   plan: CoursePlan;
@@ -53,7 +61,7 @@ export function ReviewStep({
   onEditTaken,
   editTakenLabel = 'Edit what you took',
 }: ReviewStepProps) {
-  const [picker, setPicker] = useState<{ grade: number; department?: Department } | null>(null);
+  const [picker, setPicker] = useState<{ grade: number; department?: Department; toward?: { area: string; label: string } } | null>(null);
   const isEmpty = GRADES.every((g) => (plan[g]?.length ?? 0) === 0);
 
   const progress = calculateProgress(plan, lookup, graduationRequirements);
@@ -61,7 +69,22 @@ export function ReviewStep({
   const finLit = unmet.find((r) => r.area === 'Financial Literacy');
   const rules = entryRules(plan, lookup, (g) => yearState?.(g) === 'completed');
   const problems = new Map(rules.flatMap((r) => (r.problem ? [[slotKey(r.grade, r.courseId), r.problem] as const] : [])));
-  const toCheck = rules.filter((r) => r.rule);
+  const watch = watchList(plan, {
+    lookup,
+    settled: (g) => yearState !== undefined && yearState(g) !== 'planning',
+    marks: child?.marks,
+  })
+    // A finished year whose grades were all enough needs nothing more.
+    .map((y) => (yearState?.(y.grade) === 'completed' ? { ...y, earn: y.earn.filter((e) => e.soFar?.standing !== 'met') } : y))
+    .filter((y) => y.earn.length > 0 || y.todo.length > 0);
+
+  /** The lightest year ahead that has a course to offer for this requirement. */
+  const yearToFill = (area: string): number => {
+    const ahead = GRADES.filter((g) => !yearState || yearState(g) === 'planning');
+    const offers = ahead.filter((g) => getAvailableCourses(plan, g).some((c) => countsToward(c, area)));
+    const from = offers.length > 0 ? offers : ahead.length > 0 ? ahead : [12];
+    return from.reduce((a, b) => (creditsForGrade(plan, b, lookup) < creditsForGrade(plan, a, lookup) ? b : a));
+  };
 
   const handleRemove = useCallback(
     (grade: number, courseId: string, opts?: RemoveOptions) => {
@@ -95,21 +118,16 @@ export function ReviewStep({
           ) : (
             <p className="mt-3 text-[17px] leading-relaxed">
               {totalCredits(plan, lookup)} credits planned, {totalCreditsRequired} needed.{' '}
-              {unmet.length > 0 && (
+              {unmet.length === 0 && 'Every graduation requirement is covered. '}
+              {unmet.length > 3 && (
                 <mark className="box-decoration-clone rounded bg-warn-bg px-1.5 py-0.5 font-semibold text-warn">
                   Still to add:{' '}
-                  {unmet.length <= 3 ? (
-                    stillToAdd(unmet)
-                  ) : (
-                    <>
-                      <span className="min-[860px]:hidden print:hidden">credits in {unmet.length} areas</span>
-                      <span className="hidden min-[860px]:inline print:inline">
-                        credits in {unmet.length - (finLit ? 1 : 0)} subjects, marked below
-                        {/* The one area without a row of its own */}
-                        {finLit && `, and ${finLit.required - finLit.earned} of Financial Literacy`}
-                      </span>
-                    </>
-                  )}
+                  <span className="min-[860px]:hidden print:hidden">credits in {unmet.length} areas</span>
+                  <span className="hidden min-[860px]:inline print:inline">
+                    credits in {unmet.length - (finLit ? 1 : 0)} subjects, marked below
+                    {/* The one area without a row of its own */}
+                    {finLit && `, and ${finLit.required - finLit.earned} of Financial Literacy`}
+                  </span>
                 </mark>
               )}{' '}
               {problems.size > 0 && (
@@ -122,6 +140,39 @@ export function ReviewStep({
           {/* The table marks each subject; a phone has no such column, so it gets the list. */}
           {!isEmpty && unmet.length > 3 && (
             <p className="mt-2 text-[15px] leading-snug text-text-muted min-[860px]:hidden print:hidden">{stillToAdd(unmet)}</p>
+          )}
+          {!isEmpty && unmet.length > 0 && unmet.length <= 3 && (
+            <div className="mt-4 max-w-xl rounded bg-warn-bg px-4 py-3">
+              <p className="font-semibold text-warn">Still needed to graduate</p>
+              <ul>
+                {unmet.map((r) => {
+                  const label = AREA_WORDS[r.area] ?? r.area;
+                  const left = r.required - r.earned;
+                  return (
+                    <li key={r.area} className="mt-1 leading-snug">
+                      {left} credits of {label}
+                      {left === 2.5 && ', which is one half-year course'}
+                      {left === 5 && ', which is one full-year course'}.{' '}
+                      <button
+                        type="button"
+                        aria-label={`Choose a course for ${label}`}
+                        onClick={() => setPicker({ grade: yearToFill(r.area), toward: { area: r.area, label } })}
+                        className="py-2 font-semibold text-mountie-blue underline underline-offset-4 print:hidden"
+                      >
+                        Choose a course
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {watch.length > 0 && (
+            <p className="mt-3 print:hidden">
+              <a href="#watch" className="inline-block py-2 font-semibold text-mountie-blue hover:underline">
+                See the grades and recommendations this plan needs
+              </a>
+            </p>
           )}
         </div>
         <PlanActions plan={plan} onShareUrl={shareUrl} isEmpty={isEmpty} lookup={lookup} />
@@ -152,26 +203,7 @@ export function ReviewStep({
         <ClearAll onClearAll={clearAll} isEmpty={isEmpty} />
       </div>
 
-      {toCheck.length > 0 && (
-        <details className="mt-6 border-t border-border pt-4 print:hidden">
-          <summary className="cursor-pointer font-semibold">
-            {toCheck.length} course{toCheck.length === 1 ? ' has' : 's have'} an entry rule to check
-          </summary>
-          <p className="mt-2 text-[15px] text-text-muted">
-            We can&apos;t see grades or teacher recommendations here. Ask your counselor about these.
-          </p>
-          <ul className="mt-3 space-y-2 text-[15px] text-text-muted">
-            {toCheck.map((r) => (
-              <li key={`${r.grade}:${r.courseId}`}>
-                <span className="font-semibold text-text">
-                  {r.name} (grade {r.grade}):
-                </span>{' '}
-                {r.rule}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <WatchList years={watch} yearState={yearState} inOrder={problems.size === 0} />
 
       {/* Course picker modal */}
       {picker !== null && (
@@ -179,7 +211,12 @@ export function ReviewStep({
           initialGrade={picker.grade}
           initialDepartment={picker.department}
           plan={plan}
-          onAdd={addCourse}
+          toward={picker.toward}
+          onAdd={(grade, courseId) => {
+            addCourse(grade, courseId);
+            // Picked for one requirement: back to Review, which says whether it's covered.
+            if (picker.toward) setPicker(null);
+          }}
           onClose={() => setPicker(null)}
           suspended={suspended}
           lookup={lookup}
@@ -192,6 +229,6 @@ export function ReviewStep({
 
 /** "2.5 credits of Visual & Performing Arts and 5 of World Languages". */
 function stillToAdd(unmet: RequirementProgress[]): string {
-  const parts = unmet.map((r, i) => `${r.required - r.earned}${i === 0 ? ' credits' : ''} of ${r.area}`);
+  const parts = unmet.map((r, i) => `${r.required - r.earned}${i === 0 ? ' credits' : ''} of ${AREA_WORDS[r.area] ?? r.area}`);
   return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }

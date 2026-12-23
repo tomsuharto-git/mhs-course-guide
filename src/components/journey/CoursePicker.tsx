@@ -6,6 +6,7 @@ import { plannableCourses } from "@/data/courses";
 import { CATALOG_LOOKUP, CourseLookup } from "@/lib/journey/course-lookup";
 import { DeptDot } from "@/components/shared/DeptDot";
 import { getAvailableCourses, getTextPrerequisites } from "@/lib/journey/prerequisite-engine";
+import { countsToward } from "@/lib/journey/credit-calculator";
 import { CoursePlan } from "@/lib/journey/plan-state";
 import { CoursePickerItem } from "./CoursePickerItem";
 
@@ -34,6 +35,7 @@ export function CoursePicker({
   showAll,
   grades = GRADES,
   exclude,
+  toward,
 }: {
   initialGrade: number;
   /** Opens with this department's filter on. */
@@ -51,6 +53,8 @@ export function CoursePicker({
   grades?: readonly number[];
   /** Courses to leave out. */
   exclude?: (course: Course) => boolean;
+  /** Lists only courses that count toward this graduation requirement. */
+  toward?: { area: string; label: string };
 }) {
   const [activeGrade, setActiveGrade] = useState(initialGrade);
   const [search, setSearch] = useState("");
@@ -85,7 +89,7 @@ export function CoursePicker({
   );
 
   const filtered = useMemo(() => {
-    let result = available;
+    let result = toward ? available.filter((c) => countsToward(c, toward.area)) : available;
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -101,7 +105,7 @@ export function CoursePicker({
       result = result.filter((c) => c.level === levelFilter);
     }
     return result;
-  }, [available, search, deptFilter, levelFilter]);
+  }, [available, search, deptFilter, levelFilter, toward]);
 
   // Group by department
   const grouped = useMemo(() => {
@@ -167,7 +171,7 @@ export function CoursePicker({
         <div className="px-5 pt-4 pb-3 border-b border-border/60">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-2xl leading-none font-[family-name:var(--font-heading)]">
-              Add courses
+              {toward ? 'Choose a course' : 'Add courses'}
             </h2>
             <button
               onClick={onClose}
@@ -179,6 +183,8 @@ export function CoursePicker({
               </svg>
             </button>
           </div>
+
+          {toward && <p className="mb-3 text-[15px] text-text-muted">Any of these counts toward {toward.label}.</p>}
 
           {/* Grade tabs */}
           <div className="flex gap-1 mb-3 bg-warm-gray rounded-lg p-1">
@@ -215,7 +221,7 @@ export function CoursePicker({
           />
 
           {/* Filter chips — always visible */}
-          <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-border/40">
+          <div className={`flex-wrap gap-1.5 mt-3 pt-3 border-t border-border/40 ${toward ? "hidden" : "flex"}`}>
             {ALL_DEPARTMENTS.filter((d) => d !== "special-education").map((dept) => {
               const meta = DEPARTMENT_META[dept];
               const active = deptFilter === dept;

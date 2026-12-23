@@ -36,6 +36,10 @@ const FULFILLS_TO_AREA: Record<string, string> = {
 
 const GRADES = [9, 10, 11, 12] as const;
 
+/** Whether the course counts toward a graduation requirement. */
+export const countsToward = (course: Course, area: string): boolean =>
+  course.fulfills.some((f) => FULFILLS_TO_AREA[f] === area);
+
 /** Credits over four years: a per-year requirement is owed in each of them. */
 export function requiredCredits(req: GraduationRequirement): number {
   return req.perYear ? req.credits * GRADES.length : req.credits;
