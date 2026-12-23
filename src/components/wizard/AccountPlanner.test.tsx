@@ -45,6 +45,7 @@ vi.mock('@/lib/accounts/grades', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/accounts/grades')>()),
   gradedEnrollmentIds,
 }));
+vi.mock('@/lib/grades/use-child-grades', () => ({ useChildGrades: () => ({ data: null, saveMarks: vi.fn() }) }));
 vi.mock('@/lib/accounts/children', () => ({
   childPhotoUrl: vi.fn(async () => null),
   childErrorMessage: () => 'Something went wrong. Try again.',

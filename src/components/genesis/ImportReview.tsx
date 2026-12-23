@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { validateCustomCourse } from '@/components/journey/CustomCourseForm';
 import { HEALTH_AUTO_COURSES as HEALTH_ID } from '@/data/wizard/health-auto';
 import type { Course } from '@/data/types';
@@ -12,7 +12,7 @@ import { readPdf } from '@/lib/genesis/read-pdf';
 import { parseGenesis, termOfMarks, type CardCourse, type Marks, type ParsedFile } from '@/lib/genesis/report-card';
 import { courseLabel } from '@/lib/journey/course-label';
 import { schoolYearEnd } from '@/lib/school-year';
-import { FileLink } from './GenesisGuide';
+import { FileLink, type GenesisFile } from './GenesisGuide';
 
 // Shows what a schedule, course history or report card PDF would add, before anything is added. The file is
 // read here, in the browser, and never sent anywhere.
@@ -20,14 +20,18 @@ import { FileLink } from './GenesisGuide';
 /** Where a course already is: `skip` when it stays there, otherwise it moves to `grade`. */
 export type AlreadyPlanned = (courseId: string, grade: number) => { grade: number; skip: boolean } | null;
 
-const PROBLEMS = {
-  interim: 'This is an interim report. Choose a report card, the schedule or the course history.',
-  unreadable:
-    "We couldn't read this file. Check that it's the one shown in the steps (for the schedule: List, not Bell). You can also enter everything by hand.",
+const TITLES: Record<GenesisFile, string> = {
+  schedule: 'From the schedule',
+  'report-card': 'From the report card',
+  history: 'From the course history',
 };
 
-const TITLES = { schedule: 'From the schedule', 'report-card': 'From the report card', history: 'From the course history' };
-type Source = keyof typeof TITLES;
+const FILES: Record<GenesisFile | 'interim', string> = {
+  schedule: 'the schedule',
+  'report-card': 'a report card',
+  history: 'the course history',
+  interim: 'an interim report',
+};
 
 /** One school year's worth of what the file says. */
 interface YearLines {
@@ -45,28 +49,35 @@ const schoolYear = (end: number) => `${end - 1}–${String(end).slice(2)}`;
 
 export function ImportReview({
   file,
+  expects,
   grade,
   planned,
   allowCustom,
   marksOf,
+  askAboutGrades = false,
   onFile,
   onAdd,
   onCancel,
 }: {
   file: File;
+  /** Which file this step is for. Any other is refused by name. */
+  expects: GenesisFile;
   /** The grade the student is in this year. */
   grade: number;
   planned: AlreadyPlanned;
   /** Signed in: a course we don't list can be added with its credits. */
   allowCustom: boolean;
-  /** The Grades page: the grades a course has now. Without it, grades in the file are left out. */
+  /** Signed in: the grades a course has now. Without it, grades in the file are left out. */
   marksOf?: (grade: number, courseId: string) => Marks | null;
+  /** Grades are an extra here: left out unless the parent ticks the box. */
+  askAboutGrades?: boolean;
   onFile: (file: File) => void;
   /** One entry per school year in the file. */
   onAdd: (adds: ImportAdds[]) => void;
   onCancel: () => void;
 }) {
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
+  const [keepGrades, setKeepGrades] = useState(!askAboutGrades);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let live = true;
@@ -83,7 +94,7 @@ export function ImportReview({
     };
   }, [file]);
 
-  const read = parsed && yearsOf(parsed, grade);
+  const read = parsed && yearsOf(parsed, expects, grade);
   const problem = read && 'problem' in read ? read.problem : null;
   const ready = read && 'years' in read ? read : null;
 
@@ -95,7 +106,7 @@ export function ImportReview({
         tabIndex={-1}
         className="text-4xl leading-none font-[family-name:var(--font-heading)] outline-none!"
       >
-        {ready ? TITLES[ready.source] : 'From Genesis'}
+        {TITLES[expects]}
       </h2>
       {!parsed && (
         <p role="status" className="mt-4 text-text-muted">
@@ -115,12 +126,29 @@ export function ImportReview({
       )}
       {ready && (
         <ReviewList
-          source={ready.source}
+          source={expects}
           years={ready.years}
           now={grade}
           planned={planned}
           allowCustom={allowCustom}
-          marksOf={marksOf}
+          marksOf={keepGrades ? marksOf : undefined}
+          extra={
+            askAboutGrades &&
+            marksOf && (
+              <label className="mt-6 flex items-start gap-2.5 text-[15px]">
+                <input
+                  type="checkbox"
+                  checked={keepGrades}
+                  onChange={(e) => setKeepGrades(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-mountie-blue"
+                />
+                <span>
+                  Keep the final grades too
+                  <span className="block text-[13px] text-text-muted">Optional. The planner doesn&apos;t need them.</span>
+                </span>
+              </label>
+            )
+          }
           onAdd={onAdd}
           onCancel={onCancel}
         />
@@ -130,8 +158,12 @@ export function ImportReview({
 }
 
 /** The years a file covers, or why it can't be used. `now` is the student's grade this year. */
-function yearsOf(parsed: ParsedFile, now: number): { source: Source; years: YearLines[] } | { problem: string } {
-  if (parsed.kind === 'interim' || parsed.kind === 'unreadable') return { problem: PROBLEMS[parsed.kind] };
+function yearsOf(parsed: ParsedFile, expects: GenesisFile, now: number): { years: YearLines[] } | { problem: string } {
+  if (parsed.kind === 'unreadable') {
+    const which = expects === 'schedule' ? ' (List, not Bell)' : '';
+    return { problem: `We couldn't read this file. Check that it's ${FILES[expects]}${which}. You can also enter everything by hand.` };
+  }
+  if (parsed.kind !== expects) return { problem: `This is ${FILES[parsed.kind]}. This step needs ${FILES[expects]}.` };
   if (parsed.kind === 'history') {
     const years = [9, 10, 11, 12]
       .filter((g) => g <= now)
@@ -143,7 +175,7 @@ function yearsOf(parsed: ParsedFile, now: number): { source: Source; years: Year
           ? [{ grade: g, fileGrade: null, noCredit, ...linesOf(passed.map(({ name, final }) => ({ name, grades: {}, final }))) }]
           : [];
       });
-    return years.length > 0 ? { source: 'history', years } : { problem: 'This course history has no high school courses yet.' };
+    return years.length > 0 ? { years } : { problem: 'This course history has no high school courses yet.' };
   }
   const thisYear = schoolYearEnd(new Date());
   const yearEnd = parsed.yearEnd ?? thisYear;
@@ -152,11 +184,11 @@ function yearsOf(parsed: ParsedFile, now: number): { source: Source; years: Year
     if (yearEnd !== thisYear) return { problem: `This schedule is from ${schoolYear(yearEnd)}. Choose one from ${schoolYear(thisYear)}.` };
     const lines = matchSchedule(parsed.courses);
     const gym = { health: null, pe: null };
-    return { source: 'schedule', years: [{ grade: now, lines, fileGrade: scheduleGrade(parsed.courses), marks: new Map(), gym, noCredit: [] }] };
+    return { years: [{ grade: now, lines, fileGrade: scheduleGrade(parsed.courses), marks: new Map(), gym, noCredit: [] }] };
   }
   if (yearEnd > thisYear) return { problem: `This report card is from ${schoolYear(yearEnd)}, which hasn't started.` };
   if (into < 9) return { problem: `This report card is from ${schoolYear(yearEnd)}, before high school.` };
-  return { source: 'report-card', years: [{ grade: into, fileGrade: parsed.grade, noCredit: [], ...linesOf(parsed.courses) }] };
+  return { years: [{ grade: into, fileGrade: parsed.grade, noCredit: [], ...linesOf(parsed.courses) }] };
 }
 
 /** Courses with grades, in the schedule's shape, and each course's grades by name. */
@@ -201,6 +233,7 @@ const lineKey = (grade: number, name: string) => `${grade}:${name}`;
 
 function ReviewList({
   source,
+  extra,
   years,
   now,
   planned,
@@ -209,7 +242,9 @@ function ReviewList({
   onAdd,
   onCancel,
 }: {
-  source: Source;
+  source: GenesisFile;
+  /** Shown above the button. */
+  extra?: ReactNode;
   years: YearLines[];
   now: number;
   planned: AlreadyPlanned;
@@ -402,7 +437,7 @@ function ReviewList({
                     </>
                   )}
                   {marksOf && printed && <span className={leftOut ? 'text-text-muted' : ''}>{marksText(printed)}</span>}
-                  {where && (where.grade !== year.grade || !marksOf) && (
+                  {where && (where.grade !== year.grade || source !== 'report-card') && (
                     <span className="text-[13px] text-text-muted">
                       {where.skip ? `Already in grade ${where.grade}` : `Moves from grade ${where.grade}`}
                     </span>
@@ -420,6 +455,7 @@ function ReviewList({
           </ul>
         </div>
       ))}
+      {extra}
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
         <button
           type="button"

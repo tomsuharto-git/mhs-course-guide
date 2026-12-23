@@ -12,7 +12,6 @@ import { WizardState, INITIAL_WIZARD_STATE } from '@/data/wizard/types';
 import { AddFromCatalog, readAddParam } from './AddFromCatalog';
 import { AlreadyTaken } from './steps/AlreadyTaken';
 import { GradeQuestion } from './steps/GradeQuestion';
-import { GenesisOffer } from '@/components/genesis/GenesisGuide';
 import type { TakenControls } from './taken-context';
 import { WizardLayout } from './WizardLayout';
 import { WizardContent } from './WizardContent';
@@ -141,7 +140,6 @@ export function PlannerCore({
   const [adding, setAdding] = useState<string | null>(null);
   // A question shown before the steps (or over them, from Review).
   const [intro, setIntro] = useState<'grade' | 'taken' | null>(null);
-  const [importFile, setImportFile] = useState<File | null>(null);
   if (loaded && !restored) {
     setRestored(true);
     const add = readAddParam();
@@ -317,9 +315,8 @@ export function PlannerCore({
   const devicePlan = device.plan;
   const deviceHasSavedPlan = useCallback(() => hasSavedPlan() || !isPlanEmpty(devicePlan), [devicePlan]);
 
-  const editTaken = useCallback((file: File | null = null) => {
+  const editTaken = useCallback(() => {
     setNinth((prev) => (prev === 'no' ? 'open' : prev));
-    setImportFile(file);
     setIntro('taken');
     window.scrollTo({ top: 0 });
   }, []);
@@ -363,7 +360,6 @@ export function PlannerCore({
   };
   const answerGrade = (grade: Grade | null) => {
     deviceGrade?.setGrade(grade);
-    setImportFile(null);
     setNinth('no');
     setIntro(grade !== null && grade >= 10 ? 'taken' : null);
     window.scrollTo({ top: 0 });
@@ -429,7 +425,6 @@ export function PlannerCore({
                 suspended={!!shared}
                 lookup={lookup}
                 child={child}
-                importFile={importFile}
               />
             )}
           </>
@@ -446,7 +441,10 @@ export function PlannerCore({
         >
           {inNinth && ninth === 'no' && wizard.currentStep === 0 && (
             <div className="mb-6">
-              <GenesisOffer onFile={editTaken} label="Fill in 9th grade for me" sources={['schedule']} />
+              <button type="button" onClick={editTaken} className="py-2 text-left font-semibold text-mountie-blue hover:underline">
+                Add this year&apos;s courses
+              </button>
+              <span className="text-text-muted"> first, and the planner builds on them.</span>
             </div>
           )}
           {emptyYears.length > 0 && wizard.currentStep < WIZARD_STEPS.length - 1 && (

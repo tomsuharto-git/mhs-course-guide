@@ -11,12 +11,12 @@ import { courseLabel } from '@/lib/journey/course-label';
 import { CATALOG_LOOKUP, type CourseLookup } from '@/lib/journey/course-lookup';
 import { hasPhysicalEducation } from '@/lib/journey/wizard-edits';
 import type { CoursePlan } from '@/lib/journey/plan-state';
-import { GenesisOffer } from '@/components/genesis/GenesisGuide';
+import { GenesisStep, type GenesisFile } from '@/components/genesis/GenesisGuide';
 import { ImportReview, type AlreadyPlanned } from '@/components/genesis/ImportReview';
 import { applyImport, type ImportAdds } from '@/lib/genesis/apply-import';
 
 const CORE: Department[] = ['english', 'math', 'science', 'social-studies', 'world-languages'];
-const joinWithAnd = (grades: number[]) => grades.join(', ').replace(/, (?=\d+$)/, ' and ');
+const joinWithAnd = (words: string[]) => words.join(', ').replace(/, (?=\S+$)/, ' and ');
 const isPe = (c: Course) => c.department === 'health-pe';
 
 interface AlreadyTakenProps {
@@ -33,8 +33,6 @@ interface AlreadyTakenProps {
   suspended?: boolean;
   lookup?: CourseLookup;
   child?: ChildPlanControls;
-  /** A Genesis PDF chosen on the way here. */
-  importFile?: File | null;
 }
 
 /**
@@ -53,15 +51,12 @@ export function AlreadyTaken({
   suspended = false,
   lookup = CATALOG_LOOKUP,
   child,
-  importFile = null,
 }: AlreadyTakenProps) {
   const [picking, setPicking] = useState<number | null>(null);
   const [custom, setCustom] = useState<number | null>(null);
   // `n` starts the review afresh when another file is chosen.
-  const [importing, setImporting] = useState<{ file: File; n: number } | null>(
-    importFile ? { file: importFile, n: 0 } : null,
-  );
-  const [added, setAdded] = useState<{ count: number; grades: number[] } | null>(null);
+  const [importing, setImporting] = useState<{ file: File; expects: GenesisFile; n: number } | null>(null);
+  const [added, setAdded] = useState<Partial<Record<GenesisFile, string>>>({});
 
   const inYear = (grade: number) =>
     (plan[grade] ?? []).map((id) => lookup.get(id)).filter((c): c is Course => c !== undefined);
@@ -85,18 +80,21 @@ export function AlreadyTaken({
   };
 
   const now = years[years.length - 1];
-  const chooseFile = (file: File) => {
-    setAdded(null);
-    setImporting((prev) => ({ file, n: (prev?.n ?? 0) + 1 }));
+  const older = years.length > 1;
+  const chooseFile = (expects: GenesisFile) => (file: File) => {
+    setImporting((prev) => ({ file, expects, n: (prev?.n ?? 0) + 1 }));
   };
   const planned: AlreadyPlanned = (id, into) => {
     const at = [into, 9, 10, 11, 12].find((g) => (plan[g] ?? []).includes(id));
     return at === undefined ? null : { grade: at, skip: at === into || years.includes(at) || lockedLater(id) };
   };
-  const addImport = (all: ImportAdds[]) => {
-    const count = all.reduce((n, adds) => n + applyImport(adds, { plan, lookup, addCourse, removeCourse, child }), 0);
+  const addImport = (from: GenesisFile, all: ImportAdds[]) => {
+    const count = all.reduce((n, adds) => n + applyImport(adds, { plan, lookup, addCourse, removeCourse, child, saveMarks: child?.saveMarks }), 0);
     setGym((prev) => ({ ...prev, ...Object.fromEntries(all.filter((a) => a.gym).map((a) => [a.grade, true])) }));
-    setAdded({ count, grades: all.map((a) => a.grade) });
+    const where = `${joinWithAnd(all.map((a) => `${a.grade}th`))} grade`;
+    const grades = all.some((a) => a.gymMarks.pe || a.gymMarks.health || [...a.courses, ...a.custom].some((c) => c.marks));
+    const parts = [...(count > 0 ? [`${count} course${count === 1 ? '' : 's'}`] : []), ...(grades ? ['grades'] : [])];
+    setAdded((prev) => ({ ...prev, [from]: parts.length > 0 ? `Added ${parts.join(' and ')} for ${where}.` : 'Nothing new to add.' }));
     setImporting(null);
     window.scrollTo({ top: 0 });
   };
@@ -120,11 +118,15 @@ export function AlreadyTaken({
       <ImportReview
         key={importing.n}
         file={importing.file}
+        expects={importing.expects}
         grade={now}
         planned={planned}
         allowCustom={!!child}
-        onFile={chooseFile}
-        onAdd={addImport}
+        // The schedule has none, and a report card is nothing but: only course history asks.
+        marksOf={child?.marks}
+        askAboutGrades={importing.expects === 'history'}
+        onFile={chooseFile(importing.expects)}
+        onAdd={(all) => addImport(importing.expects, all)}
         onCancel={() => setImporting(null)}
       />
     );
@@ -138,23 +140,44 @@ export function AlreadyTaken({
       <p className="mt-3 mb-4 text-text-muted">
         Fill in what you know. The planner builds the rest of high school from here, and leaves these courses alone.
       </p>
-      <div className="mb-7">
-        {added !== null && (
-          <p role="status" className="text-[15px] font-medium text-green-800">
-            {added.count === 0
-              ? 'No new courses to add.'
-              : `Added ${added.count} course${added.count === 1 ? '' : 's'} to ${added.grades.length > 1 ? 'grades' : 'grade'} ${joinWithAnd(added.grades)}, below.`}{' '}
-            {years.length > 1 ? 'Fill in the other years, then press Continue.' : 'Check the list, then press Continue.'}
-          </p>
+      <div className="mb-9 border-b border-border">
+        {older && (
+          <GenesisStep
+            number={1}
+            file="history"
+            title="Past courses"
+            why="So the planner knows what's done and what can come next. Your child's course history has every finished year."
+            done={added.history}
+            onFile={chooseFile('history')}
+          />
         )}
-        <GenesisOffer
-          onFile={chooseFile}
-          label={added === null ? 'Fill this in for me' : 'Add another'}
-          // Past years first, then whichever is left.
-          sources={years.length === 1 ? ['schedule'] : added && !added.grades.includes(now) ? ['schedule', 'history'] : ['history', 'schedule']}
+        <GenesisStep
+          number={older ? 2 : 1}
+          file="schedule"
+          title="This year's courses"
+          why={
+            older
+              ? "Course history stops at last year. The schedule has this year's courses, second semester included."
+              : "So the planner builds on what your child is taking now. The schedule has the whole year, second semester included."
+          }
+          done={added.schedule}
+          onFile={chooseFile('schedule')}
         />
+        {child?.saveMarks && (
+          <GenesisStep
+            number={older ? 3 : 2}
+            file="report-card"
+            title="This year's grades (optional)"
+            why="Genesis already has these, and the planner doesn't need them. Add them only if you like seeing everything in one place."
+            done={added['report-card']}
+            onFile={chooseFile('report-card')}
+          />
+        )}
       </div>
 
+      <p className="mb-6 text-text-muted">
+        {Object.keys(added).length > 0 ? 'Check the courses below, then press Continue.' : 'Or pick the courses by hand:'}
+      </p>
       <div className="grid gap-x-12 gap-y-9 md:grid-cols-2">
         {years.map((grade) => {
           const here = inYear(grade);
