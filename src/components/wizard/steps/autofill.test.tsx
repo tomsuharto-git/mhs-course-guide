@@ -68,8 +68,14 @@ describe('Finance autofill', () => {
     expect(renderElectives(empty()).mock.calls).toEqual([[9, 'finance']]);
   });
 
-  it("a sophomore: never a Completed year; Finance goes to the year in progress", () => {
-    expect(renderElectives(empty(), sophomore).mock.calls).toEqual([[10, 'finance']]);
+  it("never a finished year or this one, whose schedule is set: Finance goes to next year", () => {
+    const freshman = controls({ 9: 'in-progress', 10: 'planning', 11: 'planning', 12: 'planning' });
+    const senior = controls({ 9: 'completed', 10: 'completed', 11: 'completed', 12: 'in-progress' });
+    expect(renderElectives(empty(), freshman).mock.calls).toEqual([[10, 'finance']]);
+    cleanup();
+    expect(renderElectives(empty(), sophomore).mock.calls).toEqual([[11, 'finance']]);
+    cleanup();
+    expect(renderElectives(empty(), senior)).not.toHaveBeenCalled();
   });
 
   it('a graduated child: adds nothing', () => {

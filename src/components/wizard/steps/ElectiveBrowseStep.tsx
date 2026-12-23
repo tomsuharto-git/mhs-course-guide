@@ -109,9 +109,9 @@ export function ElectiveBrowseStep({
     if (!hasFinLit && !financeAutoAdded.current) {
       const finCourse = getCourseById(FINANCE_ID);
       if (finCourse) {
-        // Completed years are history: Finance goes to the first year still
-        // ahead, or nowhere if none is.
-        const open: GradeOpen = yearState ? (g) => yearState(g) !== 'completed' : everyGrade;
+        // Finished years are history and this year's schedule is already set, so Finance
+        // goes to the first year still ahead, or nowhere if none is (Review says it's owed).
+        const open: GradeOpen = yearState ? (g) => yearState(g) === 'planning' : everyGrade;
         const grade = financeAutofillGrade(plan, finCourse.grades, open);
         if (grade !== null) addCourse(grade, FINANCE_ID);
         financeAutoAdded.current = true;
