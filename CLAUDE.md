@@ -6,7 +6,7 @@ Live: https://mhs-course-guide.vercel.app. Pushing `main` deploys to production 
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web Analytics. AI SDK 6 with `@ai-sdk/anthropic` for the chat. Supabase (`@supabase/ssr`) for optional accounts, switched off in production (see "Accounts, locally"). Pages are static; the dynamic routes are `/api/chat`, `/api/keepalive` and `/auth/callback`.
+Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind 4. Vercel Web Analytics. AI SDK 6 with `@ai-sdk/anthropic` for the chat. Supabase (`@supabase/ssr`) for optional accounts, on in production since 2026-12-23 (see "Accounts, locally"). Pages are static; the dynamic routes are `/api/chat`, `/api/keepalive` and `/auth/callback`.
 
 ## Commands
 
@@ -39,7 +39,7 @@ A plaintext `.env.local` may exist locally (gitignored). Don't rely on it and ne
 
 ### Accounts, locally
 
-Sign-in is behind `NEXT_PUBLIC_ACCOUNTS_ENABLED` (must be exactly `true`). Unset, as in production, there is no sign-in UI and `/auth/*`, `/account`, `/grades` and `/invite` return 404. To run with accounts against the local stack, export the local URL and publishable key from `supabase status` (local defaults, never commit them), then start as usual:
+Sign-in is behind `NEXT_PUBLIC_ACCOUNTS_ENABLED` (must be exactly `true`). It is on in Production and Preview (launched 2026-12-23). **To roll back:** remove Production from the variable in Vercel and redeploy; saved data stays. Unset, there is no sign-in UI and `/auth/*`, `/account`, `/grades` and `/invite` return 404. To run with accounts against the local stack, export the local URL and publishable key from `supabase status` (local defaults, never commit them), then start as usual:
 
 ```sh
 eval "$(supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY)=')"
@@ -62,7 +62,7 @@ With the flag off, the browser bundle carries no Supabase code. `next.config.ts`
 
 ## Backups and keep-alive
 
-The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1), alone in the free Supabase organization "MHS Course Guide" (created 2026-12-20). The Supabase MCP connector and the `Supabase Access Token` in 1Password can't see that organization: manage it in the dashboard, and push migrations with `supabase db push --db-url` using `SUPABASE_DB_URL` from 1Password. Email sign-in is off there; Google is the only provider. The Google OAuth client lives in Google Cloud project `mhs-course-guide` (tomsuharto@gmail.com), consent screen "MHS Course Guide (unofficial)", External, still in Testing: only listed test users can sign in (Google Auth Platform › Audience; 100-user lifetime cap). Publishing it needs a homepage and privacy-policy URL on the Branding page. Its client ID and secret are in the 1Password item (`SUPABASE_AUTH_EXTERNAL_GOOGLE_*`). Vercel has the URL and publishable key in Production (keep-alive only) and Preview, and `NEXT_PUBLIC_ACCOUNTS_ENABLED=true` in Preview only. It pauses after 7 days without activity and has no automatic backups.
+The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1), alone in the free Supabase organization "MHS Course Guide" (created 2026-12-20). The Supabase MCP connector and the `Supabase Access Token` in 1Password can't see that organization: manage it in the dashboard, and push migrations with `supabase db push --db-url` using `SUPABASE_DB_URL` from 1Password. Email sign-in is off there; Google is the only provider. The Google OAuth client lives in Google Cloud project `mhs-course-guide` (tomsuharto@gmail.com), consent screen "MHS Course Guide (unofficial)", External, published 2026-12-23: anyone with a Google account can sign in. It has no logo on purpose: adding one, or asking for more than name and email, means a Google review. Its client ID and secret are in the 1Password item (`SUPABASE_AUTH_EXTERNAL_GOOGLE_*`). Vercel has the URL, the publishable key and `NEXT_PUBLIC_ACCOUNTS_ENABLED=true` in Production and Preview. Supabase's allowed sign-in return addresses are the live site and this project's Vercel previews; a new domain has to be added there and on Google's Branding page. It pauses after 7 days without activity and has no automatic backups.
 
 - **Keep-alive:** `vercel.json` schedules `GET /api/keepalive` daily (12:00 UTC). The route (`src/app/api/keepalive/route.ts`) calls `rpc('keepalive')` with the publishable key and returns 200 `ok` when it pinged, 204 when it skipped (no Supabase env), 503 on error. Production has the URL and key, so it pings daily. `public.keepalive()` is a security-invoker function returning 1 that anon may execute: anon has no select on any table, so a table count would be refused (42501). It reveals nothing, so it has no secret.
 - **Weekly backup (on the mini):** `scripts/backup-supabase.sh` writes `~/Backups/mhs-course-guide/<date>.tar.age` (encrypted with age; holds `schema.sql` for reference, `data.sql`, `photos/`, `manifest.txt`) and `<date>.manifest.txt` (counts and sizes only, readable). The public key is `scripts/backup-recipient.txt`; the private key is the `password` field of its own Automation item, `mhs-course-guide backup key` (id `46drdh7obitjmkmshsrwcm2tb4`), never on disk and not in the item the job reads. The job's service-account token can still read the whole Automation vault (`TODO(security)` in `run-backup.sh`). Pruning, only after a good new backup: keeps the newest 8 and drops any 56 days or older. It fails if a photo that a child row points to is missing from the bucket, or if auth users are missing. Extra bucket objects (orphans) only log a warning and are kept in the backup. Needs `libpq` and `age` (`brew install libpq age`), `jq`, `curl`. Secrets come from 1Password via `scripts/backup.env.tpl` (fields `SUPABASE_DB_URL`, `SUPABASE_SECRET_KEY` in the Automation item; refs use the item ID because op rejects the ":" in the title). `SUPABASE_DB_URL` must be the **pooler in session mode (port 5432)**, not 6543 (transaction mode) and not the IPv6-only direct host. Connections use `PGSSLMODE=require`; set `PGSSLMODE=prefer` to test against the local stack.
@@ -86,7 +86,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 | `/invite` | Flag-gated (404 when off), not signed-in only: signed-out visitors land here and are asked to sign in. Preview and accept a family invite; the token is in the URL fragment, so the server never sees it |
 | `/details` | Scheduling and policy details |
 | `/source` | Embedded official Program of Studies PDF (`public/program-of-studies-2026-2027.pdf`) |
-| `/privacy`, `/terms` | Legal. Each has two texts, picked by the accounts flag. Privacy: `PrivacyWithAccounts` and `PrivacyWithoutAccounts` in `src/components/legal/`, chosen in `src/app/privacy/page.tsx`. Terms: both texts switch inline in `src/app/terms/page.tsx`. The flag-off text is what production shows today and is locked by snapshots (`__snapshots__/`); don't edit it. (Styling may change: check that only `class` attributes differ before updating a snapshot.) The flag-on date is `ACCOUNTS_POLICY_DATE` in `src/components/legal/dates.ts` (`TODO(launch)`: set it on launch day). Every sentence must stay true of the code: change the policy before changing what is collected |
+| `/privacy`, `/terms` | Legal. Each has two texts, picked by the accounts flag. Privacy: `PrivacyWithAccounts` and `PrivacyWithoutAccounts` in `src/components/legal/`, chosen in `src/app/privacy/page.tsx`. Terms: both texts switch inline in `src/app/terms/page.tsx`. The flag-off text is what a rollback would show and is locked by snapshots (`__snapshots__/`); don't edit it. (Styling may change: check that only `class` attributes differ before updating a snapshot.) The flag-on date is `ACCOUNTS_POLICY_DATE` in `src/components/legal/dates.ts` (December 23, 2026, launch day; change it whenever the text changes). Every sentence must stay true of the code: change the policy before changing what is collected |
 | `/api/chat` | Course advisor chat (Claude Haiku). The button shows only when `NEXT_PUBLIC_CHAT_ENABLED` is exactly `true`; on in Production since 2026-12-21. The key is on prepaid Anthropic credit; if that runs out, visitors see an error, so unset the flag and redeploy. `ReplyText.tsx` renders the replies' bold, headings and lists. Opened from the floating button (hidden on phones on `/planner`, `/grades`, `/account`, `/invite`, where it covered controls). `src/lib/chat/guard.ts` checks the messages and limits each visitor (in memory, per server instance: not a hard cap) |
 
 ## Code map
@@ -112,7 +112,7 @@ The cloud project is `mhs-course-guide` (ref `udyyndzkkppbzjcrilco`, us-east-1),
 
 ## How the planner stores data
 
-Signed out (and always in production today):
+Signed out:
 
 - One plan per browser, in localStorage key `mhs-journey-plan`: `{ 9: [courseId…], 10: […], 11: […], 12: […] }`. Only the plan (and the grade, below) is saved, not the wizard's pathway picks. A return visit opens on Review, with the picks worked out from the plan (`restoreWizard`); a department changed by hand matches no pathway and says so.
 - The student's grade is kept as a class year in `mhs-class-of` (or `skipped`), asked once when the plan is empty and changed from Review. Signed in, the child's Class of answers it.
@@ -162,7 +162,7 @@ Health & PE is owed every year (`perYear` in `graduation-requirements.ts`): 3.75
 
 ## Locked spec: student model and accounts
 
-`thoughts/shared/design/2026-09-01_planner-accounts-spec.html` (also published as the "MHS Planner Accounts" artifact) is **locked**. Tom approved it as acceptance tests, not a mood board. The parent-accounts design (`thoughts/shared/design/2026-12-20_parent-accounts-design.md`) revised it: Supabase instead of Clerk. The share-link fix (B5), the student model and accounts (Plans 1 to 5) and Plan 6 (privacy and terms for accounts, account deletion, inactive-account purge, encrypted backups) are built behind the flag. Launch waits on Tom's word. Original build order:
+`thoughts/shared/design/2026-09-01_planner-accounts-spec.html` (also published as the "MHS Planner Accounts" artifact) is **locked**. Tom approved it as acceptance tests, not a mood board. The parent-accounts design (`thoughts/shared/design/2026-12-20_parent-accounts-design.md`) revised it: Supabase instead of Clerk. The share-link fix (B5), the student model and accounts (Plans 1 to 5) and Plan 6 (privacy and terms for accounts, account deletion, inactive-account purge, encrypted backups) are built and live since 2026-12-23. Original build order:
 
 1. Share-link fix (B5): a link must save nothing until the visitor chooses. Live data-loss bug.
 2. Print / PDF.
