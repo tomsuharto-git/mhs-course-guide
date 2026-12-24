@@ -227,3 +227,8 @@ body {
     font-size: 16px;
   }
 }
+
+/* Following a link scrolls the new page into view; without this its top lands under the sticky header. */
+main > * {
+  scroll-margin-top: 4rem;
+}

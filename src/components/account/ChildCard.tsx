@@ -78,7 +78,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
 
   return (
     <li className="border-t border-border py-4">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:flex-nowrap">
         <span className="w-14 h-14 shrink-0 rounded-full overflow-hidden border border-border bg-warm-gray flex items-center justify-center">
           {photoUrl ? (
             // Short-lived signed URL from a private bucket; next/image can't cache it usefully.
@@ -93,7 +93,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-text truncate">{child.display_name}</p>
           <p className="text-[15px] text-text-muted">{gradeLabel(child.class_of, today)}</p>
-          <div className="mt-1.5 flex gap-4 text-[15px] font-medium text-mountie-blue">
+          <div className="mt-1.5 flex gap-4 whitespace-nowrap text-[15px] font-medium text-mountie-blue">
             {/* Both pages show the active child, so make it this one first. */}
             <Link href="/planner" onClick={() => setActive(child.id)} aria-label={`Plan courses for ${child.display_name}`} className="hover:underline">
               Plan courses
@@ -104,7 +104,7 @@ export function ChildCard({ child, today, onEdit, onDeleted, canEdit = true }: P
           </div>
         </div>
         {canEdit && !confirming && (
-          <div className="flex gap-1 shrink-0">
+          <div className="-ml-3 flex w-full shrink-0 gap-1 pl-[72px] sm:ml-0 sm:w-auto sm:pl-0">
             <button
               type="button"
               onClick={onEdit}

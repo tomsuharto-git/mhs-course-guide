@@ -69,12 +69,20 @@ export function Header() {
 
         {/* Mobile menu */}
         {menuOpen && (
-          <nav className="min-[1100px]:hidden pb-3 pt-1 space-y-0.5">
+          // Any link in here closes the menu, the account ones included, even to the page already open.
+          <nav
+            className="min-[1100px]:hidden pb-3 pt-1 space-y-0.5"
+            onClick={(e) => {
+              if (!(e.target as Element).closest("a")) return;
+              setMenuOpen(false);
+              // Once the menu has gone: a link to the open page doesn't navigate, so it wouldn't scroll.
+              requestAnimationFrame(() => window.scrollTo(0, 0));
+            }}
+          >
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMenuOpen(false)}
                 className={`block py-2.5 text-base ${pathname.startsWith(item.href) ? "font-semibold text-text" : "text-text-muted"}`}
               >
                 {item.label}
